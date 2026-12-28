@@ -67,7 +67,12 @@ jobs:
           export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm || sudo chown "$(id -un)" /dev/kvm
           sdkmanager "platform-tools" "emulator" "system-images;android-35;google_apis;x86_64" >/dev/null
-          echo no | avdmanager create avd -n city -k 'system-images;android-35;google_apis;x86_64' --force
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -n city -p "$ANDROID_AVD_HOME/city.avd" -d pixel_5 -k 'system-images;android-35;google_apis;x86_64' --force
+          test -s "$ANDROID_AVD_HOME/city.avd/config.ini"
+          printf 'avd.ini.encoding=UTF-8\npath=%s/city.avd\ntarget=android-35\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/city.ini"
+          emulator -list-avds
           emulator -avd city -no-window -gpu swiftshader_indirect -no-audio -no-snapshot -no-boot-anim -memory 3072 -cores 2 >/tmp/emulator.log 2>&1 &
           trap 'tail -20 /tmp/emulator.log; adb emu kill || true' EXIT
           timeout 100 adb wait-for-device
@@ -77,6 +82,8 @@ jobs:
           done
           adb shell input keyevent 82
           adb shell wm size 720x1280
+          adb shell settings put global window_animation_scale 0
+          adb shell cmd connectivity airplane-mode enable
           adb install build/SCM-City.apk
           adb logcat -c
           adb shell am start -W -n com.amen.scmcity/com.godot.game.GodotApp
@@ -85,7 +92,23 @@ jobs:
           adb shell input tap 1170 56
           sleep 5
           adb exec-out screencap -p > garage.png
+          adb shell input tap 847 397
+          sleep 2
+          adb shell input tap 847 397
+          sleep 5
+          adb exec-out screencap -p > drive.png
+          adb shell run-as com.amen.scmcity ls -la files
+          adb shell run-as com.amen.scmcity cat files/progress.cfg > /tmp/first.cfg || true
+          cat /tmp/first.cfg
+          adb shell am force-stop com.amen.scmcity
+          adb shell am start -W -n com.amen.scmcity/com.godot.game.GodotApp
+          sleep 16
+          adb exec-out screencap -p > resume.png
           adb shell pidof com.amen.scmcity
+          adb shell run-as com.amen.scmcity cat files/progress.cfg > /tmp/second.cfg
+          cat /tmp/second.cfg
+          grep -q '^cash=1400' /tmp/second.cfg
+          grep -q '^v=1' /tmp/second.cfg
           adb logcat -d -s godot:V AndroidRuntime:E | tee /tmp/android.log
           if grep -Ei 'SCRIPT ERROR|FATAL EXCEPTION|Parse Error' /tmp/android.log; then exit 1; fi
       - uses: actions/upload-artifact@v6

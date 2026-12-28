@@ -266,8 +266,10 @@ func drone():
 		tube(Vector3(j*1.28,.19,0),.58,.13,red)
 		tube(Vector3(j*1.28,.28,0),.47,.07,dark)
 	return part(scene)
+var sun
+var env
 func setup():
-	var sun=DirectionalLight3D.new()
+	sun=DirectionalLight3D.new()
 	sun.rotation_degrees=Vector3(-39,-42,0)
 	sun.light_color=Color("fff1d9")
 	sun.light_energy=.55
@@ -275,7 +277,7 @@ func setup():
 	sun.directional_shadow_max_distance=95
 	sun.directional_shadow_mode=DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	scene.add_child(sun)
-	var env=Environment.new()
+	env=Environment.new()
 	env.background_mode=Environment.BG_SKY
 	env.sky=Sky.new()
 	var sky=ProceduralSkyMaterial.new()
@@ -300,6 +302,7 @@ func setup():
 	mat.shader=Shader.new()
 	mat.shader.code="""shader_type spatial;
 render_mode unshaded;
+uniform bool evening=false;
 varying vec3 pos;
 void vertex(){pos=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;}
 void fragment(){
@@ -309,7 +312,7 @@ void fragment(){
  vec3 c=mix(vec3(.015,.66,.68),vec3(.035,.31,.52),smoothstep(20.,95.,u.y));
  c+=.038*w+.025*v+.26*smoothstep(2.46,2.93,w+v);
  c+=vec3(.34)*(1.-smoothstep(19.5,20.3,u.y+.18*w));
- ALBEDO=c;
+ ALBEDO=evening?mix(c*vec3(.82,.51,.86),vec3(1.,.57,.29),.27+.11*w):c;
 }"""
 	sea.mesh=sheet
 	sea.material_override=mat
@@ -347,3 +350,41 @@ func resort():
 			box(p+Vector3(j,.68,-1.),Vector3(.75,.23,.87),coral,Basis(Vector3.RIGHT,.62))
 	part(scene)
 	return wheel
+
+func showroom():
+	var ivory=Color("eee6d4")
+	var navy=Color("123454")
+	var mint=Color("32eacf")
+	var p=Vector3(0,0,-1600)
+	box(p+Vector3(0,-.12,0),Vector3(26,.24,24),Color("63788d"))
+	for side in [-1,1]:
+		box(p+Vector3(0,4,side*11),Vector3(26,8,.35),navy)
+		box(p+Vector3(side*13,4,0),Vector3(.4,8,22),navy)
+		for y in [.3,5.6]:
+			box(p+Vector3(0,y,side*10.8),Vector3(26,.18,.1),mint)
+			box(p+Vector3(side*12.8,y,0),Vector3(.1,.18,22),mint)
+		for j in range(-10,11,4):
+			box(p+Vector3(side*12.7,3,j),Vector3(.55,6,.45),ivory)
+	for i in 3:
+		var b=p+Vector3((i-1)*7,0,-2)
+		tube(b,3.1,.19,mint,Basis.IDENTITY,24)
+		tube(b+Vector3.UP*.1,3.,.15,navy,Basis.IDENTITY,24)
+		var car=vehicle(i)
+		scene.add_child(car)
+		car.position=b+Vector3.UP*.18
+		car.rotation.y=PI+.55
+	for j in [-1,1]:
+		box(p+Vector3(j*1.1,1.9,10.6),Vector3(2.12,3.8,.28),Color("387798"))
+		box(Vector3(32+j*1.05,1.8,-17.29),Vector3(2.,3.6,.18),Color("387798"))
+		box(Vector3(32+j*.2,1.6,-17.15),Vector3(.085,1.,.12),ivory)
+	tube(Vector3(32,.12,-14.5),1.43,.04,mint,Basis.IDENTITY,24)
+	part(scene)
+	for i in 2:
+		var sign=Label3D.new()
+		sign.text="SCM    /    M O T O R S" if i==0 else "ВЫХОД"
+		sign.position=p+Vector3(0,4.35,-10.65 if i==0 else 10.37)
+		sign.rotation.y=i*PI
+		sign.font_size=72
+		sign.pixel_size=.022 if i==0 else .013
+		sign.modulate=mint
+		scene.add_child(sign)

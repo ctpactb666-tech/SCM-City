@@ -1,6 +1,7 @@
 config_version=5
 [application]
 config/name="SCM City"
+config/quit_on_go_back=false
 config/features=PackedStringArray("4.5", "GL Compatibility")
 run/main_scene="res://main.tscn"
 config/icon="res://icon.svg"
@@ -18,3 +19,5 @@ lights_and_shadows/directional_shadow/size=2048
 textures/default_filters/use_nearest_mipmap_filter=false
 [physics]
 common/physics_ticks_per_second=60
+[input_devices]
+pointing/emulate_mouse_from_touch=false

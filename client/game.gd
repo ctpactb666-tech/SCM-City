@@ -41,7 +41,7 @@ var online=false
 var ws
 var my_id=""
 var peers={}
-var addr="wss://bot-1797898958-8473-ivan-amen.bothost.tech/city"
+var addr=""
 var nick="Пилот"
 var settings=ConfigFile.new()
 var sent=0.
@@ -95,6 +95,12 @@ func _ready():
 		var c=art.vehicle(i%3)
 		add_child(c)
 		traffic.append(c)
+		traffic_points.append(Vector2(i*74-420,-4-96*(i%4)))
+	art.showroom()
+	art.box(Vector3.ZERO,Vector3(2.4,1.8,2.4),Color("fa6726"))
+	for i in [-.79,.79]:art.box(Vector3(i,0,0),Vector3(.2,1.85,2.44),Color("ffefc2"))
+	cargo=art.part(self)
+	cargo.hide()
 	for i in 9:
 		var boat=art.vehicle(3+i%3)
 		add_child(boat)
@@ -115,7 +121,8 @@ func _ready():
 	make_sound(reward,1)
 	make_sound(engine,2)
 	settings.load("user://options.cfg")
-	addr=settings.get_value("user","host",addr)
+	evening=settings.get_value("user","evening",false)
+	evening_light()
 	nick=settings.get_value("user","nick",nick)
 	muted=settings.get_value("user","mute",false)
 	AudioServer.set_bus_mute(0,muted)
@@ -157,20 +164,35 @@ func forward(a):
 func mode():
 	return int(v>=3)
 func goal():
+	if inside:return ROOM+Vector2(0,9)
+	if mission():
+		var a=POINTS[job][stage]
+		return TARGETS[a] if job==1 else a
 	return (SEA if v>=3 else LAND)[step[mode()]]
 func note(s):
 	message=s
 	msg_time=2.8
 func save_game():
-	if test or online or ws!=null:return
+	if online or ws!=null or (test and not testing_save) or "--capture" in OS.get_cmdline_user_args():return
 	var cfg=ConfigFile.new()
-	for k in ["pos","facing","yaw","cash","own","step","laps","v","last_car","hp"]:
+	for k in ["pos","facing","yaw","cash","own","step","laps","v","last_car","hp","job","stage","timer","records","completed","kills","inside"]:
 		cfg.set_value("city",k,get(k))
-	if cfg.save("user://progress.tmp")==OK:
-		DirAccess.rename_absolute("user://progress.tmp","user://progress.cfg")
+	var path=progress_file()
+	if cfg.save(path+".tmp")!=OK or DirAccess.rename_absolute(path+".tmp",path)!=OK:
+		note("Не удалось сохранить игру. Проверь свободное место")
+var testing_save=false
+func progress_file():
+	return "user://test.cfg" if test else "user://progress.cfg"
 func restore():
 	var cfg=ConfigFile.new()
-	if not test:cfg.load("user://progress.cfg")
+	if not test or testing_save:cfg.load(progress_file())
+	job=cfg.get_value("city","job",-1)
+	stage=cfg.get_value("city","stage",0)
+	timer=cfg.get_value("city","timer",0.)
+	records=cfg.get_value("city","records",[0.,0.,0.])
+	completed=cfg.get_value("city","completed",[0,0,0])
+	kills=cfg.get_value("city","kills",0)
+	inside=cfg.get_value("city","inside",false)
 	pos=cfg.get_value("city","pos",Vector2.ZERO)
 	facing=cfg.get_value("city","facing",1.405)
 	yaw=cfg.get_value("city","yaw",facing)
@@ -183,10 +205,13 @@ func restore():
 	parked=-1
 	v=-1
 	set_vehicle(cfg.get_value("city","v",-1))
+	yaw=cfg.get_value("city","yaw",facing)
 	hp_list.fill(3)
 	cooldown.fill(0.)
 func _notification(what):
-	if what==NOTIFICATION_APPLICATION_PAUSED or what==NOTIFICATION_WM_CLOSE_REQUEST:save_game()
+	if what==NOTIFICATION_APPLICATION_PAUSED or what==NOTIFICATION_WM_CLOSE_REQUEST:
+		if hud and hud.page=="" and not online:hud.panel("menu")
+		save_game()
 	if what==NOTIFICATION_WM_GO_BACK_REQUEST and hud:
 		hud.panel("menu" if hud.page=="" else "")
 
@@ -206,6 +231,9 @@ func set_vehicle(k):
 	yaw=facing
 	pitch=.105 if v<0 else .26
 func ride(k):
+	if inside and k>=3:
+		note("Лодки доступны на набережной")
+		return
 	if k>=3 and v<3 and pos.y<10.:
 		note("Подойди к воде у набережной")
 		return
@@ -224,18 +252,33 @@ func ride(k):
 		cash-=COST[k]
 		own.append(k)
 		if not test:reward.play()
+	if inside:visit(false)
 	if k>=3 and v<3:
 		pos.y=33
 		facing=PI
 	if v>=3 and k<3:
 		pos.y=14
 		facing=0.
+	if k==5:pos.y=maxf(33,pos.y)
+	if k>=3 and absf(pos.x-119)<16 and pos.y<62:pos.x=101
+	if k>=0 and k<3 and (v<0 or v>=3):
+		var line=pos.snapped(Vector2(96,96))
+		if absf(pos.y-line.y)<absf(pos.x-line.x) or pos.y>9:
+			pos.y=clampf(line.y,-761,6)
+			if absf(pos.y)<1:pos.y=2
+		else:pos.x=clampf(line.x,-474,474)
 	set_vehicle(k)
 	save_game()
 func legal(p):
+	if inside:
+		if absf(p.x)>12 or absf(p.y-ROOM.y)>9.7:return false
+		for i in 3:
+			if p.distance_to(ROOM+Vector2((i-1)*7,-2))<2.86:return false
+		return true
+	if v>=3 and absf(p.x-119)<(15 if v==5 else 11) and absf(p.y-45)<(15 if v==5 else 11):return false
 	if v>=3:return p.y>=(32 if v==5 else 28) and max(abs(p.x),abs(p.y))<999990.
-	var margin=16. if v<0 else 14.7
-	return abs(p.x)<478 and p.y>=-766 and p.y<=(18 if v<0 else 16) and (abs(p.x-snappedf(p.x,96))<=margin or abs(p.y-snappedf(p.y,96))<=margin)
+	var margin=16. if v<0 else 8.5
+	return abs(p.x)<478 and p.y>=-766 and p.y<=(18 if v<0 else 8.5) and (abs(p.x-snappedf(p.x,96))<=margin or abs(p.y-snappedf(p.y,96))<=margin)
 func clear_path(a,b):
 	for i in 30:
 		if not legal(a.lerp(b,float(i)/30)):return false
@@ -269,7 +312,18 @@ func drive(dt,stick):
 	var prev=pos
 	if legal(pos+Vector2(move.x,0)):pos.x+=move.x
 	if legal(pos+Vector2(0,move.y)):pos.y+=move.y
+	if v>=0 and v<3 and not online:
+		for car in traffic_points:
+			if pos.distance_to(car)<3.75 and pos.distance_squared_to(car)<prev.distance_squared_to(car):
+				pos=prev
+				speed=0.
+				break
 	if prev.distance_to(pos)<move.length()*.6 and v>=0:speed*=.32
+	if inside:return
+	if mission():
+		timer+=dt
+		if (job==0 and v<3 and pos.distance_to(goal())<8) or (job==2 and v>=3 and pos.distance_to(goal())<15):advance()
+		return
 	if not online and pos.distance_to(goal())<(14 if v>=3 else 9):
 		var m=mode()
 		step[m]=(step[m]+1)%6
@@ -307,12 +361,26 @@ func animate(dt):
 		wake.scale=Vector3(1.35 if v==5 else 1.,1.,.6+speed*.034)
 	sea.position=ground(pos,-.43)
 	marker.position=ground(goal(),3.2+sin(clock*3)*.35)
+	marker.visible=not inside
+	cargo.visible=mission() and job==2 and stage in [1,2,3]
+	if cargo.visible:cargo.position=ground(goal(),.4+sin(clock*2)*.15)
+	if not online and hurt<=-4 and hp<100:
+		heal+=dt
+		if heal>=.5:
+			hp=mini(100,hp+2)
+			heal=0.
 	for i in 12:
 		var p=Vector2(fposmod(i*64+clock*1.46,700)-350, -13-96*(i%3))
 		walkers[i].position=ground(p,.11)
 		pose(walkers[i],PI/2,.47*sin(6*clock+i))
-		traffic[i].position=ground(Vector2(fposmod(i*89+464+clock*(8+i%4),900)-450,-4-96*(i%4)),.04)
-		traffic[i].rotation.y=-PI/2
+		var sign_x=1 if i%2==0 else -1
+		var point=traffic_points[i]
+		var ahead=point+Vector2(dt*(8+i%4)*sign_x,0)
+		if absf(ahead.x)>464:ahead.x=-463*sign_x
+		if ahead.distance_to(pos)>(5. if v>=0 else 3.) or ahead.distance_squared_to(pos)>point.distance_squared_to(pos):
+			traffic_points[i]=ahead
+		traffic[i].position=ground(traffic_points[i],.04)
+		traffic[i].rotation.y=-sign_x*PI/2
 	for i in drones.size():
 		if not online and hp_list[i]==0 and cooldown[i]<clock:hp_list[i]=3
 		var d=drones[i]
@@ -334,6 +402,11 @@ func animate(dt):
 	var offset=-view*dist
 	for i in range(1,13):
 		var check=focus+offset*(float(i)/12)
+		if inside:
+			if absf(check.x)>12.5 or absf(check.z-ROOM.y)>10.25:
+				offset*=maxf(.08,float(i-1)/12)
+				break
+			continue
 		if abs(check.x-snappedf(check.x,96))>16.9 and abs(check.z-snappedf(check.z,96))>16.9 and check.z<0 and check.z>-768 and abs(check.x)<480:
 			offset*=maxf(.08,float(i-1)/12)
 			break
@@ -350,7 +423,7 @@ func animate(dt):
 				best=dotp
 				target=i
 func shoot():
-	if v>=0 or shot>0:return
+	if inside or v>=0 or shot>0:return
 	shot=.24
 	flash=.077
 	if not test:sound.play()
@@ -365,13 +438,16 @@ func shoot():
 			hp_list[target]-=1
 			if hp_list[target]==0:
 				cooldown[target]=clock+18.
+				kills+=1
 				earn(700)
+				if job==1 and target==POINTS[1][stage]:advance()
 	beam.position=(start+end)/2
 	beam.look_at(end)
 	beam.scale=Vector3(.034,.034,start.distance_to(end))
 	beam.show()
 
 func join_game(url,user):
+	if not test:return
 	if ws!=null:disconnect_game()
 	if not url.begins_with("wss://") and not (test and url.begins_with("ws://127.0.0.1:")):
 		note("Укажи защищённый адрес wss://")
@@ -484,8 +560,12 @@ func network():
 
 func _process(delta):
 	var dt=minf(delta,.05)
-	clock+=delta
 	msg_time-=delta
+	if hud.page!="" and not online and not ws:
+		if engine.playing:engine.stop()
+		hud.queue_redraw()
+		return
+	clock+=delta
 	auto_camera-=dt
 	hurt-=dt
 	shot-=dt
@@ -532,6 +612,64 @@ func self_test():
 		assert(target==0)
 		shoot()
 	assert(cash==2100 and hp_list[0]==0)
+	testing_save=true
+	save_game()
+	cash=-999
+	own=[]
+	restore()
+	assert(cash==2100 and own==[0,3,1])
+	for m in 2:
+		if m==1:
+			pos=Vector2(0,14)
+			ride(3)
+		var prev=cash
+		for i in 6:
+			pos=goal()
+			drive(.016,Vector2.ZERO)
+		assert(cash-prev==4500 and step[m]==0 and laps[m]==1)
+	home()
+	visit(true)
+	assert(inside and legal(pos))
+	pos=ROOM+Vector2(0,1.3)
+	assert(display_car()==1)
+	ride(1)
+	assert(v==1 and not inside and legal(pos))
+	start_job(0)
+	for i in 5:
+		pos=goal()
+		drive(.016,Vector2.ZERO)
+		if i==1:
+			restore()
+			assert(job==0 and stage==2 and v==1)
+	assert(job==-1 and completed[0]==1)
+	ride(-1)
+	start_job(1)
+	for i in POINTS[1]:
+		target=i
+		for j in 3:
+			shot=0.
+			shoot()
+	assert(job==-1 and completed[1]==1 and kills==5)
+	home()
+	start_job(2)
+	ride(5)
+	assert(v==5 and legal(pos))
+	for i in 5:
+		pos=goal()
+		drive(.016,Vector2.ZERO)
+	assert(job==-1 and completed==[1,1,1])
+	restore()
+	assert(laps==[1,1] and own.has(5) and v==5 and completed==[1,1,1])
+	home()
+	hud.press(0,hud.joystick()+Vector2.UP*82,true)
+	hud.press(1,Vector2(710,399),true)
+	hud.drag(1,Vector2(760,399),Vector2(50,0))
+	drive(.04,hud.input_axis())
+	assert(speed>7 and yaw>PI)
+	hud.press(0,Vector2.ZERO,false)
+	assert(hud.input_axis()==Vector2.ZERO)
+	DirAccess.remove_absolute(progress_file())
+	testing_save=false
 	print("CITY_TEST_OK")
 	get_tree().quit()
 func network_test():
@@ -545,9 +683,16 @@ func network_test():
 	disconnect_game()
 	get_tree().quit()
 func capture():
-	for k in ["street","shop","sea"]:
+	for k in ["street","shop","jobs","room","sea"]:
 		if k=="shop":hud.panel("shop")
+		if k=="jobs":hud.panel("jobs")
+		if k=="room":
+			hud.panel("")
+			visit(true)
 		if k=="sea":
+			visit(false)
+			evening=true
+			evening_light()
 			hud.panel("")
 			pos=Vector2(-56,75)
 			facing=.7
@@ -556,3 +701,92 @@ func capture():
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png("res://../../"+k+".png")
 	get_tree().quit()
+
+# Solo contracts are independent of the two free-roam circuits.
+const JOBS=["Экспресс","Небесный патруль","Груз за бортом"]
+const PAY=[4200,3100,5000]
+const POINTS=[
+	[Vector2(32,-7),Vector2(-288,-192),Vector2(-96,-576),Vector2(384,-384),Vector2(224,-7)],
+	[0,1,4,7],
+	[Vector2(0,37),Vector2(-351,180),Vector2(10,394),Vector2(410,219),Vector2(97,38)]]
+const TASKS=[
+	["Забери посылку у Marina","Отвези в западный квартал","Заедь на северный склад","Восточные башни","Доставка в City Motors"],
+	["Сбей дрон над набережной","Сбей дрон у перекрёстка","Сбей дрон в деловом центре","Защити пристань"],
+	["Сядь в лодку у причала","Подбери первый контейнер","Подбери второй контейнер","Подбери третий контейнер","Верни груз в порт"]]
+var job=-1
+var stage=0
+var timer=0.
+var records=[0.,0.,0.]
+var completed=[0,0,0]
+var kills=0
+var heal=0.
+var cargo
+var evening=false
+var traffic_points=[]
+var inside=false
+const ENTRY=Vector2(32,-15)
+const ROOM=Vector2(0,-1600)
+func mission():
+	return job>=0 and not online
+func start_job(k):
+	if online:return
+	if inside:visit(false)
+	job=k
+	stage=0
+	timer=0.
+	hud.panel("")
+	if k==1:
+		for i in POINTS[1]:hp_list[i]=3
+	note(TASKS[k][0] if k>=0 else "Свободная поездка")
+	save_game()
+func advance():
+	stage+=1
+	if stage<POINTS[job].size():
+		note(TASKS[job][stage])
+		if not test:reward.play()
+		save_game()
+		return
+	var k=job
+	completed[k]+=1
+	var faster=records[k]==0 or timer<records[k]
+	if faster:records[k]=maxf(timer,.01)
+	job=-1
+	stage=0
+	earn(PAY[k])
+	note(("Рекорд!" if faster else "Готово!")+"   %.1f с   + %d E"%[timer,PAY[k]])
+func home():
+	if online:return
+	inside=false
+	parked=-1
+	v=-1
+	pos=Vector2(0,14)
+	facing=PI
+	hp=100
+	set_vehicle(-1)
+	hud.panel("")
+	save_game()
+	note("Ты на набережной. Здесь можно сесть в лодку")
+func visit(entering):
+	if online or v!=-1:return
+	inside=entering
+	pos=ROOM+Vector2(0,6) if inside else ENTRY+Vector2(0,1)
+	facing=0. if inside else PI
+	set_vehicle(-1)
+	note("Подойди к машине и нажми «Осмотр»" if inside else "Набережная")
+func display_car():
+	if not inside:return -1
+	for i in 3:
+		if pos.distance_to(ROOM+Vector2((i-1)*7,-2))<4.5:return i
+	return -1
+func evening_light():
+	var sun=art.sun
+	var env=art.env
+	var sky=env.sky.sky_material
+	sun.rotation_degrees=Vector3(-19,-76,0) if evening else Vector3(-39,-42,0)
+	sun.light_color=Color("ff9765") if evening else Color("fff1d9")
+	env.ambient_light_color=Color("abb2ef") if evening else Color("d4e4ff")
+	env.ambient_light_energy=.28 if evening else .39
+	env.fog_light_color=Color("ed9076") if evening else Color("82bcdc")
+	sky.sky_top_color=Color("392a76") if evening else Color("318dce")
+	sky.sky_horizon_color=Color("ff9343") if evening else Color("ffebc8")
+	sea.material_override.set_shader_parameter("evening",evening)
