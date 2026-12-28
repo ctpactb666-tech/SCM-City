@@ -123,8 +123,13 @@ func block(k):
 	for x in [32,64]:
 		for z in [32,64]:
 			var h=5+4*rng.randi_range(1,5 if k<5 else 14)
-			building(Vector3(x,0,z),float(h),rng.randi_range(0,5))
+			var p=Vector3(x,0,z)
+			if k in [12,13] and x==64 and z==64:chapel(p)
+			elif (k+x/32+z/32)%4==0 and (z==32 or x==64):villa(p)
+			elif k>4 and (k+x/32+z/32)%3==0 and x==64:tower(p,float(h+12))
+			else:building(p,float(h),rng.randi_range(0,5))
 	for j in [14,37,61,82]:
+		if j==61 and k==12:continue
 		if j==61 or j==14:tree(Vector3(j,0,85))
 		else:palm(Vector3(j,0,85),rng.randf_range(5.3,8.5))
 		palm(Vector3(11,0,j),rng.randf_range(5.,8.))
@@ -140,6 +145,7 @@ func world():
 	for z in range(-8,0):
 		for x in range(-5,5):
 			var k=rng.randi_range(0,4) if z==-1 else rng.randi_range(5,11)
+			if (x==0 and z==-2) or (x==-4 and z==-5):k=12
 			var key="block"+str(k)
 			if not cache.has(key):block(k)
 			var b=part(scene,Vector3(x*96,0,z*96),key)
@@ -172,34 +178,9 @@ func world():
 		if abs(j-119)<9:continue
 		box(Vector3(j,.24,18),Vector3(15,.32,.5),Color("ffe3bc"))
 	part(scene)
-	for r in [Basis.IDENTITY,Basis(Vector3.UP,PI/2),Basis(Vector3.UP,-PI/2)]:
-		var last=[]
-		for j in range(-50,51):
-			var x=j*22.
-			var ridge=106+42*sin(j*.36)+16*sin(j*.84)+rng.randf_range(-12,12)
-			var col=Color("657e86")
-			var row=[]
-			for z in 4:
-				var p=Vector3(x,[-12,ridge*.49,ridge*.91,ridge][z],-516-z*38+rng.randf_range(-9,9))
-				row.append(r*p+Vector3(0,0,-384))
-			if not last.is_empty():
-				for z in 3:
-					var n=(row[z]-last[z]).cross(row[z+1]-row[z]).normalized()
-					quad(last[z],row[z],row[z+1],last[z+1],col.lightened(.07*z),n)
-			last=row
-	part(scene)
-	for i in range(-5,5):
-		var sign=Label3D.new()
-		sign.text=["MARINA","SUNSET  HOTEL","CITY  MOTORS","BAHIA","OASIS"][posmod(i,5)]
-		sign.pixel_size=.044
-		sign.font_size=52
-		sign.modulate=Color("fff2bd")
-		sign.outline_size=9
-		sign.position=Vector3(96*i+32,5.9,-16.63)
-		sign.visibility_range_end=100
-		scene.add_child(sign)
-
-func vehicle(k):
+	mountains()
+func vehicle(k,road=false):
+	if k<3:return auto_model(k,road)
 	var parent=Node3D.new()
 	var key="v"+str(k)
 	var col=[Color("f35236"),Color("ffc037"),Color("26dcd5"),Color("ff862f"),Color("48cbee"),Color("fbf6df")][k]
@@ -207,34 +188,75 @@ func vehicle(k):
 	var glass=Color("24465a")
 	var white=Color("fffadd")
 	if not cache.has(key):
-		if k<3:
-			car_body(k,col)
-		else:
-			var l=[5.,7.,13.][k-3]
-			var w=[2.3,2.7,4.5][k-3]
-			box(Vector3.ZERO,Vector3(w*.71,1.,l*.78),col,Basis.IDENTITY,1.38)
-			box(Vector3(0,.5,0),Vector3(w,.2,l*1.1),white)
-			box(Vector3(0,.66,0),Vector3(w*.9,.14,l*.98),Color("ca8c5f"))
-			box(Vector3(0,.97,.05),Vector3(w*.84,.65,l*.43),white)
-			box(Vector3(0,1.5,.05),Vector3(w*.82,.64,l*.42),glass,Basis.IDENTITY,.74)
-			box(Vector3(0,1.88,.12),Vector3(w*.69,.14,l*.35),white)
-			for j in [-1,1]:
-				box(Vector3(j*w*.49,.88,0),Vector3(.08,.27,l),white)
-			if k==5:
-				box(Vector3(0,2.3,.65),Vector3(2.75,.85,3.8),glass,Basis.IDENTITY,.8)
-				box(Vector3(0,2.78,.65),Vector3(2.87,.15,3.83),white)
-				tube(Vector3(0,3.42,1),.077,1.4,dark)
-				box(Vector3(0,4.2,1),Vector3(1.37,.17,.25),white)
-			else:box(Vector3(0,.54,l*.55),Vector3(.68,1.1,.48),dark)
-	var body=part(parent,Vector3.ZERO,key)
-	if k<3:
-		body.material_override=car_paint()
+		var l=[5.,7.,13.][k-3]
+		var w=[1.11,1.31,2.13][k-3]
+		var deck=Color("b98253")
+		var metal=Color("b6ccd6")
+		var navy=Color("10273e")
+		var height=[.6,.79,1.36][k-3]
+		var last=[]
+		for j in 35:
+			var u=j/34.
+			var z=l*(u-.5)
+			var b=w*pow(maxf(.0001,1.-pow(1.-u,4.)),.69)*(1.-.12*pow(u,5.))
+			var y=height*(1.+.39*pow(1.-u,5.))
+			var row=[]
+			for step in [[-.03,-.39],[.57,-.19],[.89,.16],[.99,.61],[1.,.72],[1.,.94],[1.015,1.],[.89,1.],[0.,1.]]:
+				row.append(Vector3(step[0]*b,step[1]*y,z))
+			if j>0:
+				for side in [-1,1]:
+					var r=Vector3(side,1,1)
+					for i in 8:
+						var a=row[i]*r
+						var d=last[i]*r
+						var c=last[i+1]*r
+						var n=(d-a).cross(c-d).normalized()*side
+						quad(a,d,c,row[i+1]*r,[navy,navy,col if k<5 else white,navy,white,metal,white,deck][i],n)
+						if j==34:quad(a,row[i+1]*r,Vector3(0,row[i+1].y,z),Vector3(0,a.y,z),white,Vector3.BACK)
+					if j<=17 or k==5:
+						var rail=Vector3.UP*(.52 if k==5 else .28)
+						link(last[7]*r+rail,row[7]*r+rail,.022,metal)
+						if j%4==0:link(row[7]*r,row[7]*r+rail,.023,metal)
+					if k==5 and j in [9,13,17,21,25,29]:
+						tube(Vector3(side*b,y*.813,z),.115,.11,navy,Basis(Vector3.BACK,PI/2),16)
+			last=row
+		var base=Vector3.UP*height
+		for i in range(-5,6):
+			box(base+Vector3(i*w*.142,.008,l*.105),Vector3(.013,.012,l*.76),Color("7c553f"))
 		for side in [-1,1]:
-			for end in [-1,1]:
-				var wheel_key="tire"+str(k)
-				if not cache.has(wheel_key):tire(k)
-				var wheel=part(parent,Vector3(side*TRACK[k],RADIUS[k],end*AXLE[k]),wheel_key)
-				wheel.rotation.y=PI if side<0 else 0
+			box(base+Vector3(.48*w*side,.23,.17*l),Vector3(w*.58,.35,l*.16),white,Basis.IDENTITY,.93)
+			blob(base+Vector3(.48*w*side,.5,.23*l),Vector3(w*.34,.34,.15),Color("eae2cf"))
+			box(base+Vector3(.48*w*side,.17,.411*l),Vector3(w*.88,.29,l*.12),Color("f7edda"),Basis.IDENTITY,.91)
+		if k==5:
+			for floor_id in 2:
+				var p=base+Vector3(0,floor_id*1.52,.04*l)
+				var width=w*(.91-floor_id*.16)
+				loft(p,[[0,width,l*.322,0],[.43,width,.31*l,0],[.49,width,.31*l,0]],white,40)
+				loft(p,[[.49,width,.31*l,0],[1.42,width*.82,.23*l,.055*l]],navy,40)
+				loft(p,[[1.42,width*.92,.28*l,.05*l],[1.55,width*.97,.29*l,.05*l],[1.61,.01,.01,.05*l]],white,40)
+				for s in [-1,1]:
+					for a in [-.12,.02,.15]:
+						link(p+Vector3(s*width*sqrt(1.-pow(a/.31,2)),.49,l*a),p+Vector3(s*width*.82*sqrt(1.-pow(a/.31,2)),1.42,l*(.055+a*.23/.31)),.072,white)
+			tube(base+Vector3(0,3.8,1),.093,1.8,metal)
+			tube(base+Vector3(0,4.2,1),.52,.22,white,Basis.IDENTITY,24)
+			for i in 4:box(Vector3(0,.39+i*.24,l*.58-i*.31),Vector3(w*1.64,.18,.39),white)
+		else:
+			box(base+Vector3(0,.26,.02*l),Vector3(1.63*w,.52,.52),white,Basis.IDENTITY,.86)
+			box(base+Vector3(0,.54,.04*l),Vector3(1.45*w,.105,.32),navy)
+			for i in 20:
+				var a=(i-10)*.145
+				var b=a+.145
+				var p=base+Vector3(sin(a)*w*.85,.35,-cos(a)*l*.103)
+				var q=base+Vector3(sin(b)*w*.85,.35,-cos(b)*l*.103)
+				var tilt=Vector3(0,.53,.42)
+				quad(p,q,q+tilt,p+tilt,glass,Vector3(sin(a),.38,-cos(a)).normalized())
+				link(p+tilt,q+tilt,.022,metal)
+				if i%10==0:link(p,p+tilt,.032,metal)
+			for side in ([0] if k==3 else [-1,1]):
+				var motor=Vector3(side*.4,.26,l*.515)
+				loft(motor,[[-.62,.12,.17,0],[.13,.14,.18,0],[.19,.25,.34,0],[.64,.24,.31,-.04],[.7,.02,.02,-.05]],dark,16)
+				tube(motor+Vector3.UP*.43,.26,.043,col)
+	part(parent,Vector3.ZERO,key)
 	return parent
 func drone():
 	var dark=Color("22273b")
@@ -282,21 +304,55 @@ func setup():
 	sheet.size=Vector2(1850,1850)
 	var mat=ShaderMaterial.new()
 	mat.shader=Shader.new()
+	sheet.subdivide_width=164
+	sheet.subdivide_depth=164
 	mat.shader.code="""shader_type spatial;
-render_mode unshaded;
+render_mode unshaded,cull_disabled;
 uniform bool evening=false;
+uniform vec2 wake_center;
+uniform vec2 heading;
+uniform float thrust;
 varying vec3 pos;
-void vertex(){pos=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;}
+float noise21(vec2 p){
+ vec2 a=floor(p);
+ vec2 f=fract(p); f=f*f*(3.-2.*f);
+ vec4 d=fract(sin(dot(a,vec2(12.9898,78.233))+vec4(0.,12.9898,78.233,91.2228))*43758.54);
+ return mix(mix(d.x,d.y,f.x),mix(d.z,d.w,f.x),f.y);
+}
+void vertex(){
+ VERTEX.xz*=.084+.916*pow(max(abs(VERTEX.x),abs(VERTEX.z))/925.,1.65);
+ pos=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
+ float wave=.135*sin(pos.z*.73+TIME*1.63+sin(pos.x*.35))+.084*sin(pos.x*.61+pos.z*.29-TIME*1.4);
+ VERTEX.y+=wave*smoothstep(19.,33.,pos.z);
+ pos.y+=wave;
+}
 void fragment(){
  vec2 u=pos.xz;
- float dist=length(pos.xz-CAMERA_POSITION_WORLD.xz);
- float w=sin(u.x*.75+TIME+sin(u.y*1.6))+sin(u.y*4.+TIME*1.4+sin(u.x*.8));
- float v=sin(u.x*.37-TIME*.7+u.y*2.);
- vec3 c=mix(vec3(.015,.66,.68),vec3(.035,.31,.52),smoothstep(20.,95.,u.y));
- c+=(.038*w+.025*v+.26*smoothstep(2.46,2.93,w+v))*(1.-smoothstep(80.,390.,dist));
- c=mix(c,vec3(.18,.48,.66),smoothstep(160.,690.,dist));
- c+=vec3(.34)*(1.-smoothstep(19.5,20.3,u.y+.18*w));
- ALBEDO=evening?mix(c*vec3(.82,.51,.86),vec3(1.,.57,.29),.27+.11*w):c;
+ vec3 view=normalize(CAMERA_POSITION_WORLD-pos);
+ float d=distance(CAMERA_POSITION_WORLD,pos);
+ float t=TIME;
+ float a=noise21(u*vec2(.65,1.2)+vec2(.3*t,.57*t));
+ float b=noise21(u*vec2(1.7,3.4)+vec2(.72*t,-.86*t)+a);
+ float c=noise21(u*vec2(5.,9.)+.8*t+b);
+ float slope=a*.24+b*.13+c*.052;
+ vec3 n=normalize(cross(dFdx(pos+vec3(0.,slope,0.)),dFdy(pos+vec3(0.,slope,0.))));
+ if(n.y<0.)n=-n;
+ n=normalize(mix(n,vec3(0.,1.,0.),.65*smoothstep(28.,175.,d)));
+ vec3 r=reflect(-view,n);
+ float fres=pow(1.-clamp(dot(view,n),0.,1.),3.);
+ vec3 sky=mix(evening?vec3(.94,.52,.36):vec3(.83,.91,.94),evening?vec3(.19,.16,.34):vec3(.17,.5,.78),smoothstep(.0,.57,r.y));
+ vec3 deep=mix(vec3(.029,.62,.62),vec3(.016,.195,.32),smoothstep(20.,131.,u.y+12.*a));
+ vec3 water=mix(deep*(evening?vec3(.58,.42,.65):vec3(1.))*(.77+.38*a),sky,.07+.75*fres);
+ float sun=max(dot(r,normalize(vec3(.83,evening?.27:.65,-.48))),0.);
+ water+=vec3(1.,.81,.57)*(1.55*pow(sun,230.)+.24*pow(sun,17.));
+ vec2 diff=u-wake_center;
+ float back=-dot(diff,heading);
+ float x=abs(dot(diff,vec2(-heading.y,heading.x)));
+ float rail=abs(x-.78-max(back,0.)*.29);
+ float foam=thrust*smoothstep(-1.,3.,back)*(1.-smoothstep(5.,26.,back))*(1.-smoothstep(.03,1.8,rail)+.58*(1.-smoothstep(1.,3.,x)));
+ foam+=1.-smoothstep(18.9,21.7,u.y+a+sin(t+u.x)*.5);
+ water=mix(water,vec3(.87,.98,1.),clamp(foam*(.45+b*.61+c*.39),0.,.94));
+ ALBEDO=mix(water,sky,smoothstep(240.,780.,d));
 }"""
 	sea.mesh=sheet
 	sea.material_override=mat
@@ -411,163 +467,73 @@ func showroom():
 		sign.modulate=mint
 		scene.add_child(sign)
 
-const RADIUS=[.347,.435,.371]
-const AXLE=[1.32,1.51,1.45]
-const TRACK=[.806,.895,.894]
-var lacquer
-func car_paint():
-	if lacquer:return lacquer
-	lacquer=ShaderMaterial.new()
-	lacquer.shader=Shader.new()
-	lacquer.shader.code="""shader_type spatial;
+const RADIUS=[.37,.41,.38]
+const FINISH={"black":"151c25","grille":"090c11","chrome":"b3c1cd","tyre":"24252a","rim":"88909c","lens":"40546a","lamp":"daefff","rear":"e20a19","amber":"ff940f","glass":"081423"}
+var coat
+func auto_model(k,road):
+	var key=["coupe","sport","gt"][k]+("_road" if road else "")
+	if not cache.has(key):cache[key]=load("res://models/"+key+".glb")
+	var car=cache[key].instantiate()
+	var wheels=[]
+	for q in car.find_children("*","MeshInstance3D",true,false):
+		if q.name.begins_with("Wheel"):wheels.append(q)
+		for j in q.mesh.get_surface_count():
+			var tag=q.mesh.surface_get_material(j).resource_name
+			var id=tag+str(k) if tag=="paint" else tag
+			if not cache.has(id):
+				var m=ShaderMaterial.new()
+				if not coat:
+					coat=Shader.new()
+					coat.code="""shader_type spatial;
 render_mode cull_disabled;
-varying vec4 v;
-void vertex(){v=COLOR;}
+uniform vec3 tint : source_color;
+uniform float gloss;
+uniform float light;
 void fragment(){
  vec3 n=normalize(NORMAL);
- vec3 refl=mat3(INV_VIEW_MATRIX)*reflect(-VIEW,n);
- float fr=pow(1.-clamp(dot(n,VIEW),0.,1.),3.);
- float glass=step(.02,v.b-v.r)*step(v.r,.17);
- float light=step(.87,max(v.r,v.b));
- float metal=step(.12,max(v.r,v.b));
- vec3 sky=mix(vec3(.065,.078,.11),vec3(.39,.55,.72),smoothstep(-.06,.08,refl.y));
- float lines=smoothstep(.87,.99,cos(refl.x*12.+refl.z*3.))*smoothstep(.06,.32,refl.y);
- float band=1.-smoothstep(.012,.065,abs(refl.y-.32));
- ALBEDO=v.rgb;
- ROUGHNESS=mix(.56,.23,max(metal,glass));
- METALLIC=.22*metal;
- EMISSION=sky*(.04+fr*.36+glass*.19)*metal+vec3(1.,.96,.89)*(.32*lines+.21*band)*metal+light*v.rgb*.42;
+ vec3 r=mat3(INV_VIEW_MATRIX)*reflect(-VIEW,n);
+ float edge=pow(1.-clamp(dot(n,VIEW),0.,1.),3.);
+ float sky=smoothstep(-.08,.22,r.y);
+ vec3 env=mix(vec3(.045,.054,.072),vec3(.39,.54,.74),sky);
+ float studio=1.-step(-2500.,CAMERA_POSITION_WORLD.z);
+ float strip=smoothstep(.88,.985,cos(r.x*12.+r.z*3.))*smoothstep(.15,.43,r.y);
+ float band=1.-smoothstep(.018,.064,abs(r.y-.23));
+ float win=smoothstep(.93,.99,cos(r.z*23.+r.x*4.))*(1.-smoothstep(.12,.35,abs(r.y)));
+ float lamps=strip*.63+band*.45+win*.34;
+ ALBEDO=tint;
+ METALLIC=.28*gloss;
+ ROUGHNESS=.72-.56*gloss;
+ EMISSION=tint*(light+gloss*.10)+gloss*(env*(.075+.6*edge)+vec3(.91,.97,1.)*mix(.04*band,lamps,studio));
 }"""
-	return lacquer
+				m.shader=coat
+				m.set_shader_parameter("tint",Color(["df2914","cf8b33","0091ac"][k] if tag=="paint" else FINISH[tag]))
+				m.set_shader_parameter("gloss",{"paint":.81,"chrome":1.,"rim":.68,"lens":.66,"glass":.98,"tyre":.015,"black":.08,"grille":.05}.get(tag,.39))
+				m.set_shader_parameter("light",.87 if tag=="lamp" else (.51 if tag=="rear" else 0.))
+				cache[id]=m
+			q.set_surface_override_material(j,cache[id])
+	car.set_meta("wheels",wheels)
+	if not road:
+		var shadow=MeshInstance3D.new()
+		shadow.mesh=PlaneMesh.new()
+		shadow.mesh.size=Vector2(2.7,5.5)
+		var m=ShaderMaterial.new()
+		m.shader=Shader.new()
+		m.shader.code="""shader_type spatial;
+render_mode unshaded,depth_draw_never;
+void fragment(){
+ vec2 d=abs(UV*2.-1.);
+ ALBEDO=vec3(.012,.019,.032);
+ ALPHA=.78*(1.-smoothstep(.46,1.,max(d.x,d.y)+.11*min(d.x,d.y)));
+}"""
+		shadow.material_override=m
+		shadow.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		car.add_child(shadow)
+		shadow.position.y=.008
+	return car
 
 func link(a,b,r,col,sides=8):
 	var vec=b-a
 	tube((a+b)*.5,r,vec.length(),col,Basis(Quaternion(Vector3.UP,vec.normalized())),sides)
-
-func tire(k):
-	var r=RADIUS[k]
-	var rot=Basis(Vector3.FORWARD,-PI/2)
-	var rubber=Color("12161c")
-	var alloy=Color("b7c7d2")
-	var dark=Color("233142")
-	tube(Vector3.ZERO,r,.218,rubber,rot,32)
-	tube(Vector3(.11,0,0),r,.05,rubber,rot,32,r*.91)
-	tube(Vector3(.136,0,0),r*.78,.009,alloy,rot,32)
-	tube(Vector3(.144,0,0),r*.712,.012,Color("101726"),rot,32)
-	tube(Vector3(.152,0,0),r*.566,.009,Color("565f6a"),rot,24)
-	box(Vector3(.16,0,r*.44),Vector3(.026,r*.56,r*.19),Color("cc3327"))
-	for i in (6 if k==1 else 5):
-		for j in [-1,1]:
-			var b=Basis(Vector3.RIGHT,TAU*i/(6. if k==1 else 5.)+.104*j)
-			box(b*Vector3(.175,r*.41,0),Vector3(.036,r*.61,.038),alloy if k!=1 else Color("556372"),b*Basis(Vector3.RIGHT,j*.101))
-	tube(Vector3(.181,0,0),.089,.04,dark,rot,14)
-	tube(Vector3(.203,0,0),.046,.012,alloy,rot,12)
-
-func car_body(k,col):
-	var suv=k==1
-	var sport=k==2
-	var base=RADIUS[k]
-	var length=[2.19,2.44,2.35][k]
-	var half=TRACK[k]+.137
-	var belt=[.93,1.16,.842][k]
-	var top=[1.46,1.84,1.28][k]
-	var silver=Color("b3c4cf")
-	var shadow=Color("131a24")
-	var glass=Color("214468")
-	var lit=Color("edffff")
-	var fender=col.darkened(.17)
-	var stations=[-1.,-.976,-.91,-.76,-.60,-.48,-.31,-.15,.12,.32,.49,.63,.78,.9,.98,1.]
-	var widths=[.78,.9,.966,.998,1.,.987,.976,.974,.973,.983,1.,1.,.999,.986,.94,.829]
-	var heights=[.74,.81,.865,.91,.96,.985,.99,1.,1.,1.,1.02,1.04,1.06,1.06,1.03,1.]
-	if suv:heights=[.88,.925,.94,.966,.978,.99,1.,1.,1.,1.,1.,1.,1.,1.,.994,.991]
-	var last=[]
-	for i in stations.size():
-		var z=stations[i]*length
-		var b=belt*heights[i]
-		var w=half*widths[i]
-		var row=[]
-		for j in [[-.91,.24],[-.985,.33],[-1.,.69],[-.986,.889],[-.922,.97],[-.77,1.],[-.56,1.022],[0.,1.04],[.56,1.022],[.77,1.],[.922,.97],[.986,.889],[1.,.69],[.985,.33],[.91,.24]]:
-			row.append(Vector3(w*j[0],b*j[1],z))
-		if i>0:
-			for m in row.size():
-				var j=(m+1)%row.size()
-				var dz=(row[m]-last[m]).normalized()
-				var n=dz.cross(row[j]-row[m]).normalized()
-				var n0=(n+dz.cross(row[m]-row[posmod(m-1,15)]).normalized()).normalized() if m in [3,4,5,6,7,8,9,10,11] else n
-				var n1=(n+dz.cross(row[(j+1)%15]-row[j]).normalized()).normalized() if j in [3,4,5,6,7,8,9,10,11] else n
-				mesh.set_color(shadow if m==14 else fender if m in [0,13] else col)
-				for vert in [[last[m],n0],[row[m],n0],[row[j],n1],[last[m],n0],[row[j],n1],[last[j],n1]]:
-					mesh.set_normal(vert[1])
-					mesh.add_vertex(vert[0])
-		if i==0 or i==stations.size()-1:
-			for j in row.size():tri(Vector3(0,b*.6,z),row[j],row[(j+1)%row.size()],col,Vector3.FORWARD if i==0 else Vector3.BACK)
-		last=row
-	var roof_front=[-.53,-.79,-.41][k]
-	var roof_rear=[.76,1.68,.58][k]
-	var foot_front=[-1.21,-1.34,-1.32][k]
-	var foot_rear=[1.58,2.,1.73][k]
-	var prev=[]
-	for row in [[foot_front,belt*.976,.83],[roof_front-.16,top-.084,.729],[roof_front,top-.019,.707],[roof_front+.17,top,.69],[roof_rear-.11,top,.695],[roof_rear,top-.03,.715],[foot_rear,belt*1.022,.86]]:
-		var now=[]
-		for x in [-1.,-.83,0.,.83,1.]:
-			now.append(Vector3(x*row[2]*half,row[1]+.045*(1.-x*x),row[0]))
-		if not prev.is_empty():
-			for j in 4:
-				var normal=(now[j]-prev[j]).cross(now[j+1]-now[j]).normalized()
-				quad(prev[j],now[j],now[j+1],prev[j+1],glass if row[0]<=roof_front-.15 or row[0]==foot_rear else col,normal)
-		prev=now
-	for s in [-1,1]:
-		var a=Vector3(s*half*.83,belt*.976,foot_front)
-		var b=Vector3(s*half*.707,top-.019,roof_front)
-		var c=Vector3(s*half*.715,top-.03,roof_rear)
-		var d=Vector3(s*half*.86,belt*1.022,foot_rear)
-		var normal=Vector3(s,.31,0).normalized()
-		quad(a,b,c,d,glass,normal)
-		link(a,b,.042,col)
-		link(b,c,.04,col)
-		link(c,d,.071,col)
-		link(a,d,.025,silver)
-		link(b.lerp(c,.52),a.lerp(d,.49),.048,shadow)
-		if suv:
-			link(b.lerp(c,.82),a.lerp(d,.78),.043,shadow)
-			link(Vector3(.61*s,top+.085,-.58),Vector3(.61*s,top+.085,1.56),.041,shadow)
-			for z in [-.58,1.56]:box(Vector3(.61*s,top+.04,z),Vector3(.068,.11,.14),shadow)
-		var mirror=a.lerp(b,.15)
-		link(mirror,mirror+Vector3(s*.23,.03,.05),.033,shadow)
-		blob(mirror+Vector3(s*.245,.054,.09),Vector3(.136,.071,.089),col)
-		blob(mirror+Vector3(s*.245,.054,.146),Vector3(.12,.054,.04),silver)
-		box(Vector3(s*half*.965,.238,0),Vector3(.09,.116,AXLE[k]*1.57),shadow)
-		for z in ([-.07,.88] if suv else [.38]):
-			box(Vector3(s*half*.984,belt*.839,z),Vector3(.032,.036,.204),silver)
-		for end in [-1,1]:
-			var origin=Vector3(s*half,base,end*AXLE[k])
-			var rot=Basis(Vector3.FORWARD,PI/2)
-			tube(origin-Vector3(.044*s,0,0),base+.029,.118,shadow,rot,32)
-			for i in range(-7,8):
-				var r=Basis(Vector3.RIGHT,PI*i/16.)
-				box(origin+r*Vector3(0,base+.048,0),Vector3(.065,.056,.104),shadow if suv else fender,r)
-		var f=Vector3(s*.548,belt*.626,-length)
-		box(f,Vector3(.364,.145,.045),shadow)
-		if sport:
-			for i in [-1,1]:box(f+Vector3(0,.042*i,-.028),Vector3(.347,.021,.013),lit,Basis(Vector3.BACK,s*.08))
-		else:
-			for i in [-1,1]:
-				tube(f+Vector3(.084*i,0,-.021),.069,.043,silver,Basis(Vector3.RIGHT,PI/2),16)
-				tube(f+Vector3(.084*i,0,-.048),.052,.019,lit,Basis(Vector3.RIGHT,PI/2),16)
-		var tail=Vector3(s*.557,belt*.796,length)
-		box(tail,Vector3(.424,.146,.043),Color("4c1120"))
-		for i in [-1,1]:box(tail+Vector3(0,.042*i,.028),Vector3(.374,.025,.02),Color("ff2521"))
-		tube(Vector3(s*.602,belt*.325,length),.078,.17,silver,Basis(Vector3.RIGHT,PI/2),16)
-		tube(Vector3(s*.602,belt*.325,length+.09),.064,.015,shadow,Basis(Vector3.RIGHT,PI/2),16)
-	box(Vector3(0,belt*.55,-length),Vector3(.716,.236,.05),shadow)
-	for i in 5:box(Vector3(0,belt*.47+i*.039,-length-.03),Vector3(.706,.012,.014),silver)
-	for s in [-1,1]:
-		box(Vector3(0,belt*.31,length*s),Vector3(1.51,.092,.078),shadow)
-		box(Vector3(0,belt*.415,length*s),Vector3(.389,.102,.11),Color("e1e6e5"))
-		for i in range(-3,4):box(Vector3(i*.046,belt*.416,(length+.06)*s),Vector3(.023,.055,.009),shadow)
-	if sport:
-		for x in [-.56,.56]:box(Vector3(x,1.,2.04),Vector3(.05,.29,.12),shadow)
-		box(Vector3(0,1.136,2.09),Vector3(1.86,.057,.257),shadow)
 
 func blob(p,scale3,c,n=10):
 	var rows=[]
@@ -599,71 +565,61 @@ func loft(p,rows,c,n=12):
 const FABRICS=[["c94826","185795","e7e5d7","222733"],["223044","557485","aa9269","191f28"],["ede8d9","bc3830","30353a","64c6bc"],["24273a","c44b29","d3c7b5","31241c"]]
 func person(k=0,look=[0,0,0,0],fitting=false):
 	var parent=Node3D.new()
-	if k>0:look=[k%4,(k+2)%4,k%4,k%4]
-	var jacket=Color(FABRICS[0][look[0]])
-	var pants=Color(FABRICS[1][look[1]])
-	var shoes=Color(FABRICS[2][look[2]])
-	var hat=Color(FABRICS[3][look[3]])
-	var skin=[Color("b77550"),Color("e3ac85"),Color("754233")][k%3]
-	var navy=Color("141c29")
-	var trim=Color("eceade")
-	var key="human"+str(k)+str(look)+str(fitting)
-	if not cache.has(key):
-		loft(Vector3.ZERO,[[.83,.12,.099,0],[.9,.182,.137,.012],[1.,.165,.113,.002],[1.09,.159,.119,0],[1.25,.195,.133,-.012],[1.38,.22,.141,-.021],[1.46,.209,.112,-.01],[1.495,.129,.091,0],[1.51,.062,.059,0]],jacket,18)
-		blob(Vector3(0,.886,0),Vector3(.171,.119,.127),pants,14)
-		tube(Vector3(0,.967,0),.142,.042,jacket.darkened(.24),Basis.IDENTITY,18)
-		tube(Vector3(0,1.514,-.009),.069,.162,skin,Basis.IDENTITY,14)
-		loft(Vector3(0,1.5,-.025),[[.038,.036,.035,-.054],[.053,.066,.086,-.035],[.093,.092,.098,-.017],[.166,.107,.116,0],[.233,.103,.119,.008],[.286,.077,.081,.013],[.31,.004,.004,0]],skin,18)
-		blob(Vector3(0,1.7,.029),Vector3(.113,.125,.101),Color("35251f"),14)
-		blob(Vector3(0,1.637,-.141),Vector3(.019,.032,.021),skin)
-		box(Vector3(0,1.599,-.139),Vector3(.045,.009,.006),Color("753f32"))
-		for side in [-1,1]:
-			blob(Vector3(.104*side,1.652,-.021),Vector3(.021,.037,.023),skin)
-			blob(Vector3(.046*side,1.677,-.136),Vector3(.046,.029,.017),navy)
-			link(Vector3(.091*side,1.68,-.13),Vector3(.109*side,1.683,-.031),.005,navy)
-			link(Vector3(side*.126,1.449,-.078),Vector3(side*.117,1.281,-.139),.006,trim)
-		box(Vector3(0,1.681,-.143),Vector3(.032,.009,.006),navy)
+	var id=["ethan_casual","emma_casual","andre_casual","leo_smart"][k]
+	if not cache.has(id):cache[id]=load("res://models/"+id+".glb")
+	var rig=cache[id].instantiate()
+	parent.add_child(rig)
+	rig.rotation.y=PI
+	var sk=rig.find_child("Skeleton3D",true,false)
+	var ap=rig.find_child("AnimationPlayer",true,false)
+	parent.set_meta("sk",sk)
+	parent.set_meta("ap",ap)
+	ap.callback_mode_process=AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+	for clip in ["Idle","Walk"]:
+		var anim=ap.get_animation(clip)
+		if not anim.has_meta("fixed"):
+			anim.loop_mode=Animation.LOOP_LINEAR
+			for i in anim.get_track_count():
+				if anim.track_get_type(i)==Animation.TYPE_POSITION_3D and "Hips" in str(anim.track_get_path(i)):
+					for j in anim.track_get_key_count(i):
+						var p=anim.track_get_key_value(i,j)
+						anim.track_set_key_value(i,j,Vector3(0,p.y,0))
+			anim.set_meta("fixed",true)
+	ap.play("Idle")
+	ap.advance(0)
+	if k==0:
+		for q in sk.get_children():
+			var nm=str(q.name)
+			if nm.ends_with("_tee"):q.visible=look[0]<2
+			if nm.ends_with("_shirt"):q.visible=look[0]>=2
+			var i=0 if nm.begins_with("Top_") else (1 if nm=="Trousers" else (2 if nm=="Shoes" else -1))
+			if i>=0:
+				var m=q.get_active_material(0).duplicate()
+				m.albedo_color=Color(FABRICS[i][look[i]])
+				q.material_override=m
 		if look[3]!=3:
-			loft(Vector3(0,1.704,-.012),[[0,.121,.143,0],[.035,.124,.144,0],[.083,.112,.128,.002],[.117,.076,.085,.003],[.135,0,0,0]],hat,18)
-			blob(Vector3(0,1.713,-.155),Vector3(.109,.015,.118),hat,16)
-			box(Vector3(0,1.76,-.153),Vector3(.049,.024,.009),trim)
-		if look[0] in [0,1]:
-			blob(Vector3(0,1.407,.113),Vector3(.192,.128,.105),jacket.darkened(.19),16)
-			blob(Vector3(0,1.45,.121),Vector3(.167,.074,.1),jacket,16)
-			for i in 3:box(Vector3(0,1.231-.021*i,.122),Vector3(.189-i*.031,.011,.013),trim)
-		else:
-			link(Vector3(0,1.47,-.111),Vector3(0,1.358,-.166),.006,navy)
-			link(Vector3(0,1.36,-.166),Vector3(0,.985,-.121),.006,navy)
-			for i in [-1,1]:box(Vector3(.119*i,1.354,-.14),Vector3(.082,.022,.013),trim)
-	part(parent,Vector3.ZERO,key)
-	for i in 4:
-		var s=1 if i%2 else -1
-		var point=Vector3(s*.089,.886,0) if i<2 else Vector3(s*.219,1.397,0)
-		var upper=key+"u"+str(i)
-		var lower=key+"l"+str(i)
-		if not cache.has(upper):
-			if i<2:
-				loft(Vector3.ZERO,[[-.444,.059,.067,-.02],[-.385,.072,.077,-.026],[-.236,.079,.094,-.01],[-.09,.095,.113,.004],[0,.089,.111,0],[.063,.045,.052,0]],pants)
-			else:
-				loft(Vector3.ZERO,[[-.326,.054,.056,.008],[-.232,.068,.071,.01],[-.127,.075,.087,.003],[-.023,.081,.093,0],[.038,.064,.071,0],[.082,.015,.021,0]],jacket)
-				if look[0]==1:box(Vector3(s*.071,-.116,0),Vector3(.021,.057,.127),trim)
-		var joint=part(parent,point,upper)
-		if not cache.has(lower):
-			if i<2:
-				loft(Vector3.ZERO,[[-.389,.058,.068,0],[-.332,.051,.056,0],[-.216,.066,.073,.01],[-.109,.073,.081,0],[0,.071,.079,-.014],[.054,.049,.05,-.012]],pants)
-				loft(Vector3.ZERO,[[-.477,.059,.133,-.059],[-.45,.068,.146,-.059],[-.413,.068,.142,-.058],[-.378,.061,.092,-.008],[-.338,.059,.073,0]],shoes)
-				blob(Vector3(0,-.467,-.061),Vector3(.071,.023,.151),navy)
-				box(Vector3(0,-.418,.077),Vector3(.069,.023,.013),trim)
-			else:
-				loft(Vector3.ZERO,[[-.262,.043,.044,0],[-.181,.05,.052,0],[-.075,.064,.067,.006],[.003,.058,.062,.009],[.034,.046,.048,0]],skin if look[0]==2 else jacket)
-				blob(Vector3(0,-.304,-.009),Vector3(.046,.082,.054),skin)
-				blob(Vector3(-s*.04,-.283,-.039),Vector3(.016,.043,.02),skin)
-				tube(Vector3(0,-.238,0),.049,.036,navy)
-				if i==3 and k==0 and not fitting:
-					box(Vector3(0,-.394,.006),Vector3(.046,.225,.057),navy)
-					box(Vector3(0,-.309,.023),Vector3(.042,.073,.112),Color("333c4b"))
-		part(joint,Vector3(0,-.405 if i<2 else -.308,0),lower)
+			var att=BoneAttachment3D.new()
+			sk.add_child(att)
+			att.bone_name="mixamorig_Head"
+			var c=Color(FABRICS[3][look[3]])
+			loft(Vector3.ZERO,[[0,.106,.129,0],[.055,.102,.126,-.002],[.091,.074,.091,0],[.11,.013,.012,0]],c,24)
+			blob(Vector3(0,.003,.121),Vector3(.099,.009,.083),c.lightened(.09),20)
+			var cap=part(att)
+			cap.transform=sk.get_bone_global_rest(sk.find_bone(att.bone_name)).affine_inverse()*Transform3D(Basis.IDENTITY,Vector3(0,1.724,.012))
+		if not fitting:
+			var gun=Node3D.new()
+			parent.add_child(gun)
+			parent.set_meta("gun",gun)
+			box(Vector3(0,.012,-.079),Vector3(.042,.056,.213),Color("202830"))
+			box(Vector3(0,-.045,0),Vector3(.038,.106,.052),Color("343f4c"))
+			part(gun)
+			gun.hide()
 	return parent
+func turn_bone(sk,bone,x,angle):
+	var i=sk.find_bone("mixamorig_"+bone)
+	var t=sk.get_bone_global_pose(i)
+	t.basis=Basis(x,angle)*t.basis
+	sk.set_bone_global_pose(i,t)
 
 var exhibits=[]
 var stage_root
@@ -706,7 +662,7 @@ func studio():
 	for s in [-1,1]:
 		var light=OmniLight3D.new()
 		light.omni_range=11
-		light.light_energy=1.5
+		light.light_energy=.94
 		light.light_color=Color("fce4c5") if s<0 else Color("b4deff")
 		stage_root.add_child(light)
 		light.position=Vector3(s*3,3.4,1.3*s)
@@ -867,3 +823,124 @@ func finish_building(front,r,h,style):
 					box(p+r*Vector3(1.72*side,-.86,.539),Vector3(.062,.711,.074),steel,r)
 			if h>29 and posmod(style,2)==0:
 				box(p+r*Vector3(0,-1.23,.25),Vector3(3.65,.161,.84),trim,r)
+
+func signboard(at,title,tint,angle=0.):
+	var ui=Label3D.new()
+	ui.position=at
+	ui.rotation.y=angle
+	ui.text=title
+	ui.pixel_size=.033
+	ui.font_size=47
+	ui.modulate=tint
+	ui.outline_size=8
+	ui.visibility_range_end=105.
+	scene.add_child(ui)
+func businesses(doors,titles,stations):
+	var dark=Color("17344c")
+	var white=Color("ecf2e9")
+	for i in doors.size():
+		var p=Vector3(doors[i].x,0,doors[i].y)
+		var c=[Color("38edcb"),Color("7edffc"),Color("ffb29c"),Color("ff9368"),Color("e9cf67")][i]
+		tube(p+Vector3.UP*.135,1.42,.056,c,Basis.IDENTITY,28)
+		if i==1:
+			p.z+=2.
+			box(p+Vector3(0,3.8,0),Vector3(16,2,.42),dark)
+			for s in [-1,1]:box(p+Vector3(s*5,1.8,0),Vector3(.32,3.6,.32),white)
+			signboard(p+Vector3(0,3.8,-.25),titles[i],c,PI)
+		else:
+			box(p+Vector3(0,4.9,-1.47),Vector3(16,2.1,.42),dark)
+			box(p+Vector3(0,3.8,-1.3),Vector3(16,.13,.61),c)
+			for s in [-1,1]:
+				box(p+Vector3(s*1.13,1.9,-2.16),Vector3(2.16,3.6,.17),Color("36778c"))
+				box(p+Vector3(s*.23,1.65,-2.05),Vector3(.1,1.,.12),white)
+			signboard(p+Vector3(0,4.9,-1.2),titles[i],c)
+	for i in stations.size():
+		var water=i==stations.size()-1
+		var p=Vector3(stations[i].x,0,stations[i].y-6.7)
+		var red=Color("eb4823")
+		if water:box(p-Vector3.UP*.19,Vector3(12,.53,2.7),Color("c27e4b"))
+		box(p+Vector3(0,4.83,0),Vector3(14,.79,4.8),white)
+		box(p+Vector3(0,5.08,0),Vector3(14.1,.35,4.9),red)
+		for s in [-1,1]:
+			box(p+Vector3(s*5.2,2.3,-.48),Vector3(.44,4.56,.52),dark)
+			var a=p+Vector3(s*3.,.1,.75)
+			box(a+Vector3.UP*.84,Vector3(1.13,1.68,.64),red)
+			box(a+Vector3.UP*1.6,Vector3(1.24,1.12,.73),white)
+			box(a+Vector3(0,1.76,.38),Vector3(.89,.43,.06),dark)
+			link(a+Vector3(.58,1.82,0),a+Vector3(.96,.41,0),.052,dark)
+			link(a+Vector3(.96,.41,0),a+Vector3(.61,.91,0),.052,dark)
+		box(p+Vector3(0,4.8,2.53),Vector3(5,1.85,.26),dark)
+		signboard(p+Vector3(0,4.8,2.7),"АЗС",white)
+	part(scene)
+func chapel(p):
+	var ivory=Color("f7ead0")
+	var gold=Color("d89e37")
+	var copper=Color("367f76")
+	box(p+Vector3.UP*5,Vector3(18,10,26),ivory)
+	box(p+Vector3.UP*5,Vector3(26,10,16),ivory)
+	for r in [Basis.IDENTITY,Basis(Vector3.UP,PI/2)]:
+		box(p+Vector3.UP*11.4,Vector3(19,3.1,27),copper,r,.72)
+		for s in [-1,1]:
+			for j in range(-6,7,3):
+				var u=p+r*Vector3(j,5,13.07*s)
+				box(u,Vector3(1.5,4,.2),Color("39586e"),r)
+				tube(u+Vector3.UP*2,.75,.22,Color("39586e"),r*Basis(Vector3.RIGHT,PI/2),24)
+	for i in 5:
+		var u=p if i==0 else p+Basis(Vector3.UP,i*PI/2)*Vector3(7,0,7)
+		var r=4.4 if i==0 else 2.
+		tube(u+Vector3.UP*(10+r),r,2*r,ivory,Basis.IDENTITY,20)
+		for j in 12:
+			var rot=Basis(Vector3.UP,j*TAU/12)
+			box(u+rot*Vector3(0,10+r,r),Vector3(.29*r,r,.13),Color("416671"),rot)
+		var top=u+Vector3.UP*(10+2*r)
+		loft(top,[[0,r,r,0],[.5*r,1.06*r,1.06*r,0],[r,.8*r,.8*r,0],[1.5*r,.21*r,.21*r,0],[2*r,.02,.02,0]],gold,24)
+		box(top+Vector3.UP*2.15*r,Vector3(.18,r,.18),gold)
+		box(top+Vector3.UP*2.32*r,Vector3(.56*r,.17,.17),gold)
+func villa(p):
+	var roof=Color("af5539")
+	var sand=Color("f0daae")
+	for s in [-1,1]:
+		var a=p+Vector3(s*7.,0,0)
+		var h=7 if s>0 else 10
+		box(a+Vector3.UP*h*.5,Vector3(13,h,27),sand if s<0 else Color("da9977"))
+		for j in [-1,1]:
+			box(a+Vector3(j*3.54,h+1.6,0),Vector3(8.13,.53,28),roof,Basis(Vector3.BACK,-j*.45))
+			for z in [3.,6.,9.]:
+				if z>h:continue
+				for u in [-4,0,4]:
+					box(a+Vector3(u,z,13.52*j),Vector3(2.18,2.09,.24),Color("254961"))
+					for side in [-1,1]:box(a+Vector3(u+side*1.43,z,13.54*j),Vector3(.63,2.22,.31),Color("396d65"))
+				for k in range(-11,12,4):box(a+Vector3(6.56*s,z,k),Vector3(.21,1.92,2.21),Color("27465b"))
+				box(a+Vector3(0,z-1.11,14*j),Vector3(12,.24,1.55),sand)
+		box(a+Vector3(2,h+2.6,-7),Vector3(1.45,4.,1.45),sand)
+func tower(p,h):
+	for j in int(h/4)+1:
+		var r=13.8 if j<h/5 else 11.
+		tube(p+Vector3.UP*(j*4+2),r,4,Color("315c73") if j%2 else Color("38708d"),Basis.IDENTITY,24)
+		tube(p+Vector3.UP*(j*4+3.86),r+.51,.42,Color("dccdbb"),Basis.IDENTITY,24)
+	for j in 24:
+		var r=Basis(Vector3.UP,j*TAU/24)
+		box(p+r*Vector3(0,h*.4,13.77),Vector3(.34,h*.8,.45),Color("8aa3ad"),r)
+	tube(p+Vector3.UP*(h+2),.18,16,Color("9fb3bb"))
+func mountains():
+	var noise=FastNoiseLite.new()
+	noise.seed=1873
+	noise.frequency=.007
+	noise.fractal_octaves=5
+	for r in [Basis.IDENTITY,Basis(Vector3.UP,PI/2),Basis(Vector3.UP,-PI/2)]:
+		var last=[]
+		for j in range(-135,136):
+			var row=[]
+			for z in 43:
+				var x=j*8.
+				var a=noise.get_noise_2d(x,z*9)
+				var h=(107+61*sin(x*.016)+76*a+54*noise.get_noise_2d(x*4,z*29))*sin(z*PI/48.)+z*2-18
+				row.append(r*Vector3(x,h,-492-z*8)+Vector3(0,0,-384))
+			if last:
+				for z in 42:
+					var n=(row[z]-last[z]).cross(row[z+1]-row[z]).normalized()
+					var c=Color("456858").lerp(Color("877e77"),smoothstep(42.,139.,row[z].y))
+					c=c.lerp(Color("e5edf1"),smoothstep(157.,196.,row[z].y+14*n.y))
+					quad(last[z],row[z],row[z+1],last[z+1],c.darkened((1.-n.y)*.32),n)
+			last=row
+		part(scene).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

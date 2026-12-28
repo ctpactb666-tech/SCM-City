@@ -11,3 +11,6 @@ node_modules/
 export_credentials.cfg
 build/
 __pycache__/
+
+.art-cache/
+client/models/

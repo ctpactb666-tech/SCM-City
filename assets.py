@@ -1,0 +1,214 @@
+"""Reproducible, offline-at-runtime conversion of licensed glTF art for SCM City."""
+from pathlib import Path
+import hashlib, urllib.request, json, struct, os, concurrent.futures, time
+import numpy as np
+from scipy.spatial.transform import Rotation
+root=Path(__file__).parent
+src=Path(os.environ.get("SCM_ART_CACHE",root/".art-cache"))
+out=root/"client/models"
+out.mkdir(exist_ok=True)
+src.mkdir(exist_ok=True)
+sources={
+    'coupe': ('https://raw.githubusercontent.com/lukaizj/car-mod-saas/main/public/models/bmw-m4.glb','913ac951ba2645777c91393b86aed2def2433a807e57e626b203908aa474b8fb'),
+    'sport': ('https://raw.githubusercontent.com/aditya-bansal-7/Land-Rover-Website-Reimagine/main/public/models/range_rover_sport_2018.glb','30be280e7de7e31fcdc2489fc5ca211c6103a22b1a63c6ebe80e3260dcc80319'),
+    'gt': ('https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/CarConcept/glTF-Binary/CarConcept.glb','c272098089d78c5cd9fd9f24ff50ee8acf8d932c55f2d55fc10adb6c8998966b'),
+    'ethan_casual': ('https://raw.githubusercontent.com/memoriesrohit/avatar-studio/main/models/ethan_casual.glb','88b282a080bc1d35d17f9b428afdd14404abda84e0f651424db4fa7e1dbb6ce5'),
+    'andre_casual': ('https://raw.githubusercontent.com/memoriesrohit/avatar-studio/main/models/andre_casual.glb','65c2dd49191505efe01546ff73dd98a0eada760059628612f1aa5e07785b2953'),
+    'emma_casual': ('https://raw.githubusercontent.com/memoriesrohit/avatar-studio/main/models/emma_casual.glb','dc825893bdb47fa25fe3017ab0c923018b57003a7d734a5206366fb95036769a'),
+    'leo_smart': ('https://raw.githubusercontent.com/memoriesrohit/avatar-studio/main/models/leo_smart.glb','1b2075abd34048d3f3d63427996e08b4ce27a7628170a87cc65d8530abf8f015'),
+}
+def load(p):
+ b=open(p,'rb').read()
+ n=struct.unpack_from('<I',b,12)[0]
+ return json.loads(b[20:20+n]),b[28+n:]
+def read(d,b,i):
+ a=d['accessors'][i];v=d['bufferViews'][a['bufferView']]
+ comp={5121:'u1',5123:'<u2',5125:'<u4',5126:'<f4'}[a['componentType']]
+ w={'SCALAR':1,'VEC3':3,'VEC2':2,'VEC4':4}[a['type']]
+ return np.ndarray((a['count'],w),dtype=comp,buffer=b,offset=v.get('byteOffset',0)+a.get('byteOffset',0),strides=(v.get('byteStride',np.dtype(comp).itemsize*w),np.dtype(comp).itemsize))
+def linear(d,b):
+ def walk(i,parent,anc):
+  node=d['nodes'][i];n=node.get('name','')
+  m=np.eye(4);m[:3,:3]=Rotation.from_quat(node.get('rotation',[0,0,0,1])).as_matrix()@np.diag(node.get('scale',[1,1,1]));m[:3,3]=node.get('translation',[0,0,0])
+  if 'matrix' in node:m=np.array(node['matrix']).reshape(4,4).T
+  m=parent@m
+  if 'mesh' in node:
+   for q in d['meshes'][node['mesh']]['primitives']:
+    P=read(d,b,q['attributes']['POSITION'])@m[:3,:3].T+m[:3,3]
+    N=read(d,b,q['attributes']['NORMAL'])@np.linalg.inv(m[:3,:3])
+    N/=np.maximum(np.linalg.norm(N,axis=1)[:,None],1e-10)
+    I=read(d,b,q['indices']).reshape(-1,3)
+    if np.linalg.det(m[:3,:3])<0:I=I[:,::-1]
+    yield (node['mesh'],anc.split('/')[-1],n,q.get('material'),P,N,I)
+  for c in node.get('children',[]):yield from walk(c,m,anc+'/'+n)
+ for i in d['scenes'][0]['nodes']:yield from walk(i,np.eye(4),'')
+
+def fetch(key):
+ url,digest=sources[key]
+ f=src/(key+".glb")
+ for i in range(3):
+  try:
+   if not f.exists():
+    with urllib.request.urlopen(url,timeout=90) as s:f.write_bytes(s.read())
+   if hashlib.sha256(f.read_bytes()).hexdigest()!=digest:
+    f.unlink()
+    raise ValueError(f"{key} does not match pinned model")
+   return f
+  except Exception:
+   if i==2:raise
+   time.sleep(2**i)
+
+def write(name,d,b):
+ b+=b'\0'*(-len(b)%4)
+ d['buffers']=[dict(byteLength=len(b))]
+ js=json.dumps(d,separators=(',',':')).encode()
+ js+=b' '*(-len(js)%4)
+ (out/(name+'.glb')).write_bytes(struct.pack('<4sIII4s',b'glTF',2,28+len(js)+len(b),len(js),b'JSON')+js+struct.pack('<I4s',len(b),b'BIN\0')+b)
+ print(name,len(b),flush=True)
+
+def actor(name,hero):
+ d,b=load(fetch(name))
+ # Keep only game clips, split clothing and live skinning. The rig faces +Z.
+ d['animations']=[a for a in d['animations'] if a['name'] in ['Idle','Walk']]
+ for n in d['nodes']:
+  if 'mesh' in n:
+   if n['name'] not in (['Body','Hair','Skin_tee','Skin_shirt','Top_tee','Top_shirt','Trousers','Shoes'] if hero else ['Body','Hair','Outfit_original','Skin_original']):
+    n.pop('mesh');n.pop('skin')
+ for a in d['animations']:
+  a['channels']=[c for c in a['channels'] if c['target']['path']!='weights']
+ for m in d['meshes']:
+  m.pop('extras',None);m.pop('weights',None)
+  for p in m['primitives']:
+   p.pop('targets',None)
+   for key in ['COLOR_0','COLOR_1']:p['attributes'].pop(key,None)
+ for m in d['materials']:
+  if 'opacity' in m['name']:
+   m.update(alphaMode='MASK',alphaCutoff=.41,doubleSided=True)
+ for key in ['mesh','material','texture','image','accessor','bufferView']:
+  ref=[]
+  def add(parent,k):
+   if k in parent:ref.append((parent,k))
+  if key=='mesh':
+   for i in d['nodes']:add(i,'mesh')
+  if key=='material':
+   for m in d['meshes']:
+    for p in m['primitives']:add(p,'material')
+  if key=='texture':
+   for m in d['materials']:
+    for o in [m,m.get('pbrMetallicRoughness',{})]:
+     for k,v in o.items():
+      if k.endswith('Texture'):add(v,'index')
+  if key=='image':
+   for t in d['textures']:
+    add(t,'source')
+    for ext in t.get('extensions',{}).values():add(ext,'source')
+  if key=='accessor':
+   for m in d['meshes']:
+    for p in m['primitives']:
+     add(p,'indices')
+     for x in p['attributes']:add(p['attributes'],x)
+   for s in d['skins']:add(s,'inverseBindMatrices')
+   for a in d['animations']:
+    for samp in a['samplers']:add(samp,'input');add(samp,'output')
+  if key=='bufferView':
+   for x in d['accessors']+d['images']:add(x,'bufferView')
+  table=key+('es' if key=='mesh' else 's')
+  indices=sorted(set(x[k] for x,k in ref))
+  d[table]=[d[table][i] for i in indices]
+  for x,k in ref:x[k]=indices.index(x[k])
+ body=bytearray()
+ for v in d['bufferViews']:
+  o=v.get('byteOffset',0)
+  v['byteOffset']=len(body)
+  body.extend(b[o:o+v['byteLength']])
+  body.extend(b'\0'*(-len(body)%4))
+ write(name,d,body)
+
+def car(name):
+ import meshoptimizer as mo
+ d0,b0=load(fetch(name))
+ if name=="gt":
+  for node in d0["nodes"]:
+   if node.get("name","").startswith("WheelFront") and "children" in node:
+    node["matrix"][:12]=[1,0,0,0,0,1,0,0,0,0,1,0]
+ parts=list(linear(d0,b0))
+ allpos=np.vstack([q[4] for q in parts])
+ mid=(allpos.min(0)+allpos.max(0))/2;mid[1]=allpos[:,1].min()
+ axis=0 if name=='sport' else 2
+ scale={'coupe':4.76,'sport':4.86,'gt':4.62}[name]/np.ptp(allpos[:,axis])
+ groups={t:{} for t in ['Shell','WheelFL','WheelFR','WheelRL','WheelRR']}
+ for i,parent,_,k,p,n,f in parts:
+  if name=='coupe':
+   if k in [8,20,22]:continue
+   wheel=i in [28,29]
+   mat={1:'grille',3:'chrome',7:'lens',10:'chrome',11:'rear',14:'lens',17:'paint',19:'glass',21:'lamp',23:'rear',25:'rear',26:'rim',27:'tyre'}.get(k,'black')
+  if name=='sport':
+   if k==13:continue
+   if i in (3,8,14,12):
+    x,y,z=p[f].mean(1).T
+    # Delete modeled lettering, trim badges and grille emblem
+    if i==8:f=f[~(((x<-2.23)&(y>1.22))|((x>2.26)&(y>1.026))|((x<-2.21)&(y>1.07)&(z>.06)))]
+    if i==14:f=f[~((x>2.26)&(y>.85))]
+    if i==3:f=f[~((x<-2.29)&(y>1.08)&(z>.09)&(z<.17)&(y<1.14))]
+   wheel=i in (0,18,19,20)
+   mat=['tyre','paint','black','glass','rear','chrome','grille','chrome','amber','grille','lamp','rear','rear'][k]
+  if name=='gt':
+   if k==9 or i==22:continue
+   wheel=k in (18,19,20,21)
+   mat={1:'glass',5:'chrome',10:'paint',11:'paint',12:'amber',13:'rear',14:'lamp',15:'chrome',16:'rear',17:'rim',18:'tyre',19:'tyre',20:'chrome',21:'rim'}.get(k,'black')
+  p=(p-mid)*scale
+  if axis==0:p,n=p[:,[2,1,0]]*[1,1,-1],n[:,[2,1,0]]*[1,1,-1]
+  else:p,n=p*[-1,1,-1],n*[-1,1,-1]
+  if not len(f):continue
+  if not wheel:groups['Shell'].setdefault(mat,[]).append((p,n,f));continue
+  c=p[f].mean(1)
+  for j,key in enumerate(list(groups)[1:]):
+   mask=((c[:,2]>0)==(j>=2))&((c[:,0]>0)==(j%2==1))
+   if not mask.any():continue
+   if name=='sport':
+    center=(p.max(0)+p.min(0))/2
+    rubber=np.linalg.norm(c[:,1:]-center[1:],axis=1)>.296
+    for m,w in [('rim',~rubber),('tyre',rubber)]:groups[key].setdefault(m,[]).append((p,n,f[mask&w]))
+   else:groups[key].setdefault(mat,[]).append((p,n,f[mask]))
+ for lod in (False,True):
+  d=dict(asset=dict(version='2.0'),scene=0,scenes=[dict(nodes=[])],nodes=[],materials=[],meshes=[],accessors=[],bufferViews=[])
+  b=bytearray()
+  def accessor(a,pos=False):
+   flat=a.ndim==1
+   acc=dict(bufferView=len(d['bufferViews']),componentType=5125 if flat else 5126,count=len(a),type='SCALAR' if flat else 'VEC3')
+   if pos:acc.update(min=a.min(0).tolist(),max=a.max(0).tolist())
+   buf=a.astype('<u4' if flat else '<f4').tobytes()
+   d['bufferViews'].append(dict(buffer=0,byteOffset=len(b),byteLength=len(buf)))
+   b.extend(buf);d['accessors'].append(acc)
+   return len(d['accessors'])-1
+  for key,parts in groups.items():
+   center=np.zeros(3)
+   if key!='Shell':
+    q=np.vstack([p[f.ravel()] for p,n,f in parts['tyre']])
+    center=(q.max(0)+q.min(0))/2
+   idx=len(d['nodes']);d['nodes'].append(dict(name=key,translation=center.tolist(),mesh=idx))
+   d['scenes'][0]['nodes'].append(idx)
+   prim=[]
+   for m,pieces in parts.items():
+    P=[];N=[];F=[];off=0
+    for p,n,f in pieces:
+     F.append(f.astype('uint32')+off);off+=len(p);P.append(p);N.append(n)
+    v=np.ascontiguousarray(np.vstack(P)-center,dtype='float32')
+    f=np.vstack(F).flatten();ns=np.vstack(N)
+    count=int(len(f)*(.049 if lod else (.38 if name=='sport' else .74)))//3*3
+    if count>96:
+     dst=np.empty_like(f)
+     fn=mo.simplify_sloppy if lod else mo.simplify
+     num=fn(dst,f,v,target_index_count=count,target_error=.085 if lod else .002)
+     if num>0:f=dst[:num]
+    used,ix=np.unique(f,return_inverse=True)
+    tag=dict(name=m)
+    if tag not in d['materials']:d['materials'].append(tag)
+    prim.append(dict(attributes=dict(POSITION=accessor(v[used],True),NORMAL=accessor(ns[used])),indices=accessor(ix.flatten()),material=d['materials'].index(tag)))
+   d['meshes'].append(dict(primitives=prim))
+  write(name+('_road' if lod else ''),d,b)
+if __name__=='__main__':
+ with concurrent.futures.ThreadPoolExecutor(4) as pool:list(pool.map(fetch,sources))
+ for name in sources:
+  if name in ['coupe','sport','gt']:car(name)
+  else:actor(name,name.startswith('ethan'))
