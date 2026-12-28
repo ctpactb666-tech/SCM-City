@@ -10,3 +10,4 @@ data/
 node_modules/
 export_credentials.cfg
 build/
+__pycache__/
