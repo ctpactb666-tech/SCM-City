@@ -1,0 +1,12 @@
+.godot/
+*.apk
+*.aab
+*.keystore
+*.jks
+*.env
+.env*
+*.sqlite*
+data/
+node_modules/
+export_credentials.cfg
+build/
