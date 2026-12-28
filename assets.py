@@ -9,6 +9,12 @@ out=root/"client/models"
 out.mkdir(exist_ok=True)
 src.mkdir(exist_ok=True)
 sources={
+    'carlos_casual': ('https://raw.githubusercontent.com/memoriesrohit/avatar-studio/main/models/carlos_casual.glb','bcead6bb0a809852d237194a561a4586de44eae186ba7f602ffda8b5c94dc99b'),
+    'james_formal': ('https://raw.githubusercontent.com/memoriesrohit/avatar-studio/main/models/james_formal.glb','fd83451d515bec36c37d708bda48ef794e0bc31e47dfe5d2769837e0df29c30e'),
+    'hannah_casual': ('https://raw.githubusercontent.com/memoriesrohit/avatar-studio/main/models/hannah_casual.glb','e3e12496b3f50a45d67e36e0e20e5f3c8891249381f2905f0b3e0582af39fa69'),
+    'mia_smart': ('https://raw.githubusercontent.com/memoriesrohit/avatar-studio/main/models/mia_smart.glb','3abfa3aa9916171b711fcef9012ecf849e9ee93e7cfa030eb669492f8a5cf674'),
+    'defender': ('https://raw.githubusercontent.com/aditya-bansal-7/Land-Rover-Website-Reimagine/main/public/land_rover_defender_-_edition_grasmere_green%20%281%29.glb','ca88b503bd83acf64bc13f7ea929efc9f0c06d24ad80bcf6aa5c960f33a6814d'),
+    'truck': ('https://raw.githubusercontent.com/vinayanand3/jeep-threejs-3d/main/rivian_r1t_2022_free.glb','2dd5716e71dadf9847747539caab78162a0974b4c947016d918bbf7c5968c8a8'),
     'coupe': ('https://raw.githubusercontent.com/lukaizj/car-mod-saas/main/public/models/bmw-m4.glb','913ac951ba2645777c91393b86aed2def2433a807e57e626b203908aa474b8fb'),
     'sport': ('https://raw.githubusercontent.com/aditya-bansal-7/Land-Rover-Website-Reimagine/main/public/models/range_rover_sport_2018.glb','30be280e7de7e31fcdc2489fc5ca211c6103a22b1a63c6ebe80e3260dcc80319'),
     'gt': ('https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/CarConcept/glTF-Binary/CarConcept.glb','c272098089d78c5cd9fd9f24ff50ee8acf8d932c55f2d55fc10adb6c8998966b'),
@@ -132,12 +138,20 @@ def car(name):
    if node.get("name","").startswith("WheelFront") and "children" in node:
     node["matrix"][:12]=[1,0,0,0,0,1,0,0,0,0,1,0]
  parts=list(linear(d0,b0))
+ if name=='truck':parts=[q for q in parts if q[0] not in [12,13,14,15,28]]
+ if name=='defender':parts=[q for q in parts if q[3]!=8 and q[0] not in range(140,143) and q[0] not in (144,145)]
  allpos=np.vstack([q[4] for q in parts])
  mid=(allpos.min(0)+allpos.max(0))/2;mid[1]=allpos[:,1].min()
  axis=0 if name=='sport' else 2
- scale={'coupe':4.76,'sport':4.86,'gt':4.62}[name]/np.ptp(allpos[:,axis])
+ scale={'coupe':4.76,'sport':4.86,'gt':4.62,'truck':5.46,'defender':4.98}[name]/np.ptp(allpos[:,axis])
  groups={t:{} for t in ['Shell','WheelFL','WheelFR','WheelRL','WheelRR']}
  for i,parent,_,k,p,n,f in parts:
+  if name=='truck':
+   wheel=i in (25,26,45,46)
+   mat={1:'lamp',3:'lamp',4:'lamp',6:'paint',7:'chrome',9:'glass',12:'rim',13:'lens',17:'amber',24:'rear',28:'rear'}.get(k,'black')
+  if name=='defender':
+   wheel=i in (15,17,18,19,96,98,111,112,114,115,117,118)
+   mat={0:'rear',3:'chrome',4:'rim',6:'lamp',7:'tyre',9:'paint',11:'glass',12:'rim',13:'amber'}.get(k,'black')
   if name=='coupe':
    if k in [8,20,22]:continue
    wheel=i in [28,29]
@@ -165,7 +179,12 @@ def car(name):
   for j,key in enumerate(list(groups)[1:]):
    mask=((c[:,2]>0)==(j>=2))&((c[:,0]>0)==(j%2==1))
    if not mask.any():continue
-   if name=='sport':
+   if name=='truck':
+    center=(p[f[mask]].reshape(-1,3).max(0)+p[f[mask]].reshape(-1,3).min(0))/2
+    rubber=np.linalg.norm(c[:,1:]-center[1:],axis=1)>.32
+    for m,w in [('rim',~rubber),('tyre',rubber)]:
+     if (mask&w).any():groups[key].setdefault(m,[]).append((p,n,f[mask&w]))
+   elif name=='sport':
     center=(p.max(0)+p.min(0))/2
     rubber=np.linalg.norm(c[:,1:]-center[1:],axis=1)>.296
     for m,w in [('rim',~rubber),('tyre',rubber)]:groups[key].setdefault(m,[]).append((p,n,f[mask&w]))
@@ -210,5 +229,5 @@ def car(name):
 if __name__=='__main__':
  with concurrent.futures.ThreadPoolExecutor(4) as pool:list(pool.map(fetch,sources))
  for name in sources:
-  if name in ['coupe','sport','gt']:car(name)
-  else:actor(name,name.startswith('ethan'))
+  if name in ['coupe','sport','gt','defender','truck']:car(name)
+  else:actor(name,name in ['ethan_casual','mia_smart','carlos_casual','hannah_casual'])

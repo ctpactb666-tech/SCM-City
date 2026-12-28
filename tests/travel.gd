@@ -70,5 +70,37 @@ func run():
 			assert(g.target==g.POINTS[1][g.stage])
 			g.shoot()
 	assert(g.job==-1 and g.cash==14100 and g.completed==[1,1,1])
+	g.home()
+	var legacy=g.read_profile(g.profile_code()).slice(0,14)
+	legacy[13]=legacy[13].slice(0,6)
+	var imported=g.read_profile("SCM1-"+Marshalls.utf8_to_base64(JSON.stringify(legacy)))
+	assert(imported[13].size()==11 and imported[15]==[0])
+	g.traffic_points.clear()
+	g.intercity()
+	for point in g.TOUR:
+		if not travel(point):return
+	assert(g.tour==-1 and g.cash==21000)
+	for i in g.HOMES.size():
+		g.inspect_house(i)
+		assert(g.legal(g.pos))
+		if i==1:
+			g.live_here()
+			assert(g.cash==21000)
+			g.live_here()
+			assert(g.cash==17800 and g.residence==1)
+		g.visit(false)
+		assert(g.legal(g.pos))
+	g.hud.panel("shop")
+	g.browse(2,1)
+	g.change_hero()
+	g.hud.panel("")
+	g.cash=100000
+	for k in [6,7,10,8,9]:
+		g.home()
+		g.ride(k)
+		assert(g.v==k and g.legal(g.pos))
+		g.animate(.016)
+	var saved=g.read_profile(g.profile_code())
+	assert(saved[14]==1 and saved[15]==[0,1] and saved[16]==1 and 9 in saved[1])
 	print("TRAVEL_OK")
 	quit()

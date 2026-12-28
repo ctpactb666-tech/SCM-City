@@ -23,7 +23,7 @@ func panel(p):
 	page=p
 	if p=="shop":g.open_gallery()
 	pending=[]
-	tab=int(g.v>=3 or g.pos.y>=10)
+	tab=int(g.is_boat(g.v) or g.pos.y>=10)
 	confirm=-1
 	buttons.clear()
 	bindings.clear()
@@ -42,7 +42,12 @@ func input_axis():
 	return (keys+joy).limit_length()
 func trigger(key):
 	match key:
-		"menu","shop","stores","jobs","help","map","backup","":panel(key)
+		"homes","menu","shop","stores","jobs","help","map","backup","":panel(key)
+		"hero":g.change_hero()
+		"settle":g.live_here()
+		"return":g.inspect_house(g.residence)
+		"tour":g.intercity()
+		"aim":g.aiming=not g.aiming
 		"fill","recover","can":g.service(key)
 		"copy":
 			pending=[]
@@ -69,7 +74,14 @@ func trigger(key):
 			panel("shop")
 			confirm=-1
 		"sky":
-			g.evening=not g.evening
+			if g.night:
+				g.night=false
+				g.evening=false
+			elif g.evening:
+				g.night=true
+				g.evening=false
+			else:g.evening=true
+			g.settings.set_value("user","night",g.night)
 			g.evening_light()
 			g.settings.set_value("user","evening",g.evening)
 			g.settings.save("user://options.cfg")
@@ -89,10 +101,11 @@ func trigger(key):
 		"quick":g.ride(3 if g.pos.y>=10 else g.last_car)
 		"choose":g.select_item()
 		"prev","next":
-			g.browse(g.gallery_tab,posmod(g.selection+(-1 if key=="prev" else 1),4 if g.gallery_tab==2 else 3))
+			g.browse(g.gallery_tab,posmod(g.selection+(-1 if key=="prev" else 1),g.LISTS[g.gallery_tab].size()))
 		_:
 			var i=int(key.right(1))
-			if key.begins_with("store"):g.shop_at(i)
+			if key.begins_with("house"):g.inspect_house(i)
+			elif key.begins_with("store"):g.shop_at(i)
 			elif key.begins_with("buy"):g.purchase(int(page=="gear"),i)
 			elif key.begins_with("slot"):
 				g.part_id=i
@@ -174,19 +187,34 @@ func radar(full):
 	var x=(size.x-w)*.5 if full else 32.
 	var y=(size.y-h)*.5 if full else 28.
 	var center=Vector2(x+w*.5,y+h*.5)
-	var scale_m=.44 if full else .81
-	var origin=Vector2(0,-190) if full else g.pos
+	var scale_m=.267 if full else .81
+	var origin=Vector2(720,-330) if full else g.pos
 	var mid=center-origin*scale_m
 	var area=Rect2(x+6,y+6,w-12,h-12)
 	rect(x-3,y-3,w+6,h+6,INK,20,Color("ffffff66"))
 	rect(x,y,w,h,Color("166b7d"),17)
-	var land=Rect2(mid+Vector2(-480,-768)*scale_m,Vector2(960,787)*scale_m).intersection(area)
-	if land.has_area():
-		draw_rect(land,Color("27415a"))
-		for i in range(-8,6):
-			var a=mid+Vector2(i,i)*96*scale_m
-			if a.x>land.position.x and a.x<land.end.x:draw_line(Vector2(a.x,land.position.y),Vector2(a.x,land.end.y),Color("668094"),6.)
-			if a.y>land.position.y and a.y<land.end.y:draw_line(Vector2(land.position.x,a.y),Vector2(land.end.x,a.y),Color("668094"),6.)
+	for shift in [0,1440]:
+		var land=Rect2(mid+Vector2(shift-480,-768)*scale_m,Vector2(960,787)*scale_m).intersection(area)
+		if land.has_area():
+			draw_rect(land,Color("27415a" if shift==0 else "25504f"))
+			for i in range(-8,6):
+				var a=mid+Vector2(shift+i*96,i*96)*scale_m
+				if a.x>land.position.x and a.x<land.end.x:draw_line(Vector2(a.x,land.position.y),Vector2(a.x,land.end.y),Color("668094"),3.)
+				if a.y>land.position.y and a.y<land.end.y:draw_line(Vector2(land.position.x,a.y),Vector2(land.end.x,a.y),Color("668094"),3.)
+			if full:
+				label(land.position.x,land.position.y-14,"МАРИНА" if shift==0 else "ЛАЗУРНЫЙ",19,ICE,land.size.x)
+	for z in [-96,-576]:
+		var way=Rect2(mid+Vector2(480,z-9)*scale_m,Vector2(480,18)*scale_m).intersection(area)
+		if way.has_area():draw_rect(way,ICE)
+	if full:
+		for i in range(1,g.TOUR.size()):
+			draw_line(mid+g.TOUR[i-1]*scale_m,mid+g.TOUR[i]*scale_m,WARM,3.,true)
+	for i in g.PLOTS.size():
+		var a=mid+Vector2(g.PLOTS[i],-15)*scale_m
+		if area.has_point(a):
+			var c=MINT if i in g.properties else ICE
+			draw_rect(Rect2(a-Vector2(5,3),Vector2(10,9)),c)
+			draw_colored_polygon(PackedVector2Array([a+Vector2(-7,-3),a+Vector2(7,-3),a-Vector2(0,10)]),c)
 	for i in g.drones.size():
 		var a=mid+g.TARGETS[i]*scale_m
 		if area.has_point(a) and g.hp_list[i]>0:draw_circle(a,4.,RED)
@@ -204,27 +232,29 @@ func radar(full):
 		var pump=mid+f*scale_m
 		if area.has_point(pump):
 			draw_rect(Rect2(pump-Vector2(5,5),Vector2(10,10)),WARM)
-			if full:label(pump.x-13,pump.y+23,"АЗС",14,WARM)
+			if full and f.y< -100:label(pump.x-13,pump.y+23,"АЗС",14,WARM)
 	if not full and g.inside:
-		label(x,y+59,"MARINA",19,MINT,w)
-		label(x,y+95,"Автосалон",17,ICE,w)
+		label(x,y+59,"ЖИЛЬЁ" if g.house>=0 else "MARINA",19,MINT,w)
+		label(x,y+95,"Дом" if g.house>=0 else "Автосалон",17,ICE,w)
 		return
-	var dest=mid+(g.ENTRY if g.inside else g.goal())*scale_m
+	var dest=mid+(g.ENTRY if g.inside and g.house<0 else g.goal())*scale_m
 	dest=dest.clamp(area.position+Vector2(6,6),area.end-Vector2(6,6))
 	draw_circle(dest,6,WARM)
 	ring(dest,9,WARM)
-	var point=(mid+(g.ENTRY if g.inside else g.pos)*scale_m).clamp(area.position,area.end)
+	var point=(mid+(g.ENTRY if g.inside and g.house<0 else g.pos)*scale_m).clamp(area.position,area.end)
 	draw_colored_polygon(PackedVector2Array([point+g.forward(g.yaw)*13,point+g.forward(g.yaw+2.42)*10,point+g.forward(g.yaw-2.42)*10]),ICE)
 	if full:
 		label(x+22,y+41,"SCM  /  CITY",23)
-		label(x+22,y+89,"Маршрут",19,WARM)
+		label(x+22,y+89,"Два моста  ·  +6 900 Е",17,WARM)
 		label(x+22,y+120,"Дроны",19,RED)
 		label(x+22,y+151,"АЗС",19,WARM)
-		for i in g.STORES.size():button("store"+str(i),x+13,y+170+i*58,213,50,str(i+1)+"   "+g.STORES[i],INK,MINT,17)
+		button("stores",x+16,y+332,178,57,"Магазины")
+		button("homes",x+16,y+403,178,57,"Жильё",INK,MINT)
+		button("tour",x+261,y+405,380,58,"Снять маршрут" if g.tour>=0 else ("Сменить задание?" if confirm==95 else "Два моста    •    В путь"),WARM,INK)
 		button("dock",x+w-210,y+h-222,193,58,"К колесу",INK,WARM)
 		button("home",x+w-210,y+h-80,193,58,"К набережной",MINT,INK)
 		button("jobs",x+w-210,y+h-151,193,58,"Задания")
-		label(x+22,y+h-29,"До берега  %d м"%Vector2(g.pos.x,g.pos.y).distance_to(Vector2(clampf(g.pos.x,-478,478),18)),18)
+		label(x+22,y+h-29,"Домики на карте   /   бирюзовым отмечено твоё жильё",17)
 		button("",x+w-165,y+14,150,55,"Закрыть")
 func play():
 	var w=size.x
@@ -247,15 +277,18 @@ func play():
 	rect(234,25,281,69,INK)
 	buttons["jobs"]=Rect2(234,25,281,69)
 	if g.inside:
-		label(251,52,"MARINA",16,WARM)
+		label(251,52,g.HOMES[g.house] if g.house>=0 else "MARINA",16,WARM)
 		label(251,80,"Выход   ·   %d м"%g.pos.distance_to(g.goal()),20)
+	elif g.tour>=0:
+		label(251,52,"ДВА МОСТА   /   +6 900 E",16,WARM)
+		label(251,80,"Точка %d/9    ·    %d м"%[g.tour+1,g.pos.distance_to(g.goal())],20)
 	elif g.mission():
 		label(251,52,g.JOBS[g.job].to_upper()+"   %.0f с"%g.timer,16,WARM)
 		label(251,80,"Этап %d/%d   ·   %d м"%[g.stage+1,g.POINTS[g.job].size(),g.pos.distance_to(g.goal())],20)
 		rect(234,102,360,44,INK)
 		label(247,131,g.TASKS[g.job][g.stage],18)
 	else:
-		label(251,52,"РЕГАТА" if g.v>=3 else "ГОРОДСКОЙ ЗАЕЗД",16,WARM)
+		label(251,52,"РЕГАТА" if g.is_boat(g.v) else "ГОРОДСКОЙ ЗАЕЗД",16,WARM)
 		label(251,80,"Точка %d/6    ·    %d м"%[g.step[g.mode()]+1,g.pos.distance_to(g.goal())],20)
 	var az=g.pos.angle_to_point(g.goal())+PI/2-g.yaw
 	var p=Vector2(485,60)
@@ -273,10 +306,18 @@ func play():
 	draw_circle(joypos+joy*62,35.,Color("e8ffffc9"))
 	if g.inside:
 		button("visit",w-211,h-110,179,73,"На улицу")
+		if g.house>=0:
+			var price=g.VALUES[g.house]
+			var title="Здесь мой дом" if g.residence==g.house else "Сделать домом"
+			if g.house not in g.properties:title=("Подтвердить  " if confirm==g.house else "Купить  ")+"%d E"%price
+			button("settle",w*.5-167,h-111,334,70,title,WARM,INK)
 		if g.display_car()>=0:button("view",w-211,h-204,179,74,"Осмотр",MINT,INK)
 		return
 	if g.v<0:
 		if g.pos.distance_to(g.DOCK)<6:button("board",w/2-124,h-160,248,65,"В кабину  ·  5 мин",MINT,INK)
+		var plot=g.nearest_plot()
+		if plot>=0:button("house"+str(plot),w/2-148,h-157,296,64,g.HOMES[plot],WARM,INK)
+		button("aim",w-188,h-337,153,57,"Опустить" if g.aiming else "Прицел",MINT if g.aiming else INK,INK if g.aiming else ICE)
 		var shop_id=g.nearby(g.DOORS)
 		if shop_id>=0:button("store"+str(shop_id),w/2-122,h-157,244,64,g.STORES[shop_id],MINT,INK)
 		rect(32,231,184,41,INK)
@@ -344,6 +385,17 @@ func dialog():
 	button("",x+550,y-3,140,51,"Закрыть",Color("273a4e"),ICE,18)
 	y+=74
 	match page:
+		"homes":
+			label(x,y+26,"Недвижимость   /   %d E"%g.cash,22,WARM)
+			button("return",x+497,y-11,192,50,"Домой",MINT,INK)
+			for i in 6:
+				var sy=y+51+i*64
+				button("house"+str(i),x,sy,690,57,"",Color("19364f"))
+				label(x+15,sy+36,g.HOMES[i],20)
+				label(x+283,sy+36,"Марина" if i<2 else "Лазурный",17,SOFT)
+				var val="Мой дом" if i==g.residence else ("Куплено" if i in g.properties else "%d E"%g.VALUES[i])
+				label(x+418,sy+36,val,17,MINT if i in g.properties else WARM)
+				label(x+572,sy+36,"Осмотр  ›",17)
 		"stores":
 			label(x,y+24,"Магазины   /   быстрый переход",24)
 			for i in 5:
@@ -371,9 +423,9 @@ func dialog():
 				button("leave",x,y+210,690,68,"На пирс")
 				return
 			label(x,y+27,"Одиночная игра",28)
-			label(x,y+62,"Маршруты пройдены     Город  %d      Море  %d"%[g.laps[0],g.laps[1]],20,SOFT)
+			button("homes",x+353,y-7,337,66,"Жильё   /   %d из 6"%g.properties.size(),Color("295268"),MINT)
 			button("jobs",x,y+100,337,68,"Задания",MINT,INK,23)
-			button("sky",x+353,y+100,337,68,"Включить день" if g.evening else "Включить закат",Color("233c54"))
+			button("sky",x+353,y+100,337,68,"Включить день" if g.night else ("Включить ночь" if g.evening else "Включить закат"),Color("233c54"))
 			button("map",x,y+182,337,64,"Карта",Color("233c54"))
 			button("stores",x+353,y+182,337,64,"Магазины",Color("233c54"))
 			button("help",x,y+262,337,64,"Как играть",Color("233c54"))
@@ -387,7 +439,7 @@ func dialog():
 			button("copy",x,y+130,335,66,"Скопировать код",MINT,INK)
 			button("paste",x+355,y+130,335,66,"Прочитать из буфера",Color("305169"))
 			if not pending.is_empty():
-				label(x,y+236,"В копии    %d E     ·     Транспорт    %d из 6"%[pending[0],pending[1].size()],20,WARM)
+				label(x,y+236,"В копии    %d E     ·     Транспорт    %d из 11"%[pending[0],pending[1].size()],20,WARM)
 				label(x,y+269,"Текущий профиль заменится. Задание придётся начать заново.",18,ICE)
 				button("restore",x,y+291,690,59,"Заменить профиль",Color("9d4146"))
 			button("menu",x,y+367,690,58,"Назад",Color("31536a"))
@@ -418,11 +470,11 @@ func gallery():
 	var t=g.gallery_tab
 	var k=g.selection
 	var wear=t==2
-	var item=g.part_id*4+k if wear else t*3+k
-	var title=g.NAMES[g.part_id][k] if wear else g.TITLES[item]
-	var owned=item in g.closet if wear else item in g.own
-	var cost=g.PRICE[g.part_id][k] if wear else g.COST[item]
-	var equipped=g.outfit[g.part_id]==k if wear else g.v==item
+	var item=g.part_id*4+k if wear else g.LISTS[t][k]
+	var title=g.GEAR[0][k] if t==3 else g.NAMES[g.part_id][k] if wear else g.TITLES[item]
+	var owned=k in g.guns if t==3 else item in g.closet if wear else item in g.own
+	var cost=g.PRICES[0][k] if t==3 else g.PRICE[g.part_id][k] if wear else g.COST[item]
+	var equipped=g.weapon==k if t==3 else g.outfit[g.part_id]==k if wear else g.v==item
 	var word=("Надето" if wear else "Выбрано") if equipped else ("Надеть" if wear else "Выбрать")
 	if not owned:word=("Купить за " if confirm==item else "")+"%d E"%cost
 	rect(0,0,w,100,Color("081522cd"),0)
@@ -431,13 +483,14 @@ func gallery():
 	label(w-295,60,"%d E"%g.cash,22,WARM,140)
 	button("",w-138,21,111,56,"Закрыть",INK,ICE,17)
 	if wear:
+		button("hero",w-271,117,233,54,"Герой    "+g.HEROES[g.avatar]+"    ›",INK,MINT,18)
 		for i in 4:
 			button("slot"+str(i),37,h*.5-152+i*74,206,62,g.CLOTHES[i],MINT if g.part_id==i else INK,INK if g.part_id==i else ICE)
 	button("prev",265 if wear else 50,h*.5-34,74,74,"‹",INK,ICE,41)
 	button("next",w-124,h*.5-34,74,74,"›",INK,ICE,41)
 	rect(0,h-133,w,133,Color("081522f5"),0)
 	label(39,h-77,title,30)
-	var sub=g.CLOTHES[g.part_id] if wear else ["Городское купе","Внедорожник","Спорткупе","Прогулочная лодка","Скоростной катер","Моторная яхта"][item]+"    /    %d км/ч"%int(g.SPEED[item]*3.6)
+	var sub=g.EFFECT[0][k] if t==3 else g.CLOTHES[g.part_id] if wear else ["Городское купе","Внедорожник","Спорткупе","Прогулочная лодка","Скоростной катер","Моторная яхта","Пикап","Вездеход","Гоночный катер","Экспедиционный RIB","Трековый суперкар"][item]+"    /    %d км/ч"%int(g.SPEED[item]*3.6)
 	label(40,h-39,sub,18,SOFT)
 	if wear:
 		for i in 4:
@@ -446,6 +499,11 @@ func gallery():
 			draw_circle(p,22.,Color(g.art.FABRICS[g.part_id][i]))
 			ring(p,28.,MINT if i==k else SOFT,3. if i==k else 1.)
 	else:
-		for i in 3:
-			button("pick"+str(i),w*.5-228+i*154,h-95,145,59,g.TITLES[3*t+i],Color("325570") if k==i else INK,MINT if k==i else ICE,18)
+		var count=g.LISTS[t].size()
+		var start=clampi(k-1,0,count-3)
+		for j in 3:
+			var i=start+j
+			var txt=["P9","R4","M6"][i] if t==3 else g.TITLES[g.LISTS[t][i]]
+			button("pick"+str(i),w*.5-228+j*154,h-95,145,59,txt,Color("325570") if k==i else INK,MINT if k==i else ICE,18)
+		label(w*.5-85,138,"%d  /  %d"%[k+1,count],20,ICE,170)
 	button("choose",w-321,h-101,278,70,word,WARM if not owned else MINT,INK,23)

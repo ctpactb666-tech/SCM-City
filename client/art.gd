@@ -124,12 +124,13 @@ func block(k):
 		for z in [32,64]:
 			var h=5+4*rng.randi_range(1,5 if k<5 else 14)
 			var p=Vector3(x,0,z)
+			if k in [20,21,22] and x==64 and z==64:continue
 			if k in [12,13] and x==64 and z==64:chapel(p)
 			elif (k+x/32+z/32)%4==0 and (z==32 or x==64):villa(p)
 			elif k>4 and (k+x/32+z/32)%3==0 and x==64:tower(p,float(h+12))
 			else:building(p,float(h),rng.randi_range(0,5))
 	for j in [14,37,61,82]:
-		if j==61 and k==12:continue
+		if j==61 and k in [12,20,21,22]:continue
 		if j==61 or j==14:tree(Vector3(j,0,85))
 		else:palm(Vector3(j,0,85),rng.randf_range(5.3,8.5))
 		palm(Vector3(11,0,j),rng.randf_range(5.,8.))
@@ -145,6 +146,7 @@ func world():
 	for z in range(-8,0):
 		for x in range(-5,5):
 			var k=rng.randi_range(0,4) if z==-1 else rng.randi_range(5,11)
+			if z==-1 and x in [0,-2]:k=20
 			if (x==0 and z==-2) or (x==-4 and z==-5):k=12
 			var key="block"+str(k)
 			if not cache.has(key):block(k)
@@ -180,25 +182,25 @@ func world():
 	part(scene)
 	mountains()
 func vehicle(k,road=false):
-	if k<3:return auto_model(k,road)
+	if k in [0,1,2,6,7,10]:return auto_model(k,road)
 	var parent=Node3D.new()
 	var key="v"+str(k)
-	var col=[Color("f35236"),Color("ffc037"),Color("26dcd5"),Color("ff862f"),Color("48cbee"),Color("fbf6df")][k]
+	var col=[Color("f35236"),Color("ffc037"),Color("26dcd5"),Color("ff862f"),Color("48cbee"),Color("fbf6df"),null,null,Color("d72419"),Color("214d45")][k]
 	var dark=Color("152335")
 	var glass=Color("24465a")
 	var white=Color("fffadd")
 	if not cache.has(key):
-		var l=[5.,7.,13.][k-3]
-		var w=[1.11,1.31,2.13][k-3]
+		var l=HULL[k][0]
+		var w=HULL[k][1]
 		var deck=Color("b98253")
 		var metal=Color("b6ccd6")
 		var navy=Color("10273e")
-		var height=[.6,.79,1.36][k-3]
+		var height=HULL[k][2]
 		var last=[]
 		for j in 35:
 			var u=j/34.
 			var z=l*(u-.5)
-			var b=w*pow(maxf(.0001,1.-pow(1.-u,4.)),.69)*(1.-.12*pow(u,5.))
+			var b=w*pow(maxf(.0001,1.-pow(1.-u,2.7 if k==8 else (7. if k==9 else 4.))),.85 if k==8 else .64)*(1.-.12*pow(u,5.))
 			var y=height*(1.+.39*pow(1.-u,5.))
 			var row=[]
 			for step in [[-.03,-.39],[.57,-.19],[.89,.16],[.99,.61],[1.,.72],[1.,.94],[1.015,1.],[.89,1.],[0.,1.]]:
@@ -213,7 +215,10 @@ func vehicle(k,road=false):
 						var n=(d-a).cross(c-d).normalized()*side
 						quad(a,d,c,row[i+1]*r,[navy,navy,col if k<5 else white,navy,white,metal,white,deck][i],n)
 						if j==34:quad(a,row[i+1]*r,Vector3(0,row[i+1].y,z),Vector3(0,a.y,z),white,Vector3.BACK)
-					if j<=17 or k==5:
+					if k==9:
+						link(last[6]*r,row[6]*r,.215,Color("263743"),12)
+						if j%5==1:link(last[6]*r,row[6]*r,.225,Color("d87922"),12)
+					if (j<=17 and k in [3,4]) or k==5:
 						var rail=Vector3.UP*(.52 if k==5 else .28)
 						link(last[7]*r+rail,row[7]*r+rail,.022,metal)
 						if j%4==0:link(row[7]*r,row[7]*r+rail,.023,metal)
@@ -223,9 +228,27 @@ func vehicle(k,road=false):
 		var base=Vector3.UP*height
 		for i in range(-5,6):
 			box(base+Vector3(i*w*.142,.008,l*.105),Vector3(.013,.012,l*.76),Color("7c553f"))
+		if k==8:
+			for j in 17:
+				var u=j/34.
+				var b=w*pow(maxf(.0001,1.-pow(1.-u,2.7)),.85)
+				box(base+Vector3(0,.117,l*(u-.5)),Vector3(1.69*b,.24,l/33.),col)
+				box(base+Vector3(0,.246,l*(u-.5)),Vector3(.27*b,.024,l/33.),white)
+			box(base+Vector3(0,.24,.392*l),Vector3(w*1.63,.43,.21*l),col,Basis.IDENTITY,.89)
+			for side in [-1,1]:
+				for j in 7:box(base+Vector3(side*.53,.465,l*.35+j*.111),Vector3(.49,.026,.057),navy)
+				link(Vector3(.57*side,.17,l*.495),Vector3(.57*side,.18,l*.543),.108,metal,18)
+		if k==9:
+			for side in [-1,1]:
+				link(base+Vector3(side*.92,0,1.72),base+Vector3(side*.92,1.82,1.94),.062,metal)
+				link(base+Vector3(side*.92,0,2.33),base+Vector3(side*.92,1.82,1.94),.052,metal)
+			box(base+Vector3(0,1.84,1.94),Vector3(2.07,.16,.32),navy)
+			link(base+Vector3(0,1.91,1.94),base+Vector3(0,2.86,1.94),.027,metal)
+			for j in range(-2,3):tube(base+Vector3(.38*j,1.88,1.74),.135,.19,white,Basis(Vector3.RIGHT,PI/2),16)
 		for side in [-1,1]:
 			box(base+Vector3(.48*w*side,.23,.17*l),Vector3(w*.58,.35,l*.16),white,Basis.IDENTITY,.93)
-			blob(base+Vector3(.48*w*side,.5,.23*l),Vector3(w*.34,.34,.15),Color("eae2cf"))
+			loft(base+Vector3(.48*w*side,.5,.222*l),[[-.31,w*.31,.14,0],[.22,w*.29,.14,.08],[.34,w*.23,.11,.09],[.35,.01,.01,.09]],Color("cb9562") if k in [3,4] else navy,16)
+			for j in 4:box(base+Vector3(.48*w*side,.35+.078*j,.222*l+.18+j*.014),Vector3(w*.36,.019,.016),metal)
 			box(base+Vector3(.48*w*side,.17,.411*l),Vector3(w*.88,.29,l*.12),Color("f7edda"),Basis.IDENTITY,.91)
 		if k==5:
 			for floor_id in 2:
@@ -252,7 +275,15 @@ func vehicle(k,road=false):
 				quad(p,q,q+tilt,p+tilt,glass,Vector3(sin(a),.38,-cos(a)).normalized())
 				link(p+tilt,q+tilt,.022,metal)
 				if i%10==0:link(p,p+tilt,.032,metal)
-			for side in ([0] if k==3 else [-1,1]):
+			for s in [-1,1]:
+				link(base+Vector3(s*w*.91,.06,-.18),base+Vector3(s*w*.91,.07,.29*l),.057,white)
+			var hub=base+Vector3(.48*w,.62,.086*l)
+			for j in 18:
+				var a=Vector3(sin(j*TAU/18),cos(j*TAU/18),0)
+				var b1=Vector3(sin((j+1)*TAU/18),cos((j+1)*TAU/18),0)
+				link(hub+a*.165,hub+b1*.165,.023,navy)
+				if j%6==0:link(hub,hub+a*.165,.018,metal)
+			for side in ([] if k==8 else ([0] if k==3 else [-1,1])):
 				var motor=Vector3(side*.4,.26,l*.515)
 				loft(motor,[[-.62,.12,.17,0],[.13,.14,.18,0],[.19,.25,.34,0],[.64,.24,.31,-.04],[.7,.02,.02,-.05]],dark,16)
 				tube(motor+Vector3.UP*.43,.26,.043,col)
@@ -309,6 +340,7 @@ func setup():
 	mat.shader.code="""shader_type spatial;
 render_mode unshaded,cull_disabled;
 uniform bool evening=false;
+uniform bool night=false;
 uniform vec2 wake_center;
 uniform vec2 heading;
 uniform float thrust;
@@ -350,9 +382,9 @@ void fragment(){
  float x=abs(dot(diff,vec2(-heading.y,heading.x)));
  float rail=abs(x-.78-max(back,0.)*.29);
  float foam=thrust*smoothstep(-1.,3.,back)*(1.-smoothstep(5.,26.,back))*(1.-smoothstep(.03,1.8,rail)+.58*(1.-smoothstep(1.,3.,x)));
- foam+=1.-smoothstep(18.9,21.7,u.y+a+sin(t+u.x)*.5);
+ foam+=(1.-smoothstep(18.9,21.7,u.y+a+sin(t+u.x)*.5))*(1.-smoothstep(480.,483.,min(abs(u.x),abs(u.x-1440.))));
  water=mix(water,vec3(.87,.98,1.),clamp(foam*(.45+b*.61+c*.39),0.,.94));
- ALBEDO=mix(water,sky,smoothstep(240.,780.,d));
+ ALBEDO=mix(water,sky,smoothstep(240.,780.,d))*(night?vec3(.11,.22,.38):vec3(1.));
 }"""
 	sea.mesh=sheet
 	sea.material_override=mat
@@ -446,6 +478,7 @@ func showroom():
 		var b=p+Vector3((i-1)*7,0,-2)
 		tube(b,3.1,.19,mint,Basis.IDENTITY,24)
 		tube(b+Vector3.UP*.1,3.,.15,navy,Basis.IDENTITY,24)
+		part(scene)
 		var car=vehicle(i)
 		scene.add_child(car)
 		car.position=b+Vector3.UP*.18
@@ -467,11 +500,12 @@ func showroom():
 		sign.modulate=mint
 		scene.add_child(sign)
 
-const RADIUS=[.37,.41,.38]
+const HULL={3:[5.,1.11,.60],4:[7.,1.31,.79],5:[13.,2.13,1.36],8:[9.6,1.27,.68],9:[6.5,1.18,.55]}
+const RADIUS={0:.37,1:.41,2:.38,6:.45,7:.43,10:.38}
 const FINISH={"black":"151c25","grille":"090c11","chrome":"b3c1cd","tyre":"24252a","rim":"88909c","lens":"40546a","lamp":"daefff","rear":"e20a19","amber":"ff940f","glass":"081423"}
 var coat
 func auto_model(k,road):
-	var key=["coupe","sport","gt"][k]+("_road" if road else "")
+	var key={0:"coupe",1:"sport",2:"gt",6:"truck",7:"defender",10:"gt"}[k]+("_road" if road else "")
 	if not cache.has(key):cache[key]=load("res://models/"+key+".glb")
 	var car=cache[key].instantiate()
 	var wheels=[]
@@ -479,7 +513,7 @@ func auto_model(k,road):
 		if q.name.begins_with("Wheel"):wheels.append(q)
 		for j in q.mesh.get_surface_count():
 			var tag=q.mesh.surface_get_material(j).resource_name
-			var id=tag+str(k) if tag=="paint" else tag
+			var id=tag+str(k) if tag=="paint" or tag=="rim" else tag
 			if not cache.has(id):
 				var m=ShaderMaterial.new()
 				if not coat:
@@ -506,12 +540,30 @@ void fragment(){
  EMISSION=tint*(light+gloss*.10)+gloss*(env*(.075+.6*edge)+vec3(.91,.97,1.)*mix(.04*band,lamps,studio));
 }"""
 				m.shader=coat
-				m.set_shader_parameter("tint",Color(["df2914","cf8b33","0091ac"][k] if tag=="paint" else FINISH[tag]))
+				m.set_shader_parameter("tint",Color({0:"be1622",1:"c77722",2:"00899c",6:"375780",7:"466852",10:"ff4608"}[k] if tag=="paint" else ("38414a" if tag=="rim" and k!=1 else FINISH[tag])))
 				m.set_shader_parameter("gloss",{"paint":.81,"chrome":1.,"rim":.68,"lens":.66,"glass":.98,"tyre":.015,"black":.08,"grille":.05}.get(tag,.39))
 				m.set_shader_parameter("light",.87 if tag=="lamp" else (.51 if tag=="rear" else 0.))
 				cache[id]=m
 			q.set_surface_override_material(j,cache[id])
 	car.set_meta("wheels",wheels)
+	if k==10:
+		var carbon=Color("17212b")
+		for side in [-1,1]:
+			link(Vector3(side*.57,.91,1.7),Vector3(side*.57,1.31,1.93),.048,carbon)
+			box(Vector3(side*1.04,1.32,1.93),Vector3(.043,.21,.45),carbon)
+			box(Vector3(side*1.12,.13,0),Vector3(.12,.09,1.96),carbon)
+		box(Vector3(0,1.316,1.93),Vector3(2.12,.058,.34),carbon,Basis(Vector3.RIGHT,-.21))
+		box(Vector3(0,.14,-2.16),Vector3(1.69,.062,.27),carbon)
+		part(car)
+	var length={0:2.26,1:2.29,2:2.06,6:2.63,7:2.17,10:2.06}[k]
+	var high={0:.86,1:1.04,2:.95,6:.96,7:1.15,10:.95}[k]
+	for side in [-1,1]:
+		box(Vector3(.57*side,high,length),Vector3(.44,.063,.078),Color("ff3930"))
+		var tail_led=part(car)
+		tail_led.material_override=bulb_material("ff3024")
+		tail_led.visible=false
+		tail_led.add_to_group("taillight")
+
 	if not road:
 		var shadow=MeshInstance3D.new()
 		shadow.mesh=PlaneMesh.new()
@@ -565,7 +617,7 @@ func loft(p,rows,c,n=12):
 const FABRICS=[["c94826","185795","e7e5d7","222733"],["223044","557485","aa9269","191f28"],["ede8d9","bc3830","30353a","64c6bc"],["24273a","c44b29","d3c7b5","31241c"]]
 func person(k=0,look=[0,0,0,0],fitting=false):
 	var parent=Node3D.new()
-	var id=["ethan_casual","emma_casual","andre_casual","leo_smart"][k]
+	var id=["ethan_casual","emma_casual","andre_casual","leo_smart","mia_smart","carlos_casual","hannah_casual","james_formal"][k]
 	if not cache.has(id):cache[id]=load("res://models/"+id+".glb")
 	var rig=cache[id].instantiate()
 	parent.add_child(rig)
@@ -587,7 +639,7 @@ func person(k=0,look=[0,0,0,0],fitting=false):
 			anim.set_meta("fixed",true)
 	ap.play("Idle")
 	ap.advance(0)
-	if k==0:
+	if k in [0,4,5,6]:
 		for q in sk.get_children():
 			var nm=str(q.name)
 			if nm.ends_with("_tee"):q.visible=look[0]<2
@@ -605,14 +657,12 @@ func person(k=0,look=[0,0,0,0],fitting=false):
 			loft(Vector3.ZERO,[[0,.106,.129,0],[.055,.102,.126,-.002],[.091,.074,.091,0],[.11,.013,.012,0]],c,24)
 			blob(Vector3(0,.003,.121),Vector3(.099,.009,.083),c.lightened(.09),20)
 			var cap=part(att)
-			cap.transform=sk.get_bone_global_rest(sk.find_bone(att.bone_name)).affine_inverse()*Transform3D(Basis.IDENTITY,Vector3(0,1.724,.012))
+			cap.transform=sk.get_bone_global_rest(sk.find_bone(att.bone_name)).affine_inverse()*Transform3D(Basis.IDENTITY,Vector3(0,sk.get_bone_global_rest(sk.find_bone(att.bone_name)).origin.y+.145,.012))
 		if not fitting:
 			var gun=Node3D.new()
 			parent.add_child(gun)
 			parent.set_meta("gun",gun)
-			box(Vector3(0,.012,-.079),Vector3(.042,.056,.213),Color("202830"))
-			box(Vector3(0,-.045,0),Vector3(.038,.106,.052),Color("343f4c"))
-			part(gun)
+			for index in 3:gun.add_child(sidearm(index))
 			gun.hide()
 	return parent
 func turn_bone(sk,bone,x,angle):
@@ -927,7 +977,7 @@ func mountains():
 	noise.seed=1873
 	noise.frequency=.007
 	noise.fractal_octaves=5
-	for r in [Basis.IDENTITY,Basis(Vector3.UP,PI/2),Basis(Vector3.UP,-PI/2)]:
+	for r in [Basis.IDENTITY,Basis(Vector3.UP,PI/2),Basis(Vector3.UP,-PI/2),Basis(Vector3.UP,TAU)]:
 		var last=[]
 		for j in range(-135,136):
 			var row=[]
@@ -935,7 +985,9 @@ func mountains():
 				var x=j*8.
 				var a=noise.get_noise_2d(x,z*9)
 				var h=(107+61*sin(x*.016)+76*a+54*noise.get_noise_2d(x*4,z*29))*sin(z*PI/48.)+z*2-18
-				row.append(r*Vector3(x,h,-492-z*8)+Vector3(0,0,-384))
+				if r.z.x<-.8:row.append(r*Vector3(x,h,-492-z*8)+Vector3(1440,0,-384))
+				elif r.z.x>.8:row.append(r*Vector3(x,h,-492-z*8)+Vector3(0,0,-384))
+				else:row.append(r*Vector3(x,h,-492-z*8)+Vector3(1440 if r.z.x<0 else 0,0,-384))
 			if last:
 				for z in 42:
 					var n=(row[z]-last[z]).cross(row[z+1]-row[z]).normalized()
@@ -944,3 +996,237 @@ func mountains():
 					quad(last[z],row[z],row[z+1],last[z+1],c.darkened((1.-n.y)*.32),n)
 			last=row
 		part(scene).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+func bulb_material(hex):
+	var id="bulb"+hex
+	if not cache.has(id):
+		var m=StandardMaterial3D.new()
+		m.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.albedo_color=Color(hex)
+		cache[id]=m
+	return cache[id]
+
+func sidearm(k):
+	var node=Node3D.new()
+	var black=Color("191f28")
+	var steel=Color("536175")
+	var grip=[Color("35373b"),Color("895238"),Color("aa9162")][k]
+	var l=[.208,.68,.51][k]
+	box(Vector3(0,.037,.044-l*.5),Vector3(.051,.062,l),steel,Basis.IDENTITY,.89)
+	box(Vector3(0,-.045,.009),Vector3(.044,.144,.065),grip,Basis(Vector3.RIGHT,-.18))
+	box(Vector3(0,-.021,-.054),Vector3(.026,.015,.083),black)
+	for i in 7:
+		box(Vector3(0,.04,.021-.008*i),Vector3(.054,.036,.004),black)
+		box(Vector3(0,-.025-i*.013,.005+.002*i),Vector3(.046,.004,.067),black)
+	link(Vector3(0,.043,-l+.06),Vector3(0,.043,-l-.03),.018,black,16)
+	box(Vector3(0,.076,-l+.055),Vector3(.011,.022,.021),black)
+	if k>0:
+		box(Vector3(0,.022,.19),Vector3(.052,.085,.31),grip,Basis(Vector3.RIGHT,.12))
+		box(Vector3(0,-.002,.345),Vector3(.06,.148,.031),black)
+		box(Vector3(0,-.073,-.147),Vector3(.042,.19,.077),black,Basis(Vector3.RIGHT,.16))
+		box(Vector3(0,.018,-l*.66),Vector3(.068,.084,.24),grip)
+		for i in 10:box(Vector3(0,.001,-l*.66-.094+i*.021),Vector3(.07,.058,.006),black)
+		link(Vector3(0,.115,-.04),Vector3(0,.115,-.212),.034,black,16)
+		link(Vector3(0,.115,-.21),Vector3(0,.115,-.22),.027,Color("368bb3"),16)
+		box(Vector3(0,.083,-.115),Vector3(.042,.06,.105),black)
+	part(node)
+	return node
+
+func archipelago(plots,titles):
+	var edge=Color("ded1b2")
+	var road=Color("414959")
+	var bay=Vector3(1440,0,-384)
+	box(bay-Vector3.UP*.43,Vector3(960,.63,768),road)
+	box(Vector3(1440,-.55,9),Vector3(960,1.04,18),road)
+	box(Vector3(1440,-.38,14),Vector3(960,.95,11),edge)
+	for x in [480,960,1920]:
+		box(Vector3(x,-.2,-384),Vector3(17,.36,768),road)
+	for x in range(963,1918,8):
+		box(Vector3(x,.02,4.2),Vector3(3.7,.02,.15),Color("fff7db"))
+		if x%24==3:palm(Vector3(x,0,15),6.8+1.6*sin(x))
+	for x in range(960,1920,96):
+		box(Vector3(x,-.28,21),Vector3(5,.63,8),Color("a97345"))
+	part(scene)
+	for x in range(10,20):
+		for z in range(-8,0):
+			var k=3 if z==-1 else (6+(x+z)%6)
+			if z==-1 and plots.has(x*96+64):k=21
+			elif z==-1:k=posmod(x,5)
+			elif z==-2 or z==-3:k=14+posmod(x+z,3)
+			var key="block"+str(k)
+			if not cache.has(key):block(k)
+			var b=part(scene,Vector3(x*96,0,z*96),key)
+			b.visibility_range_end=292.
+			var far_key="skyline"+str(k)
+			if not cache.has(far_key):
+				for u in [32,64]:
+					for v in [32,64]:
+						var h=15+6*posmod(u+v+k,6)
+						box(Vector3(u,h*.5,v),Vector3(27,h,27),Color("8799a6"))
+			var f=part(scene,Vector3(x*96,0,z*96),far_key)
+			f.visibility_range_begin=288.
+			f.visibility_range_end=840.
+			f.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for z in [-96,-576]:crossing(z)
+	for i in plots.size():residential(Vector3(plots[i],0,-32),i,titles[i])
+	for x in range(990,1900,48):
+		var p=Vector3(x,0,-224)
+		tube(p+Vector3.UP*33,6,66,Color("236077"),Basis.IDENTITY,24)
+		for y in range(28,66,4):tube(p+Vector3.UP*y,6.12,.41,edge,Basis.IDENTITY,24)
+		tube(p+Vector3.UP*69,3.8,7,Color("4b677a"))
+	part(scene)
+func crossing(z):
+	var asphalt=Color("343d49")
+	var white=Color("eae8d8")
+	var iron=Color("273b52")
+	var orange=Color("c7512c")
+	for i in 60:
+		var x=484+i*8
+		var p=Vector3(x,0,z)
+		box(p-Vector3.UP*.53,Vector3(8.02,1.04,20),asphalt)
+		for s in [-1,1]:
+			box(p+Vector3(0,.01,s*.17),Vector3(8,.022,.13),Color("f7c04e"))
+			box(p+Vector3(0,.012,s*4.25),Vector3(4,.022,.14),white)
+			box(p+Vector3(0,.01,s*8),Vector3(8,.02,.16),white)
+			box(p+Vector3(0,.34,s*9.39),Vector3(8.02,.76,.53),white)
+			box(p+Vector3(0,1.11,s*9.39),Vector3(8,.105,.15),iron)
+			box(p+Vector3(0,.91,s*9.39),Vector3(.14,.55,.13),iron)
+			if i%4==0:
+				link(p+Vector3(0,0,s*9.29),p+Vector3(0,7,s*9.29),.105,iron)
+				link(p+Vector3(0,7,s*9.29),p+Vector3(0,7.6,s*6.37),.089,iron)
+				box(p+Vector3(0,7.54,s*6.24),Vector3(.39,.18,1.21),white)
+			if z==-96:
+				var a=p+Vector3(0,4.+32.*pow((x-720.)/240.,2.),s*10.1)
+				if x<600:a.y=4.+(x-480.)*.285
+				elif x>840:a.y=4.+(960.-x)*.285
+				else:a.y=5.+33.*pow((x-720.)/120.,2.)
+				if i>0:link(Vector3(x-8,cord(x-8),z+s*10.1),a,.235,orange)
+				link(p+Vector3(0,1,s*9.49),a,.061,iron)
+			elif i%10!=0:
+				var start=x-4
+				var b=p+Vector3(-4,1.1+14*sin(PI*(i%10)/10.),10*s)
+				link(b,p+Vector3(4,1.1+14*sin(PI*((i+1)%10)/10.),10*s),.49,white)
+				link(b,Vector3(start,0,z+s*10),.12,iron)
+	if z==-96:
+		for x in [600,840]:
+			for s in [-1,1]:
+				box(Vector3(x,19,z+s*10.7),Vector3(3.4,41,2.4),orange,Basis.IDENTITY,.65)
+			for y in [12,29,37]:box(Vector3(x,y,z),Vector3(2,2,22),orange)
+	for x in [502,935]:
+		var p=Vector3(x,0,z)
+		for s in [-1,1]:box(p+Vector3(0,3.7,s*8.83),Vector3(.28,7.4,.28),iron)
+		box(p+Vector3.UP*7.4,Vector3(.48,.46,18),iron)
+		box(p+Vector3.UP*7.4,Vector3(.57,3.18,13.4),white)
+		box(p+Vector3.UP*7.4,Vector3(.6,2.97,13.14),Color("08685d"))
+		signboard(p+Vector3(-.34,7.4,0),"↑   ЛАЗУРНЫЙ",white,-PI/2)
+		signboard(p+Vector3(.34,7.4,0),"↑   МАРИНА",white,PI/2)
+	part(scene)
+func cord(x):
+	return 4.+minf(x-480,960-x)*.285 if absf(x-720)>120 else 5.+33.*pow((x-720.)/120.,2.)
+
+func residential(p,i,title):
+	var cream=Color("f4e3c9")
+	var dark=Color("25384b")
+	var wood=Color("a46b46")
+	var wall=Color(["dbb685","dce5eb","f7e1be","eef4ff","b5764c","ccc5b8"][i])
+	var wide=[5.,7.,8.,9.,8.,10.][i]
+	var floors=[4,8,1,2,1,2][i]
+	var h=4.*floors
+	var roof=Color("a94e37") if i%2==0 else dark
+	box(p+Vector3.UP*.09,Vector3(27,.12,29),Color("739353"))
+	box(p+Vector3(0,.15,11),Vector3(3,.08,9),cream)
+	box(p+Vector3.UP*.19,Vector3(2*wide,.15,14),wood)
+	box(p+Vector3(0,2,-7),Vector3(2*wide,4,.26),wall)
+	for s in [-1,1]:
+		box(p+Vector3(s*wide,2,0),Vector3(.27,4,14),wall)
+		box(p+Vector3(s*(wide-.29),2,7),Vector3(.58,4,.23),wall)
+		box(p+Vector3(s*1.23,2,7),Vector3(.21,4,.24),dark)
+		box(p+Vector3(s*(wide+1)/2,1.12,7),Vector3(wide-1,.06,.12),dark)
+		box(p+Vector3(s*(wide+1)/2,.48,7),Vector3(wide-1,.62,.22),wall)
+		for j in 3:tree(p+Vector3(s*12,0,-9+9*j))
+	for j in floors:
+		var y=j*4.
+		box(p+Vector3(0,y+3.99,.51),Vector3(wide*2+1.22,.3,16),cream)
+		if j>0:
+			box(p+Vector3(0,y+2,0),Vector3(2*wide,4,14),wall)
+			for s in [-1,1]:
+				box(p+Vector3(s*wide*.5,y+2,7.08),Vector3(wide*.78,2.92,.17),Color("345368"))
+				box(p+Vector3(s*wide*.5,y+1.2,8.35),Vector3(wide,.12,.12),dark)
+				for m in 8:box(p+Vector3(s*wide*(m+.5)/8,y+.71,8.35),Vector3(.06,1.1,.07),dark)
+	if i in [2,4]:
+		for s in [-1,1]:
+			box(p+Vector3(s*wide*.54,h+2,0),Vector3(wide*1.24,.45,16),roof,Basis(Vector3.BACK,-s*.44))
+			tri(p+Vector3(0,8.18,s*7),p+Vector3(-wide,4,s*7),p+Vector3(wide,4,s*7),wall,Vector3(0,0,s))
+	elif i==5:
+		for m in range(-8,10,2):box(p+Vector3(m,9.,5),Vector3(.28,.22,10),wood)
+	box(p+Vector3(0,3.58,7.23),Vector3(2*wide,.76,.32),dark)
+	signboard(p+Vector3(0,4.61,8.71),title,cream)
+	tube(p+Vector3(0,.16,17),1.53,.04,Color("fdc659"),Basis.IDENTITY,26)
+	# Furnished ground floor with open sea-facing windows
+	for j in 19:box(p+Vector3(0,.273,-6.57+.713*j),Vector3(wide*2-.21,.015,.022),Color("895337"))
+	for s in [-1,1]:
+		box(p+Vector3(s*(wide-1.6),.65,-4.55),Vector3(2.6,.76,3.98),dark)
+		box(p+Vector3(s*(wide-1.6),1.,-4.55),Vector3(2.57,.37,3.94),cream)
+		box(p+Vector3(s*(wide-1.6),1.21,-4),Vector3(2.58,.13,2.84),Color("417079"))
+		blob(p+Vector3(s*(wide-1.6),1.31,-5.95),Vector3(.9,.19,.52),cream)
+		if i==0:
+			box(p+Vector3(s*(wide-1.6),2.63,-4.55),Vector3(2.6,.32,3.98),cream)
+			for off in [-1,1]:box(p+Vector3(s*(wide-2.85),1.53,-4.55+off*1.91),Vector3(.1,2.8,.1),dark)
+	box(p+Vector3(0,1.96,-6.82),Vector3(3.7,2.04,.16),dark)
+	box(p+Vector3(0,1.96,-6.71),Vector3(3.51,1.81,.06),Color("162430"))
+	box(p+Vector3(0,.29,1.35),Vector3(5.3,.035,4),Color("c29572"))
+	if i>0:
+		box(p+Vector3(-wide+1.2,.58,1.8),Vector3(1.59,.66,4.3),Color("39696c"))
+		box(p+Vector3(-wide+.61,1.,1.8),Vector3(.46,1.34,4.25),Color("38656a"))
+		box(p+Vector3(wide-1.1,.86,.75),Vector3(1.92,1.23,5.3),dark)
+		box(p+Vector3(wide-1.1,1.54,.75),Vector3(2.03,.15,5.45),cream)
+		for j in 3:tube(p+Vector3(wide-2.74,.65,j*1.32-.55),.39,.83,wood,Basis.IDENTITY,20)
+	for s in [-1,1]:
+		tube(p+Vector3(2.2*s,3.49,0),.043,.97,dark)
+		tube(p+Vector3(2.2*s,3,0),.41,.4,cream,Basis.IDENTITY,16,.22)
+	part(scene).visibility_range_end=480.
+
+func night_lamps():
+	var glow=Color("ffdaa2")
+	var dark=Color("263744")
+	for x in range(-450,1920,48):
+		for z in [-96,-576,0]:
+			if x>480 and x<960:continue
+			for s in [-1,1]:
+				var p=Vector3(x,0,z+s*9.5)
+				link(p,p+Vector3.UP*7,.096,dark)
+				link(p+Vector3.UP*7,p+Vector3(0,7.44,-s*3),.082,dark)
+				box(p+Vector3(0,7.44,-s*3),Vector3(.38,.17,1.3),dark)
+	part(scene)
+	for x in range(-450,1920,48):
+		for z in [-96,-576,0]:
+			if x>480 and x<960:continue
+			for s in [-1,1]:
+				var p=Vector3(x,0,z+s*9.5)
+				box(p+Vector3(0,7.31,-s*3),Vector3(.41,.14,1.21),glow)
+	for x in range(484,960,32):
+		for s in [-1,1]:
+			for z in [-96,-576]:box(Vector3(x,7.45,z+s*6.24),Vector3(.44,.19,1.3),glow)
+	var lamps=part(scene)
+	lamps.add_to_group("lamps")
+	lamps.material_override=bulb_material("ffdc91")
+	lamps.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for x in range(-450,1920,48):
+		for z in [-96,-576,0]:
+			if x>480 and x<960 and z==0:continue
+			for s in [-1,1]:
+				var p=Vector3(x,.049,z+s*5.4)
+				for i in 20:
+					mesh.set_normal(Vector3.UP)
+					mesh.set_color(Color(1,.79,.42,.29))
+					mesh.add_vertex(p)
+					for a in [TAU*i/20,TAU*(i+1)/20]:
+						mesh.set_color(Color(1,.87,.56,0.))
+						mesh.add_vertex(p+Vector3(12*sin(a),0,4.26*cos(a)))
+	var pools=part(scene)
+	pools.add_to_group("lamps")
+	var m=paint.duplicate()
+	m.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+	pools.material_override=m
+	pools.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
