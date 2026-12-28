@@ -216,7 +216,7 @@ func ride(k):
 	if k>=0 and not own.has(k):
 		cash-=COST[k]
 		own.append(k)
-		reward.play()
+		if not test:reward.play()
 	if k>=3 and v<3:
 		pos.y=33
 		facing=PI
@@ -271,7 +271,7 @@ func drive(dt,stick):
 func earn(amount):
 	cash+=amount
 	note("+ %d E"%amount)
-	reward.play()
+	if not test:reward.play()
 	save_game()
 
 func pose(body,angle,walk,aim=false):
@@ -289,7 +289,7 @@ func animate(dt):
 		fleet[v].position=ground(pos,.08 if v<3 else -.28+sin(clock*2)*.08)
 		fleet[v].rotation=Vector3(0,-facing,0)
 		if v>=3:fleet[v].rotation.z=.024*sin(clock*1.7)
-	if v>=0 and not engine.playing:engine.play()
+	if not test and v>=0 and not engine.playing:engine.play()
 	if v<0 and engine.playing:engine.stop()
 	engine.pitch_scale=.75+abs(speed)*.043
 	sea.position=ground(pos,-.43)
@@ -340,7 +340,7 @@ func shoot():
 	if v>=0 or shot>0:return
 	shot=.24
 	flash=.077
-	sound.play()
+	if not test:sound.play()
 	var start=player.position+Vector3.UP*1.4+ground(forward(yaw+PI/2))*.32+ground(forward(yaw))*.7
 	var end=cam.position-cam.global_basis.z*65
 	if target>=0:
@@ -421,7 +421,7 @@ func network():
 					last_car=0
 				elif packet.cash>cash:
 					note("+ %d E"%(packet.cash-cash))
-					reward.play()
+					if not test:reward.play()
 				if packet.hp<hp:hurt=2
 				if packet.hp==100 and hp==10:pos=Vector2(packet.x,packet.z)
 				if v!=int(packet.v):

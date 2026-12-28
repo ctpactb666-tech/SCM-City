@@ -13,7 +13,7 @@ jobs:
     env:
       VERSION: 4.5.1
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
       - run: pip install websockets==16.0
@@ -47,14 +47,15 @@ jobs:
         run: |
           set -eo pipefail
           mkdir -p ../build
+          ls -l "$ANDROID_HOME"/build-tools
           godot --headless --import
           godot --headless --quit-after 300 -- --test 2>&1 | tee /tmp/test.log
           grep -q CITY_TEST_OK /tmp/test.log
-          godot --headless --export-debug Android "$GITHUB_WORKSPACE/build/SCM-City.apk"
+          godot --headless --verbose --export-debug Android "$GITHUB_WORKSPACE/build/SCM-City.apk"
           tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           "$tools/apksigner" verify --verbose ../build/SCM-City.apk
           "$tools/aapt" dump badging ../build/SCM-City.apk | head -40 || true
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: SCM-City-Android
           path: build/SCM-City.apk
