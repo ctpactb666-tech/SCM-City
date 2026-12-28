@@ -1,0 +1,63 @@
+name: SCM City Android
+on:
+  push:
+    branches: [main]
+    paths: ['client/**', 'server/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      VERSION: 4.5.1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test server/*.test.mjs
+      - name: Install Godot and Android templates
+        run: |
+          set -eu
+          base="https://github.com/godotengine/godot-builds/releases/download/$VERSION-stable"
+          bin="Godot_v$VERSION-stable_linux.x86_64"
+          curl -fsSL --retry 3 "$base/$bin.zip" -o /tmp/editor.zip
+          unzip -q /tmp/editor.zip -d /tmp
+          sudo install /tmp/$bin /usr/local/bin/godot
+          curl -fsSL --retry 3 "$base/Godot_v$VERSION-stable_export_templates.tpz" -o /tmp/export.zip
+          templates="$HOME/.local/share/godot/export_templates/$VERSION.stable"
+          mkdir -p "$templates" "$HOME/.config/godot" "$HOME/.android"
+          unzip -jq /tmp/export.zip 'templates/android*' -d "$templates"
+          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+          keytool -genkeypair -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey -keypass android -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -keysize 2048 -validity 10000
+          cat > "$HOME/.config/godot/editor_settings-4.5.tres" <<END
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/java_sdk_path = "$JAVA_HOME_17_X64"
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          export/android/debug_keystore = "$HOME/.android/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          END
+      - name: Check client and export
+        working-directory: client
+        run: |
+          set -eo pipefail
+          mkdir -p ../build
+          godot --headless --import
+          godot --headless --quit-after 300 -- --test 2>&1 | tee /tmp/test.log
+          grep -q CITY_TEST_OK /tmp/test.log
+          godot --headless --export-debug Android "$GITHUB_WORKSPACE/build/SCM-City.apk"
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$tools/apksigner" verify --verbose ../build/SCM-City.apk
+          "$tools/aapt" dump badging ../build/SCM-City.apk | head -40 || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SCM-City-Android
+          path: build/SCM-City.apk
+          if-no-files-found: error
