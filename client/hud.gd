@@ -10,8 +10,7 @@ var buttons={}
 var fonts=ThemeDB.fallback_font
 var confirm=-1
 var tab=0
-var map_center=Vector2.ZERO
-var hud_scale=1.
+var pending=[]
 const INK=Color("0a1c30ef")
 const ICE=Color("ecfaff")
 const MINT=Color("5af4cb")
@@ -20,6 +19,7 @@ const RED=Color("ff6555")
 const SOFT=Color("adbed1")
 func panel(p):
 	page=p
+	pending=[]
 	tab=int(g.v>=3 or g.pos.y>=10)
 	confirm=-1
 	buttons.clear()
@@ -39,7 +39,16 @@ func input_axis():
 	return (keys+joy).limit_length()
 func trigger(key):
 	match key:
-		"menu","shop","jobs","help","map","":panel(key)
+		"menu","shop","jobs","help","map","backup","":panel(key)
+		"copy":
+			pending=[]
+			DisplayServer.clipboard_set(g.profile_code())
+			g.note("Код скопирован. Сохрани его в заметках")
+		"paste":
+			pending=g.read_profile(DisplayServer.clipboard_get().strip_edges())
+			if pending.is_empty():g.note("Скопируй код SCM1 из заметок")
+		"restore":
+			if not pending.is_empty():g.load_profile(pending)
 		"home":g.home()
 		"visit":g.visit(not g.inside)
 		"view":
@@ -163,6 +172,8 @@ func radar(full):
 	for p in g.peers.values():
 		var a=mid+p.to*scale_m
 		if area.has_point(a):draw_circle(a,5.,MINT)
+	var pier=mid+Vector2(119,45)*scale_m
+	if area.has_point(pier):draw_rect(Rect2(pier-Vector2.ONE*9*scale_m,Vector2.ONE*18*scale_m),Color("c68b60"))
 	var dealer=mid+g.ENTRY*scale_m
 	if area.has_point(dealer):draw_rect(Rect2(dealer-Vector2(4,4),Vector2(9,9)),MINT)
 	if not full and g.inside:
@@ -288,7 +299,19 @@ func dialog():
 			button("shop",x+353,y+182,337,64,"Транспорт",Color("233c54"))
 			button("help",x,y+262,337,64,"Как играть",Color("233c54"))
 			button("audio",x+353,y+262,337,64,"Включить звук" if g.muted else "Выключить звук",Color("233c54"))
-			button("",x,y+355,690,62,"Продолжить",Color("314d62"))
+			button("backup",x,y+355,337,62,"Перенос прогресса",Color("314d62"))
+			button("",x+353,y+355,337,62,"Продолжить",Color("314d62"))
+		"backup":
+			label(x,y+29,"Перенос прогресса",26)
+			label(x,y+71,"Код хранит деньги, транспорт, рекорды и точки заездов.",19,SOFT)
+			label(x,y+103,"Скопируй его в заметки до удаления игры.",19,SOFT)
+			button("copy",x,y+130,335,66,"Скопировать код",MINT,INK)
+			button("paste",x+355,y+130,335,66,"Прочитать из буфера",Color("305169"))
+			if not pending.is_empty():
+				label(x,y+236,"В копии    %d E     ·     Транспорт    %d из 6"%[pending[0],pending[1].size()],20,WARM)
+				label(x,y+269,"Текущий профиль заменится. Задание придётся начать заново.",18,ICE)
+				button("restore",x,y+291,690,59,"Заменить профиль",Color("9d4146"))
+			button("menu",x,y+367,690,58,"Назад",Color("31536a"))
 		"jobs":
 			label(x,y+20,"Задания",26)
 			label(x+365,y+18,"Сбито дронов   %d"%g.kills,19,SOFT)

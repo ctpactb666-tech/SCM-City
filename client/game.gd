@@ -668,6 +668,15 @@ func self_test():
 	assert(speed>7 and yaw>PI)
 	hud.press(0,Vector2.ZERO,false)
 	assert(hud.input_axis()==Vector2.ZERO)
+	var code=profile_code()
+	assert(read_profile("not a save").is_empty())
+	assert(read_profile("SCM1-"+Marshalls.utf8_to_base64("[1,[],2]")).is_empty())
+	var profile=read_profile(code)
+	assert(profile.size()==7)
+	cash=0
+	own=[0,3]
+	load_profile(profile)
+	assert(cash==profile[0] and own.has(5) and completed==[1,1,1])
 	DirAccess.remove_absolute(progress_file())
 	testing_save=false
 	print("CITY_TEST_OK")
@@ -683,9 +692,10 @@ func network_test():
 	disconnect_game()
 	get_tree().quit()
 func capture():
-	for k in ["street","shop","jobs","room","sea"]:
+	for k in ["street","shop","jobs","backup","room","sea"]:
 		if k=="shop":hud.panel("shop")
 		if k=="jobs":hud.panel("jobs")
+		if k=="backup":hud.panel("backup")
 		if k=="room":
 			hud.panel("")
 			visit(true)
@@ -742,6 +752,7 @@ func start_job(k):
 func advance():
 	stage+=1
 	if stage<POINTS[job].size():
+		if job==1:hp_list[POINTS[1][stage]]=3
 		note(TASKS[job][stage])
 		if not test:reward.play()
 		save_game()
@@ -790,3 +801,54 @@ func evening_light():
 	sky.sky_top_color=Color("392a76") if evening else Color("318dce")
 	sky.sky_horizon_color=Color("ff9343") if evening else Color("ffebc8")
 	sea.material_override.set_shader_parameter("evening",evening)
+
+# A portable solo profile has no server credentials and stores no executable objects.
+func profile_code():
+	var data=[cash,own,step,laps,records,completed,kills]
+	return "SCM1-"+Marshalls.utf8_to_base64(JSON.stringify(data))
+
+func read_profile(code):
+	if not code.begins_with("SCM1-") or code.length()>1024:return []
+	var data=JSON.parse_string(Marshalls.base64_to_utf8(code.substr(5)))
+	if not data is Array or data.size()!=7:return []
+	for i in [0,6]:
+		if not profile_number(data[i],2147483647):return []
+		data[i]=int(data[i])
+	for i in range(1,6):
+		if not data[i] is Array:return []
+		if i==1:
+			if data[i].size()<2 or data[i].size()>6:return []
+		elif data[i].size()!=(2 if i<=3 else 3):return []
+		for j in data[i].size():
+			var value=data[i][j]
+			if i==4:
+				if not value is float or not is_finite(value) or value<0 or value>1e9:return []
+			else:
+				if not profile_number(value,5 if i<=2 else 2147483647):return []
+				data[i][j]=int(value)
+	if not data[1].has(0) or not data[1].has(3):return []
+	if data[1].size()!=unique_count(data[1]):return []
+	return data
+
+func unique_count(a):
+	var values={}
+	for i in a:values[i]=true
+	return values.size()
+func profile_number(value,cap):
+	return value is float and is_finite(value) and value>=0 and value<=cap and value==floor(value)
+
+func load_profile(data):
+	if online or data.is_empty():return
+	cash=data[0]
+	own=data[1]
+	step=data[2]
+	laps=data[3]
+	records=data[4]
+	completed=data[5]
+	kills=data[6]
+	last_car=0
+	job=-1
+	stage=0
+	timer=0.
+	home()
+	note("Профиль восстановлен")
