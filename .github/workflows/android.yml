@@ -75,14 +75,20 @@ jobs:
           test -s "$ANDROID_AVD_HOME/city.avd/config.ini"
           printf 'avd.ini.encoding=UTF-8\npath=%s/city.avd\ntarget=android-35\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/city.ini"
           emulator -list-avds
-          emulator -avd city -no-window -gpu swiftshader_indirect -no-audio -no-snapshot -no-boot-anim -memory 3072 -cores 2 >/tmp/emulator.log 2>&1 &
-          trap 'tail -20 /tmp/emulator.log; adb emu kill || true' EXIT
+          export DISPLAY=:98 LIBGL_ALWAYS_SOFTWARE=1
+          Xvfb :98 -screen 0 1280x720x24 -nolisten tcp >/tmp/xvfb.log 2>&1 &
+          sleep 2
+          emulator -avd city -no-window -gpu host -feature -Vulkan -no-audio -no-snapshot -no-boot-anim -memory 3072 -cores 2 >/tmp/emulator.log 2>&1 &
+          trap 'adb logcat -d -b crash | tail -50; grep -Ei "gles|gpu|renderer" /tmp/emulator.log | tail -14; tail -10 /tmp/emulator.log; adb emu kill || true' EXIT
           timeout 100 adb wait-for-device
           for i in {1..100}; do
             if adb shell getprop sys.boot_completed | grep -q 1; then break; fi
             sleep 2
           done
           adb shell input keyevent 82
+          adb shell wm dismiss-keyguard
+          adb shell svc power stayon true
+          adb shell settings put system screen_off_timeout 1800000
           adb shell wm size 720x1280
           adb shell settings put global window_animation_scale 0
           adb shell settings put secure immersive_mode_confirmations confirmed
@@ -91,7 +97,9 @@ jobs:
           adb install build/SCM-City.apk
           adb logcat -c
           adb shell am start -W -n com.amen.scmcity/com.godot.game.GodotApp
-          sleep 20
+          sleep 16
+          adb shell dumpsys window | grep -E "mCurrentFocus|mFocusedApp" || true
+          adb logcat -d -s godot:V AndroidRuntime:E | tail -22
           # Android sometimes delays applying immersive_mode_confirmations.
           adb shell uiautomator dump /sdcard/window.xml || true
           if adb shell cat /sdcard/window.xml | grep -qi 'Got it'; then
@@ -122,7 +130,7 @@ jobs:
             grep -q '^cash=1400' "$state"
             grep -q '^v=1' "$state"
           done
-          if grep -Ei 'SCRIPT ERROR|FATAL EXCEPTION|Parse Error' /tmp/android.log; then exit 1; fi
+          if grep -Ei 'SCRIPT ERROR|FATAL EXCEPTION|Parse Error|Program linking failed' /tmp/android.log; then exit 1; fi
       - uses: actions/upload-artifact@v6
         if: always()
         with:
