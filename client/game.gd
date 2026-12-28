@@ -56,7 +56,8 @@ var reward=AudioStreamPlayer.new()
 var engine=AudioStreamPlayer.new()
 var muted=false
 var driving_time=0.
-var selected_spawn
+var wheel
+var wake
 var parked=-1
 
 func _ready():
@@ -65,6 +66,11 @@ func _ready():
 	art=preload("res://art.gd").new(self)
 	sea=art.setup()
 	art.world()
+	wheel=art.resort()
+	for j in [-1,1]:
+		art.box(Vector3(j*2.7,0,5),Vector3(.32,.08,9),Color("9dd5e3"),Basis(Vector3.UP,j*.32))
+	wake=art.part(self)
+	wake.hide()
 	cam.fov=65
 	cam.far=850
 	cam.near=.08
@@ -175,6 +181,7 @@ func restore():
 	last_car=cfg.get_value("city","last_car",0)
 	hp=cfg.get_value("city","hp",100)
 	parked=-1
+	v=-1
 	set_vehicle(cfg.get_value("city","v",-1))
 	hp_list.fill(3)
 	cooldown.fill(0.)
@@ -292,13 +299,19 @@ func animate(dt):
 	if not test and v>=0 and not engine.playing:engine.play()
 	if v<0 and engine.playing:engine.stop()
 	engine.pitch_scale=.75+abs(speed)*.043
+	wheel.rotate_x(.08*dt)
+	wake.visible=v>=3 and speed>3.
+	if wake.visible:
+		wake.position=ground(pos,-.35)
+		wake.rotation.y=-facing
+		wake.scale=Vector3(1.35 if v==5 else 1.,1.,.6+speed*.034)
 	sea.position=ground(pos,-.43)
 	marker.position=ground(goal(),3.2+sin(clock*3)*.35)
 	for i in 12:
 		var p=Vector2(fposmod(i*64+clock*1.46,700)-350, -13-96*(i%3))
 		walkers[i].position=ground(p,.11)
 		pose(walkers[i],PI/2,.47*sin(6*clock+i))
-		traffic[i].position=ground(Vector2(fposmod(i*89+13+clock*(8+i%4),900)-450,-5-96*(i%4)),.04)
+		traffic[i].position=ground(Vector2(fposmod(i*89+464+clock*(8+i%4),900)-450,-4-96*(i%4)),.04)
 		traffic[i].rotation.y=-PI/2
 	for i in drones.size():
 		if not online and hp_list[i]==0 and cooldown[i]<clock:hp_list[i]=3
@@ -313,7 +326,7 @@ func animate(dt):
 				pos=Vector2.ZERO
 				hp=100
 				note("Возвращение на набережную")
-	var dist=4.4 if v<0 else (16. if v==5 else 9.5)
+	var dist=4.4 if v<0 else (19. if v==5 else 9.5)
 	var focus=ground(pos,1.62+jump if v<0 else (3.4 if v==5 else 1.65))
 	var right=ground(forward(yaw+PI/2))
 	var view=ground(forward(yaw))*cos(pitch)-Vector3.UP*sin(pitch)
@@ -328,7 +341,7 @@ func animate(dt):
 	cam.position.y=maxf(.55,cam.position.y)
 	cam.look_at(focus+view*1.5)
 	target=-1
-	var best=.966
+	var best=.956
 	if v<0:
 		for i in drones.size():
 			var diff=drones[i].position-cam.position
@@ -412,6 +425,7 @@ func network():
 					my_id=packet.id
 					online=true
 					parked=-1
+					v=-1
 					if not test:
 						settings.set_value("tokens",addr.sha256_text(),packet.token)
 						settings.save("user://options.cfg")

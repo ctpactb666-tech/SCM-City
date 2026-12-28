@@ -80,6 +80,9 @@ func trigger(key):
 func joystick():
 	return Vector2(157,size.y-144)
 func press(idx,pt,on):
+	if g.ws!=null and not g.online and on:
+		g.disconnect_game()
+		return
 	if not on:
 		var b=bindings.get(idx,"")
 		if b=="joy":joy=Vector2.ZERO

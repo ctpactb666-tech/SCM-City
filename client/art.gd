@@ -140,7 +140,7 @@ func world():
 			var key="block"+str(k)
 			if not cache.has(key):block(k)
 			var b=part(scene,Vector3(x*96,0,z*96),key)
-			b.visibility_range_end=340.
+			b.visibility_range_end=265.
 			b.visibility_range_end_margin=30.
 	box(Vector3(0,-.55,9),Vector3(960,1.04,18),Color("465164"))
 	box(Vector3(0,-.38,14),Vector3(960,.95,11),Color("f4d0a1"))
@@ -229,11 +229,11 @@ func person(k=0):
 	if not cache.has(key):
 		box(Vector3(0,1.22,0),Vector3(.42,.64,.29),jacket,Basis.IDENTITY,1.27)
 		box(Vector3(0,1.51,.02),Vector3(.5,.12,.43),jacket.darkened(.2))
-		tube(Vector3(0,1.7,-.02),.21,.38,skin,Basis.IDENTITY,8, .228)
-		tube(Vector3(0,1.84,-.015),.236,.2,navy,Basis.IDENTITY,9,.21)
+		tube(Vector3(0,1.7,-.02),.20,.38,skin,Basis.IDENTITY,8, .207)
+		tube(Vector3(0,1.84,-.015),.247,.2,navy,Basis.IDENTITY,9,.21)
 		box(Vector3(0,1.79,-.23),Vector3(.38,.045,.27),navy)
 		box(Vector3(0,1.68,-.195),Vector3(.4,.085,.075),navy)
-		box(Vector3(0,1.26,.196),Vector3(.38,.48,.19),navy)
+		box(Vector3(0,1.26,.214),Vector3(.38,.48,.19),navy)
 		box(Vector3(0,1.19,.3),Vector3(.34,.18,.07),Color("34546a"))
 		box(Vector3(0,1.34,.3),Vector3(.17,.045,.04),sole)
 	part(parent,Vector3.ZERO,key)
@@ -270,7 +270,7 @@ func setup():
 	var sun=DirectionalLight3D.new()
 	sun.rotation_degrees=Vector3(-39,-42,0)
 	sun.light_color=Color("fff1d9")
-	sun.light_energy=.72
+	sun.light_energy=.55
 	sun.shadow_enabled=true
 	sun.directional_shadow_max_distance=95
 	sun.directional_shadow_mode=DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
@@ -286,7 +286,7 @@ func setup():
 	env.sky.sky_material=sky
 	env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color=Color("d4e4ff")
-	env.ambient_light_energy=.42
+	env.ambient_light_energy=.39
 	env.fog_enabled=true
 	env.fog_density=.0027
 	env.fog_light_color=Color("82bcdc")
@@ -316,3 +316,34 @@ void fragment(){
 	sea.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	scene.add_child(sea)
 	return sea
+
+func resort():
+	var ivory=Color("f6ead1")
+	var coral=Color("fa5042")
+	var deep=Color("16536b")
+	var pier=Vector3(119,0,45)
+	box(pier+Vector3(0,-.52,0),Vector3(16,1,16),Color("946044"))
+	for x in [-4,4]:
+		for z in [-6,6]:
+			box(pier+Vector3(x,11,z*.5),Vector3(.58,24,.58),ivory,Basis(Vector3.RIGHT,atan2(-z,22)))
+		tube(pier+Vector3(x,22,0),2.3,.7,coral,Basis(Vector3.FORWARD,PI/2))
+	part(scene)
+	for i in 20:
+		var rot=Basis(Vector3.RIGHT,TAU*i/20)
+		for s in [-2,2]:
+			box(rot*Vector3(s,9,0),Vector3(.16,18,.16),ivory,rot)
+			box(rot*Vector3(s,17.77,0),Vector3(.28,.35,5.75),coral,rot)
+		box(rot*Vector3(0,18,0),Vector3(5,.3,.3),deep,rot)
+		tube(rot*Vector3(0,18,0),1.85,3.8,[coral,deep,Color("efaa39")][i%3],Basis(Vector3.FORWARD,PI/2),8)
+		tube(rot*Vector3(0,18,0),1.36,3.93,Color("26516a"),Basis(Vector3.FORWARD,PI/2),8)
+	var wheel=part(scene,pier+Vector3.UP*22)
+	for i in range(-445,458,28):
+		var p=Vector3(i,0,17)
+		tube(p+Vector3.UP*1.52,.055,3,deep)
+		tube(p+Vector3.UP*2.7,1.9,.78,coral if i%3 else deep,Basis.IDENTITY,8,.08)
+		tube(p+Vector3.UP*2.43,1.62,.65,ivory,Basis.IDENTITY,8,.05)
+		for j in [-1,1]:
+			box(p+Vector3(j,.39,-.25),Vector3(.75,.35,2.1),ivory)
+			box(p+Vector3(j,.68,-1.),Vector3(.75,.23,.87),coral,Basis(Vector3.RIGHT,.62))
+	part(scene)
+	return wheel
