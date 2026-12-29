@@ -58,6 +58,9 @@ jobs:
           grep -q STORES_FUEL_OK /tmp/test.log
           godot --headless --quit-after 300 --script ../tests/travel.gd 2>&1 | tee /tmp/travel.log
           grep -q TRAVEL_OK /tmp/travel.log
+          godot --headless --quit-after 300 --script ../tests/coast.gd 2>&1 | tee /tmp/coast.log
+          grep -q COAST_OK /tmp/coast.log
+          if grep -Eq 'SCRIPT ERROR:|Assertion failed' /tmp/{test,travel,coast}.log; then exit 1; fi
           godot --headless --verbose --export-debug Android "$GITHUB_WORKSPACE/build/SCM-City.apk"
           tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           "$tools/apksigner" verify --verbose ../build/SCM-City.apk

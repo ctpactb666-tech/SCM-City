@@ -1,7 +1,7 @@
 extends Node3D
-const TITLES=["Arden S","Terra 4×4","Veloce GT","Лодка Rio","Катер Jet","Яхта Sol","Atlas EV","Ridge 90","Стрела","Риф","Nova R"]
-const COST=[0,3600,8400,0,6500,15000,5600,4700,11200,4100,13400]
-const SPEED=[32.,29.,48.,23.,39.,26.,35.,27.,52.,31.,62.]
+const TITLES=["Arden S","Terra 4×4","Veloce GT","Лодка Rio","Катер Jet","Яхта Sol","Atlas EV","Ridge 90","Стрела","Риф","Nova R","Вихрь X2"]
+const COST=[0,3600,8400,0,6500,15000,5600,4700,11200,4100,13400,2900]
+const SPEED=[32.,29.,48.,23.,39.,26.,35.,27.,52.,31.,62.,38.]
 const LAND=[Vector2(96,0),Vector2(192,-96),Vector2(0,-192),Vector2(-192,-96),Vector2(-96,0),Vector2.ZERO]
 const SEA=[Vector2(92,83),Vector2(218,210),Vector2(20,360),Vector2(-182,199),Vector2(-90,75),Vector2(0,37)]
 const TARGETS=[Vector2(25,-5),Vector2(93,-23),Vector2(-48,5),Vector2(4,-93),Vector2(184,-99),Vector2(-94,-112),Vector2(4,-202),Vector2(195,4),Vector2(284,-195),Vector2(-190,3)]
@@ -53,6 +53,12 @@ var walkers=[]
 var traffic=[]
 var sound=AudioStreamPlayer.new()
 var reward=AudioStreamPlayer.new()
+var blue
+var club
+var patrol
+var rudder=0.
+const EMPTY_KIT=[0,0,0,0,0,0,0,0,0,0]
+var kit=EMPTY_KIT.duplicate()
 var engine=AudioStreamPlayer.new()
 var muted=false
 var driving_time=0.
@@ -82,8 +88,9 @@ func _ready():
 		add_child(obj)
 		obj.hide()
 		fleet.append(obj)
+	patrol=preload("res://patrol.gd").new(self)
 	for point in TARGETS:
-		var d=art.drone()
+		var d=patrol.quadcopter()
 		d.position=ground(point,3)
 		drones.append(d)
 		hp_list.append(3)
@@ -92,6 +99,7 @@ func _ready():
 		var w=art.person(1+i%7,[i%4,(i/2)%4,(i/3)%4,3],true)
 		add_child(w)
 		walkers.append(w)
+		patrol.register(i,w)
 		var c=art.vehicle(CARS[i%CARS.size()],true)
 		add_child(c)
 		traffic.append(c)
@@ -108,6 +116,8 @@ func _ready():
 	art.showroom()
 	art.businesses(DOORS,STORES,STATIONS)
 	art.studio()
+	blue=preload("res://marine.gd").new(self)
+	club=preload("res://club.gd").new(self)
 	art.box(Vector3.ZERO,Vector3(2.4,1.8,2.4),Color("fa6726"))
 	for i in [-.79,.79]:art.box(Vector3(i,0,0),Vector3(.2,1.85,2.44),Color("ffefc2"))
 	cargo=art.part(self)
@@ -195,7 +205,7 @@ func note(s):
 func save_game():
 	if online or ws!=null or (test and not testing_save) or "--capture" in OS.get_cmdline_user_args():return
 	var cfg=ConfigFile.new()
-	for k in ["pos","facing","yaw","cash","own","step","laps","v","last_car","hp","job","stage","timer","records","completed","kills","inside","closet","outfit","guns","weapon","armor","cans","tanks","avatar","house","residence","properties","tour"]:
+	for k in ["pos","facing","yaw","cash","own","step","laps","v","last_car","hp","job","stage","timer","records","completed","kills","inside","closet","outfit","guns","weapon","armor","cans","tanks","avatar","house","residence","properties","tour","kit"]:
 		cfg.set_value("city",k,get(k))
 	var path=progress_file()
 	if cfg.save(path+".tmp")!=OK or DirAccess.rename_absolute(path+".tmp",path)!=OK:
@@ -206,6 +216,7 @@ func progress_file():
 func restore():
 	var cfg=ConfigFile.new()
 	if not test or testing_save:cfg.load(progress_file())
+	kit=cfg.get_value("city","kit",EMPTY_KIT.duplicate())
 	avatar=cfg.get_value("city","avatar",0)
 	house=cfg.get_value("city","house",-1)
 	residence=cfg.get_value("city","residence",0)
@@ -231,6 +242,7 @@ func restore():
 	facing=cfg.get_value("city","facing",1.405)
 	yaw=cfg.get_value("city","yaw",facing)
 	own=cfg.get_value("city","own",[0,3])
+	if blue.chosen not in own:blue.chosen=3
 	cash=cfg.get_value("city","cash",5000)
 	step=cfg.get_value("city","step",[0,0])
 	laps=cfg.get_value("city","laps",[0,0])
@@ -244,12 +256,15 @@ func restore():
 	cooldown.fill(0.)
 func _notification(what):
 	if what==NOTIFICATION_APPLICATION_PAUSED or what==NOTIFICATION_WM_CLOSE_REQUEST:
-		if hud and hud.page=="" and not online:hud.panel("menu")
+		if hud and hud.page=="" and not online:hud.panel("resume" if club.active or blue.sea.active else "menu")
 		save_game()
 	if what==NOTIFICATION_WM_GO_BACK_REQUEST and hud:
-		hud.panel("menu" if hud.page=="" else "")
+		hud.panel(("resume" if club.active or blue.sea.active else "menu") if hud.page=="" else "")
 
 func set_vehicle(k):
+	if club.active:club.exit()
+	blue.reset()
+	rudder=0.
 	speed=0.
 	vertical=0.
 	jump=0.
@@ -265,16 +280,10 @@ func set_vehicle(k):
 	if v>=0:
 		engine.stream=motor_sounds[v]
 		parked=-1
-		if is_boat(v) and v!=5:
+		if is_boat(v):
 			skipper=art.person(AVATARS[avatar],outfit,true)
 			fleet[v].add_child(skipper)
-			var hull=art.HULL[v]
-			skipper.position=Vector3(.48*hull[1],hull[2]-.43,hull[0]*.165)
-			var sk=skipper.get_meta("sk")
-			for side in ["Left","Right"]:
-				art.turn_bone(sk,side+"UpLeg",Vector3.RIGHT,-1.37)
-				art.turn_bone(sk,side+"Leg",Vector3.RIGHT,1.14)
-				art.turn_bone(sk,side+"Arm",Vector3.RIGHT,-1.23)
+			blue.board()
 	if v>=0 and not is_boat(v):last_car=v
 	for i in TITLES.size():fleet[i].visible=i==v or i==parked
 	player.visible=v<0
@@ -305,12 +314,16 @@ func ride(k):
 		own.append(k)
 		if not test:reward.play()
 	if inside:visit(false)
+	msg_time=0.
+	if is_boat(k):blue.chosen=k
 	if is_boat(k) and not is_boat(v):
 		pos.y=33
 		facing=PI
 	if is_boat(v) and not is_boat(k):
-		pos.y=14
+		if absf(pos.x+58)<8 and pos.y<42:pos=Vector2(-58,24)
+		else:pos.y=14
 		facing=0.
+	if is_boat(k) and absf(pos.x+58)<4.4 and pos.y<38:pos=Vector2(-53.,33.)
 	if k==5:pos.y=maxf(33,pos.y)
 	if is_boat(k) and absf(pos.x-119)<16 and pos.y<62:pos.x=101
 	if k>=0 and not is_boat(k) and (v<0 or is_boat(v)):
@@ -328,6 +341,8 @@ func legal(p):
 		for i in 3:
 			if p.distance_to(ROOM+Vector2((i-1)*7,-2))<2.86:return false
 		return true
+	if v<0 and blue.on_pier(p):return true
+	if is_boat(v) and absf(p.x+58)<4.4 and p.y<38:return false
 	if is_boat(v) and absf(p.x-119)<(15 if v==5 else 11) and absf(p.y-45)<(15 if v==5 else 11):return false
 	if is_boat(v):return p.y>=(32 if v==5 else 28) and max(abs(p.x),abs(p.y))<999990.
 	if 477.5<=p.x and p.x<=962.5:
@@ -347,6 +362,11 @@ func clear_path(a,b):
 	return true
 
 func drive(dt,stick):
+	if blue.seated:
+		speed=0.
+		rudder=0.
+		return
+	rudder=move_toward(rudder,stick.x,dt*6.8)
 	var dir
 	if v==-1:
 		if hud.action=="jump" and jump==0:vertical=6.9
@@ -361,20 +381,16 @@ func drive(dt,stick):
 	else:
 		var gas=-stick.y
 		var top=SPEED[v]
-		var accel=[12,10,19,8,14,6,16,10,20,13,24][v]
+		var accel=[12,10,19,8,14,6,16,10,20,13,24,21][v]
 		if hud.fire:gas=1.
 		if hud.brake:gas=-1.
 		if gas*speed<0:accel*=2.6
 		speed=move_toward(speed,top*gas*(.32 if gas<0 else 1.),(accel if abs(gas)>.05 else 5)*dt)
-		var steering=[1.93,1.7,2.1,1.35,1.6,.79,1.5,1.56,1.22,1.91,2.14][v]
-		facing+=stick.x*dt*steering*clampf(speed*.25,-1,1)
+		var steering=[1.93,1.7,2.1,1.35,1.6,.79,1.5,1.56,1.22,1.91,2.14,2.58][v]
+		facing+=rudder*dt*steering*clampf(speed*.25,-1,1)
 		dir=forward(facing)
 		if auto_camera<0:yaw=lerp_angle(yaw,facing,minf(1,dt*4.8))
 	if v>=0 and not online and tanks[v]<=0.:speed=0.
-	if v in CARS:
-		for w in fleet[v].get_meta("wheels"):
-			if w.name.begins_with("WheelF"):w.rotation_order=EULER_ORDER_YXZ
-			if w.name.begins_with("WheelF"):w.rotation.y=-stick.x*.41
 	var move=dir*dt*speed
 	var prev=pos
 	if legal(pos+Vector2(move.x,0)):pos.x+=move.x
@@ -433,19 +449,25 @@ func pose(body,angle,walk,aim=false,dt=.016):
 				sk.set_bone_global_pose(j,pose0)
 			gun.position=sk.get_parent().get_parent().transform*sk.get_bone_global_pose(sk.find_bone("mixamorig_RightHand")).origin+Vector3(0,0,-.084)
 func animate(dt):
+	blue.pier_tick()
 	if v<0:
 		player.position=ground(pos,(.295 if house>=0 else .11 if inside or pos.y>8 or (absf(pos.x-snappedf(pos.x,96))>8 and absf(pos.y-snappedf(pos.y,96))>8) else .013)+jump)
 		driving_time+=dt*maxf(0,speed)*1.95
 		pose(player,facing,speed,shot>-.24 or aiming,dt)
 	else:
-		fleet[v].position=ground(pos,.012 if not is_boat(v) else -.33+.135*sin(pos.y*.73+clock*1.63+sin(pos.x*.35))+.084*sin(pos.x*.61+pos.y*.29-clock*1.4))
+		fleet[v].position=ground(pos,.012 if not is_boat(v) else (-.28 if v==11 else -.33)+.135*sin(pos.y*.73+clock*1.63+sin(pos.x*.35))+.084*sin(pos.x*.61+pos.y*.29-clock*1.4))
 		fleet[v].rotation=Vector3(0,-facing,0)
-		if not is_boat(v):roll(fleet[v],speed*dt,art.RADIUS[v])
+		if v in CARS:
+			roll(fleet[v],speed*dt,art.RADIUS[v],rudder)
+			var load_ratio=clampf(absf(speed)/24.,0.,1.)
+			fleet[v].rotation.z=-.064*rudder*load_ratio
+			fleet[v].rotation.x=.009*sin(driving_time*1.35)*load_ratio
+			driving_time+=absf(speed)*dt
 		if is_boat(v):
-			fleet[v].rotation.z=.032*sin(clock*1.7+pos.x*.42)
+			fleet[v].rotation.z=-rudder*clampf(speed*.006,-.08,.21)+.032*sin(clock*1.7+pos.x*.42)
 			fleet[v].rotation.x=.023*sin(clock*1.9+pos.y*.45)+speed*.0015
-	if not test and v>=0 and not engine.playing:engine.play()
-	if v<0 and engine.playing:engine.stop()
+	if not test and v>=0 and not blue.seated and not engine.playing:engine.play()
+	if (v<0 or blue.seated) and engine.playing:engine.stop()
 	if v>=0:
 		var load_factor=clampf(absf(speed)/SPEED[v],0.,1.)
 		var rpm=load_factor if is_boat(v) or v==6 else .53*load_factor+.47*fposmod(load_factor*4.99,1.)
@@ -472,13 +494,6 @@ func animate(dt):
 	art.bulbs.set_shader_parameter("phase",fposmod(clock,24.))
 	for i in traffic_points.size():
 		var walk_dir=1 if i%2==0 else -1
-		var p=Vector2(fposmod(i*93+clock*1.46*walk_dir,868)-434,-14-96*(i%6))
-		if i%4==0:p.y=10.
-		if i==0:p.x=fposmod(451+clock*1.46,868)-434
-		if i>=28:p.x+=1440.
-		walkers[i].position=ground(p,.11)
-		walkers[i].visible=p.distance_squared_to(pos)<95*95 and not inside
-		if walkers[i].visible:pose(walkers[i],walk_dir*PI/2,1.46,false,dt)
 		var vertical_street=i>=21 and i<28
 		var point=traffic_points[i]
 		var along=Vector2.DOWN*walk_dir if vertical_street else Vector2.RIGHT*walk_dir
@@ -507,26 +522,14 @@ func animate(dt):
 		traffic[i].visible=point.distance_squared_to(pos)<215*215
 		traffic[i].position=ground(traffic_points[i],.01)
 		traffic[i].rotation.y=-atan2(along.x,-along.y)
-	for i in drones.size():
-		if not online and hp_list[i]==0 and cooldown[i]<clock:hp_list[i]=3
-		var d=drones[i]
-		d.visible=hp_list[i]>0
-		d.position.y=3.1+.44*sin(2*clock+i)
-		d.rotation.y=clock*2
-		if not inside and not on_wheel and d.visible and v<0 and not online and pos.distance_to(TARGETS[i])<13 and hurt<=0:
-			hurt=2
-			if armor>0:armor-=1
-			else:hp-=10
-			if hp<=0:
-				pos=Vector2(PLOTS[residence],-15)
-				hp=100
-				note("Возвращение домой")
+	patrol.tick(dt)
+	if is_boat(v) and blue.frame(dt):return
 	if on_wheel:
 		wheel_camera()
 		return
 	var zoom=v<0 and (aiming or shot>-.18) and not inside
 	cam.fov=lerpf(cam.fov,48. if zoom else (62.+absf(speed)*.135 if v in CARS else 65.),minf(1,dt*11))
-	var dist=(1.68 if zoom else (2.45 if house>=0 else 4.4)) if v<0 else (19. if v==5 else (7.2 if v in CARS else (12. if v==8 else 9.5)))
+	var dist=(1.68 if zoom else (2.45 if house>=0 else 4.4)) if v<0 else (19. if v==5 else (7.2 if v in CARS else (12. if v==8 else (5.55 if v==11 else 9.5))))
 	var focus=ground(pos,1.62+jump if v<0 else (3.4 if v==5 else 1.65))
 	var right=ground(forward(yaw+PI/2))
 	var view=ground(forward(yaw))*cos(pitch)-Vector3.UP*sin(pitch)
@@ -550,34 +553,32 @@ func animate(dt):
 	cam.position=focus+offset
 	cam.position.y=maxf(.55,cam.position.y)
 	cam.look_at(focus+view*1.5)
-	target=-1
-	var best=.956
-	if v<0:
-		for i in drones.size():
-			var diff=drones[i].position-cam.position
-			var dotp=diff.normalized().dot(view)
-			if drones[i].visible and pos.distance_to(TARGETS[i])<58 and dotp>best and clear_path(pos,TARGETS[i]):
-				best=dotp
-				target=i
+	patrol.aim()
 func shoot():
-	if inside or on_wheel or v>=0 or shot>0:return
+	if inside or on_wheel or club.active or v>=0 or shot>0:return
 	shot=.115 if weapon==2 else .24
 	flash=.077
 	if not test:sound.play()
 	var start=player.position+Vector3.UP*1.4+ground(forward(yaw+PI/2))*.32+ground(forward(yaw))*.7
 	var end=cam.position-cam.global_basis.z*65
-	if target>=0:
+	if patrol.victim>=0 and not online:
+		end=walkers[patrol.victim].position+Vector3.UP*1.12
+		patrol.hit(patrol.victim)
+		patrol.scatter(patrol.people[patrol.victim].point)
+	elif target>=0:
 		end=drones[target].position
 		if online:
 			send_state()
 			send({"t":"hit","i":target})
 		else:
+			if job!=1 and patrol.level==0 and hp_list[target]<=(2 if weapon==1 else 1):patrol.alarm(1)
 			hp_list[target]=maxi(0,hp_list[target]-(2 if weapon==1 else 1))
 			if hp_list[target]==0:
 				cooldown[target]=clock+18.
 				kills+=1
 				earn(700)
 				if job==1 and target==POINTS[1][stage]:advance()
+	patrol.scatter(pos)
 	beam.position=(start+end)/2
 	beam.look_at(end)
 	beam.scale=Vector3(.034,.034,start.distance_to(end))
@@ -698,6 +699,11 @@ func network():
 func _process(delta):
 	var dt=minf(delta,.05)
 	msg_time-=delta
+	if club.active:
+		club.music.stream_paused=hud.page!=""
+		if hud.page=="":club.tick(dt)
+		hud.queue_redraw()
+		return
 	if hud.page=="shop":
 		show_model(delta)
 		if gallery_tab==2:model.get_meta("ap").advance(delta)
@@ -729,6 +735,12 @@ func _process(delta):
 		save_time=0.
 	hud.action=""
 	hud.queue_redraw()
+func sight_on(i):
+	animate(0.)
+	var diff=drones[i].position-ground(pos,1.62)
+	yaw=atan2(diff.x,-diff.z)
+	pitch=-atan2(diff.y,Vector2(diff.x,diff.z).length())
+	animate(.016)
 func self_test():
 	drive(.05,Vector2.UP)
 	assert(pos.x>0)
@@ -749,10 +761,11 @@ func self_test():
 	pitch=.02
 	for i in 3:
 		shot=0.
-		animate(.016)
+		sight_on(0)
 		assert(target==0)
 		shoot()
 	assert(cash==2100 and hp_list[0]==0)
+	patrol.level=0
 	testing_save=true
 	save_game()
 	cash=-999
@@ -825,7 +838,7 @@ func self_test():
 	assert(read_profile("not a save").is_empty())
 	assert(read_profile("SCM1-"+Marshalls.utf8_to_base64("[1,[],2]")).is_empty())
 	var profile=read_profile(code)
-	assert(profile.size()==17)
+	assert(profile.size()==18)
 	cash=0
 	own=[0,3]
 	load_profile(profile)
@@ -1068,13 +1081,13 @@ func evening_light():
 
 # A portable solo profile has no server credentials and stores no executable objects.
 func profile_code():
-	var data=[cash,own,step,laps,records,completed,kills,closet,outfit,guns,weapon,armor,cans,tanks,avatar,properties,residence]
+	var data=[cash,own,step,laps,records,completed,kills,closet,outfit,guns,weapon,armor,cans,tanks,avatar,properties,residence,kit]
 	return "SCM1-"+Marshalls.utf8_to_base64(JSON.stringify(data))
 
 func read_profile(code):
 	if not code.begins_with("SCM1-") or code.length()>1024:return []
 	var data=JSON.parse_string(Marshalls.base64_to_utf8(code.substr(5)))
-	if not data is Array or data.size() not in [7,9,14,17]:return []
+	if not data is Array or data.size() not in [7,9,14,17,18]:return []
 	for i in [0,6]:
 		if not profile_number(data[i],2147483647):return []
 		data[i]=int(data[i])
@@ -1104,7 +1117,7 @@ func read_profile(code):
 		for j in 4:
 			if not data[7].has(j*4+data[8][j]) or not data[7].has(j*4):return []
 	if data.size()>=14:
-		if not data[9] is Array or not data[13] is Array or data[13].size() not in [6,TITLES.size()] or data[9].size()>3:return []
+		if not data[9] is Array or not data[13] is Array or data[13].size() not in [6,11,TITLES.size()] or data[9].size()>3:return []
 		for i in data[9].size():
 			if not profile_number(data[9][i],2):return []
 			data[9][i]=int(data[9][i])
@@ -1116,7 +1129,7 @@ func read_profile(code):
 			if not value is float or not is_finite(value) or value<0 or value>100:return []
 	else:data.append_array([[0],0,0,0,[100.,100.,100.,100.,100.,100.]])
 	while data[13].size()<TITLES.size():data[13].append(100.)
-	if data.size()==17:
+	if data.size()>=17:
 		if not profile_number(data[14],3) or not profile_number(data[16],HOMES.size()-1):return []
 		data[14]=int(data[14])
 		data[16]=int(data[16])
@@ -1126,6 +1139,13 @@ func read_profile(code):
 			data[15][i]=int(data[15][i])
 		if 0 not in data[15] or data[16] not in data[15]:return []
 	else:data.append_array([0,[0],0])
+	if data.size()==18:
+		if not data[17] is Array or data[17].size()!=10:return []
+		for i in 10:
+			if not profile_number(data[17][i],[7,2,2,999,999,999,1,1,2147483647,2147483647][i]):return []
+			data[17][i]=int(data[17][i])
+		if data[17][0] and not (data[17][0]&(1<<data[17][1])):return []
+	else:data.append(EMPTY_KIT.duplicate())
 	return data
 
 func unique_count(a):
@@ -1154,6 +1174,7 @@ func load_profile(data):
 	avatar=data[14]
 	properties=data[15]
 	residence=data[16]
+	kit=data[17]
 	tour=-1
 	change_clothes()
 	last_car=0
@@ -1229,7 +1250,7 @@ func show_model(dt):
 		lift=1.28
 		h=1.04
 	elif gallery_tab==1:
-		distance=[8.9,11.4,21.,15.,11.][selection]
+		distance=[8.9,11.4,21.,15.,11.,6.4][selection]
 		lift=distance*.35
 		h=2.66 if selection==2 else 1.36
 	var aspect=get_viewport().get_visible_rect().size.aspect()
@@ -1346,13 +1367,20 @@ func wheel_camera():
 		cam.position=center-Vector3.UP*.235+art.cabins[seat].global_basis.x*.99
 		cam.look_at(cam.position+ray)
 
-func roll(car,meters,r):
-	for wheel in car.get_meta("wheels"):wheel.rotate_x(-meters/r)
+func roll(car,meters,r,steer=0.):
+	var travel=car.get_meta("roll",0.)+meters
+	car.set_meta("roll",travel)
+	for wheel in car.get_meta("wheels"):
+		if not wheel.has_meta("neutral"):wheel.set_meta("neutral",wheel.position)
+		var base=wheel.get_meta("neutral")
+		var turn=-steer*(.46+.05*signf(base.x*steer)) if base.z<0. else 0.
+		wheel.basis=Basis(Vector3.UP,turn)*Basis(Vector3.RIGHT,-travel/r)
+		wheel.position.y=base.y+.019*sin((travel-base.z)*1.46+base.x)*minf(1.,absf(meters)*7.)
 
-const STORES=["Автосалон","Лодочный салон","Одежда","Оружейный","Снаряжение"]
-const DOORS=[ENTRY,Vector2(-76,16),Vector2(-32,-15),Vector2(128,-111),Vector2(-160,-111)]
+const STORES=["Автосалон","Лодочный салон","Одежда","Оружейный","Снаряжение","Рыболовный"]
+const DOORS=[ENTRY,Vector2(-76,16),Vector2(-32,-15),Vector2(128,-111),Vector2(-160,-111),Vector2(-104,16)]
 const STATIONS=[Vector2(144,-5),Vector2(-240,-197),Vector2(240,-485),Vector2(-144,-677),Vector2(-76,34),Vector2(1200,-5),Vector2(1680,-485),Vector2(1250,34)]
-const REACH=[5300.,4700.,4200.,6500.,5600.,5000.,7400.,4500.,4000.,5900.,3900.]
+const REACH=[5300.,4700.,4200.,6500.,5600.,5000.,7400.,4500.,4000.,5900.,3900.,3250.]
 const GEAR=[["Пистолет P9","Карабин R4","Автомат M6"],["Аптечка","Бронежилет","Канистра"]]
 const EFFECT=[["3 попадания по дрону","2 попадания по дрону","Повышенная скорострельность"],["Восстановить здоровье до 100","Защита от пяти попаданий","Запас топлива на 25% бака"]]
 const PRICES=[[0,1800,2700],[65,250,90]]
@@ -1375,7 +1403,8 @@ func shop_at(i):
 	facing=PI if i==1 else 0.
 	set_vehicle(-1)
 	animate(0.)
-	if i==0:visit(true)
+	if i==5:hud.panel("fishing")
+	elif i==0:visit(true)
 	elif i<4:
 		hud.panel("shop")
 		browse(i,outfit[0] if i==2 else 0)
@@ -1434,9 +1463,9 @@ func service(key):
 	save_game()
 
 const CARS=[0,1,2,6,7,10]
-const BOATS=[3,4,5,8,9]
+const BOATS=[3,4,5,8,9,11]
 const LISTS=[CARS,BOATS,[0,1,2,3],[0,1,2]]
-const FULL=[100.,100.,100.,100.,100.,100.,100.,100.,100.,100.,100.]
+const FULL=[100.,100.,100.,100.,100.,100.,100.,100.,100.,100.,100.,100.]
 const AVATARS=[0,4,5,6]
 const HEROES=["Иван","Мия","Карлос","Анна"]
 const PLOTS=[64,-128,1024,1216,1408,1696]
@@ -1466,8 +1495,8 @@ func motor(id):
 	wav.loop_end=22050
 	var data=PackedByteArray()
 	data.resize(44100)
-	var freq=[68,47,114,92,104,39,168,41,131,84,150][id]
-	var timbre=[.56,.31,.81,.62,.7,.21,.08,.28,.8,.42,.91][id]
+	var freq=[68,47,114,92,104,39,168,41,131,84,150,123][id]
+	var timbre=[.56,.31,.81,.62,.7,.21,.08,.28,.8,.42,.91,.68][id]
 	for j in 22050:
 		var t=TAU*j/22050.
 		var a=t*freq+.14*sin(t*(id+4))

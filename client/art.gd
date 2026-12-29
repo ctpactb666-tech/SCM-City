@@ -182,6 +182,7 @@ func world():
 	part(scene)
 	mountains()
 func vehicle(k,road=false):
+	if k==11:return jetski()
 	if k in [0,1,2,6,7,10]:return auto_model(k,road)
 	var parent=Node3D.new()
 	var key="v"+str(k)
@@ -238,6 +239,12 @@ func vehicle(k,road=false):
 			for side in [-1,1]:
 				for j in 7:box(base+Vector3(side*.53,.465,l*.35+j*.111),Vector3(.49,.026,.057),navy)
 				link(Vector3(.57*side,.17,l*.495),Vector3(.57*side,.18,l*.543),.108,metal,18)
+		if k in [3,4,8,9]:
+			for side in [-1,1]:
+				for j in [0,1]:
+					var anchor=base+Vector3(side*w*.83,.059,l*(.28+j*.15))
+					link(anchor,anchor+Vector3(0,0,.18),.024,metal)
+				box(base+Vector3(side*w*.51,.32,.458*l),Vector3(.71*w,.21,.091),navy)
 		if k==9:
 			for side in [-1,1]:
 				link(base+Vector3(side*.92,0,1.72),base+Vector3(side*.92,1.82,1.94),.062,metal)
@@ -260,8 +267,23 @@ func vehicle(k,road=false):
 				for s in [-1,1]:
 					for a in [-.12,.02,.15]:
 						link(p+Vector3(s*width*sqrt(1.-pow(a/.31,2)),.49,l*a),p+Vector3(s*width*.82*sqrt(1.-pow(a/.31,2)),1.42,l*(.055+a*.23/.31)),.072,white)
-			tube(base+Vector3(0,3.8,1),.093,1.8,metal)
-			tube(base+Vector3(0,4.2,1),.52,.22,white,Basis.IDENTITY,24)
+			for side in [-1,1]:
+				box(base+Vector3(.58*side,3.42,.84),Vector3(.73,.38,.72),white)
+				box(base+Vector3(.58*side,3.75,1.2),Vector3(.72,.74,.15),navy)
+			box(base+Vector3(0,3.49,.03),Vector3(1.71,.56,.33),navy)
+			tube(base+Vector3(0,3.8,2.1),.093,1.8,metal)
+			tube(base+Vector3(0,4.2,2.1),.52,.22,white,Basis.IDENTITY,24)
+			for s in [-1,1]:
+				for i in 20:
+					var f=i*.12
+					var p=base+Vector3(s*1.7,.3,4.52+f)
+					link(p,p+Vector3(0,0,.108),.052,metal)
+				link(base+Vector3(s*1.57,3.18,-.91),base+Vector3(s*1.57,3.18,3.2),.034,metal)
+				link(base+Vector3(s*1.44,3.31,2.18),base+Vector3(s*1.44,4.95,2.89),.093,white)
+				blob(base+Vector3(s*.86,.31,-4.57),Vector3(.58,.17,.97),white)
+				for m in 4:
+					box(base+Vector3(s*1.36,3.25,2.91-m*.87),Vector3(.06,.3,.06),white)
+			loft(base+Vector3(0,4.99,2.4),[[0,1.68,1.29,0],[.09,1.73,1.36,0],[.16,1.57,1.28,0]],white,36)
 			for i in 4:box(Vector3(0,.39+i*.24,l*.58-i*.31),Vector3(w*1.64,.18,.39),white)
 		else:
 			box(base+Vector3(0,.26,.02*l),Vector3(1.63*w,.52,.52),white,Basis.IDENTITY,.86)
@@ -277,28 +299,12 @@ func vehicle(k,road=false):
 				if i%10==0:link(p,p+tilt,.032,metal)
 			for s in [-1,1]:
 				link(base+Vector3(s*w*.91,.06,-.18),base+Vector3(s*w*.91,.07,.29*l),.057,white)
-			var hub=base+Vector3(.48*w,.62,.086*l)
-			for j in 18:
-				var a=Vector3(sin(j*TAU/18),cos(j*TAU/18),0)
-				var b1=Vector3(sin((j+1)*TAU/18),cos((j+1)*TAU/18),0)
-				link(hub+a*.165,hub+b1*.165,.023,navy)
-				if j%6==0:link(hub,hub+a*.165,.018,metal)
 			for side in ([] if k==8 else ([0] if k==3 else [-1,1])):
 				var motor=Vector3(side*.4,.26,l*.515)
 				loft(motor,[[-.62,.12,.17,0],[.13,.14,.18,0],[.19,.25,.34,0],[.64,.24,.31,-.04],[.7,.02,.02,-.05]],dark,16)
 				tube(motor+Vector3.UP*.43,.26,.043,col)
 	part(parent,Vector3.ZERO,key)
 	return parent
-func drone():
-	var dark=Color("22273b")
-	var red=Color("ff4936")
-	box(Vector3.ZERO,Vector3(1.7,.58,1),dark,Basis.IDENTITY,.7)
-	tube(Vector3(0,-.24,0),.55,.29,red)
-	for j in [-1,1]:
-		box(Vector3(.99*j,.08,0),Vector3(1,.13,.24),dark)
-		tube(Vector3(j*1.28,.19,0),.58,.13,red)
-		tube(Vector3(j*1.28,.28,0),.47,.07,dark)
-	return part(scene)
 var sun
 var env
 func setup():
@@ -339,6 +345,7 @@ func setup():
 	sheet.subdivide_depth=164
 	mat.shader.code="""shader_type spatial;
 render_mode unshaded,cull_disabled;
+uniform bool submerged=false;
 uniform bool evening=false;
 uniform bool night=false;
 uniform vec2 wake_center;
@@ -384,6 +391,10 @@ void fragment(){
  float foam=thrust*smoothstep(-1.,3.,back)*(1.-smoothstep(5.,26.,back))*(1.-smoothstep(.03,1.8,rail)+.58*(1.-smoothstep(1.,3.,x)));
  foam+=(1.-smoothstep(18.9,21.7,u.y+a+sin(t+u.x)*.5))*(1.-smoothstep(480.,483.,min(abs(u.x),abs(u.x-1440.))));
  water=mix(water,vec3(.87,.98,1.),clamp(foam*(.45+b*.61+c*.39),0.,.94));
+ float swell=sin(.59*u.x+.24*u.y+t*.87)+.47*sin(.74*u.y-t*.81);
+ water+=vec3(.09,.23,.22)*smoothstep(.48,1.32,swell)*(.25+.75*a);
+ water+=vec3(.46,.51,.51)*smoothstep(1.23,1.49,swell)*smoothstep(.41,.9,b+c*.2);
+ if(submerged){water=mix(vec3(.015,.20,.26),vec3(.35,.91,.89),clamp(.24+a*.38+.45*max(0.,-view.y)+.08*swell,0.,1.));}
  ALBEDO=mix(water,sky,smoothstep(240.,780.,d))*(night?vec3(.11,.22,.38):vec3(1.));
 }"""
 	sea.mesh=sheet
@@ -500,7 +511,7 @@ func showroom():
 		sign.modulate=mint
 		scene.add_child(sign)
 
-const HULL={3:[5.,1.11,.60],4:[7.,1.31,.79],5:[13.,2.13,1.36],8:[9.6,1.27,.68],9:[6.5,1.18,.55]}
+const HULL={3:[5.,1.11,.60],4:[7.,1.31,.79],5:[13.,2.13,1.36],8:[9.6,1.27,.68],9:[6.5,1.18,.55],11:[3.48,.65,.49]}
 const RADIUS={0:.37,1:.41,2:.38,6:.45,7:.43,10:.38}
 const FINISH={"black":"151c25","grille":"090c11","chrome":"b3c1cd","tyre":"24252a","rim":"88909c","lens":"40546a","lamp":"daefff","rear":"e20a19","amber":"ff940f","glass":"081423"}
 var coat
@@ -890,9 +901,9 @@ func businesses(doors,titles,stations):
 	var white=Color("ecf2e9")
 	for i in doors.size():
 		var p=Vector3(doors[i].x,0,doors[i].y)
-		var c=[Color("38edcb"),Color("7edffc"),Color("ffb29c"),Color("ff9368"),Color("e9cf67")][i]
+		var c=[Color("38edcb"),Color("7edffc"),Color("ffb29c"),Color("ff9368"),Color("e9cf67"),Color("65eaca")][i]
 		tube(p+Vector3.UP*.135,1.42,.056,c,Basis.IDENTITY,28)
-		if i==1:
+		if i in [1,5]:
 			p.z+=2.
 			box(p+Vector3(0,3.8,0),Vector3(16,2,.42),dark)
 			for s in [-1,1]:box(p+Vector3(s*5,1.8,0),Vector3(.32,3.6,.32),white)
@@ -905,7 +916,7 @@ func businesses(doors,titles,stations):
 				box(p+Vector3(s*.23,1.65,-2.05),Vector3(.1,1.,.12),white)
 			signboard(p+Vector3(0,4.9,-1.2),titles[i],c)
 	for i in stations.size():
-		var water=i==stations.size()-1
+		var water=i in [4,7]
 		var p=Vector3(stations[i].x,0,stations[i].y-6.7)
 		var red=Color("eb4823")
 		if water:box(p-Vector3.UP*.19,Vector3(12,.53,2.7),Color("c27e4b"))
@@ -1230,3 +1241,40 @@ func night_lamps():
 	m.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
 	pools.material_override=m
 	pools.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+func jetski():
+	var parent=Node3D.new()
+	var black=Color("142332")
+	var gold=Color("f79f16")
+	var ice=Color("eef8f7")
+	var cyan=Color("20dad3")
+	var prev=[]
+	for i in 44:
+		var t=i/43.
+		var z=3.45*(t-.5)
+		var b=.64*pow(1.-pow(1.-t,5.),.54)*(1.-.19*pow(t,6.))
+		var y=.42+.31*pow(1.-t,4.)
+		var h=.53*exp(-pow((t-.337)*6.,2.))+.18*exp(-pow((t-.73)*5.,2.))
+		var row=[]
+		for e in [[0,-.074],[.69,.06],[1,.34],[1.025,.4],[.97,y],[.61,y+.04],[.47,y+.05+h*.54],[.28,y+.06+h],[0,y+.085+h]]:
+			row.append(Vector3(e[0]*b,e[1],z))
+		if i>0:
+			for s in [-1,1]:
+				var side=Vector3(s,1,1)
+				for j in 8:
+					var p=row[j]*side
+					var q=prev[j]*side
+					var r=prev[j+1]*side
+					var n=(q-p).cross(r-q).normalized()*s
+					quad(p,q,r,row[j+1]*side,[black,ice,black,gold,black,gold,cyan if i<17 else black,black][j],n)
+					if i==43:quad(p,row[j+1]*side,Vector3(0,row[j+1].y,z),Vector3(0,p.y,z),black,Vector3.BACK)
+		prev=row
+	loft(Vector3(0,.644,.52),[[0,.221,.72,0],[.131,.23,.69,0],[.176,.192,.63,0]],black,28)
+	for s in [-1,1]:
+		for m in 12:box(Vector3(.437*s,.466,.18+.109*m),Vector3(.103,.024,.044),Color("274156"))
+		link(Vector3(.19*s,.87,-.68),Vector3(.31*s,.91,-.94),.038,ice)
+		link(Vector3(.24*s,.74,.84),Vector3(.24*s,.81,1.22),.034,cyan)
+	blob(Vector3(0,.98,-.505),Vector3(.24,.182,.34),black,24)
+	tube(Vector3(0,.183,1.748),.118,.16,black,Basis(Vector3.RIGHT,PI/2),22)
+	part(parent)
+	return parent

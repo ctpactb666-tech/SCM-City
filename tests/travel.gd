@@ -66,7 +66,7 @@ func run():
 		g.pitch=-.05
 		for i in 3:
 			g.shot=0.
-			g.animate(.016)
+			g.sight_on(g.POINTS[1][g.stage])
 			assert(g.target==g.POINTS[1][g.stage])
 			g.shoot()
 	assert(g.job==-1 and g.cash==14100 and g.completed==[1,1,1])
@@ -74,7 +74,7 @@ func run():
 	var legacy=g.read_profile(g.profile_code()).slice(0,14)
 	legacy[13]=legacy[13].slice(0,6)
 	var imported=g.read_profile("SCM1-"+Marshalls.utf8_to_base64(JSON.stringify(legacy)))
-	assert(imported[13].size()==11 and imported[15]==[0])
+	assert(imported[13].size()==12 and imported[15]==[0])
 	g.traffic_points.clear()
 	g.intercity()
 	for point in g.TOUR:
@@ -95,7 +95,7 @@ func run():
 	g.change_hero()
 	g.hud.panel("")
 	g.cash=100000
-	for k in [6,7,10,8,9]:
+	for k in [6,7,10,8,9,11]:
 		g.home()
 		g.ride(k)
 		assert(g.v==k and g.legal(g.pos))

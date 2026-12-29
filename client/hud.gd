@@ -18,6 +18,7 @@ const WARM=Color("ffc65d")
 const RED=Color("ff6555")
 const SOFT=Color("adbed1")
 func panel(p):
+	if (g.club.active or g.blue.sea.active) and p not in ["","resume"]:p="resume"
 	if g.on_wheel and p not in ["","menu"]:return
 	if page=="shop":g.close_gallery()
 	page=p
@@ -41,8 +42,42 @@ func input_axis():
 	keys+=Vector2(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)),int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W)))
 	return (keys+joy).limit_length()
 func trigger(key):
+	var m=g.blue
+	var d=m.sea
+	if key.begins_with("tackle"):
+		m.buy(int(key.right(1)))
+		return
 	match key:
 		"homes","menu","shop","stores","jobs","help","map","backup","":panel(key)
+		"pier":m.pier()
+		"summon":m.call_next()
+		"embark":g.ride(m.chosen)
+		"seat":m.swap()
+		"guest":m.passenger()
+		"helm":m.helm=not m.helm
+		"cast":m.cast()
+		"fishing","dive":panel(key)
+		"gear0","gear1","gear2":
+			m.shop_tab=int(key.right(1))
+			confirm=-1
+		"bait":
+			g.kit[2]=(g.kit[2]+1)%3
+			g.save_game()
+		"dive0","dive1":d.start(int(key.right(1)))
+		"climb":
+			if d.at.length()<6.7 and d.at.y> -1.35:d.stop()
+			else:g.note("Всплыви рядом с судном")
+		"collect":d.collect()
+		"harpoon":d.fire()
+		"pulse":g.club.enter()
+		"outside":g.club.exit()
+		"sit":g.club.sit()
+		"cocktail","water":g.club.sip(key=="water")
+		"move0","move1","move2":
+			if g.club.chair>=0:g.club.sit()
+			var move_id=int(key.right(1))
+			g.club.style=move_id if move_id!=g.club.style else -1
+			g.club.look=g.yaw+PI
 		"hero":g.change_hero()
 		"settle":g.live_here()
 		"return":g.inspect_house(g.residence)
@@ -126,7 +161,8 @@ func press(idx,pt,on):
 		return
 	for k in buttons:
 		if buttons[k].has_point(pt):
-			if k=="fire":
+			if k in ["up","down"]:bindings[idx]=k
+			elif k=="fire":
 				bindings[idx]=k
 				fire=true
 				if g.v<0:g.shoot()
@@ -149,7 +185,7 @@ func drag(idx,pt,delta):
 			g.drag_pause=3.
 		"look":
 			g.yaw+=delta.x*.0042
-			g.pitch=clampf(g.pitch+delta.y*.003,-.42,1.03)
+			g.pitch=clampf(g.pitch+delta.y*.003,-1.28 if g.blue.sea.active else -.42,1.35 if g.blue.sea.active else 1.03)
 			g.auto_camera=2.2
 func _input(e):
 	if e is InputEventScreenTouch:press(e.index,e.position,e.pressed)
@@ -216,7 +252,7 @@ func radar(full):
 			draw_rect(Rect2(a-Vector2(5,3),Vector2(10,9)),c)
 			draw_colored_polygon(PackedVector2Array([a+Vector2(-7,-3),a+Vector2(7,-3),a-Vector2(0,10)]),c)
 	for i in g.drones.size():
-		var a=mid+g.TARGETS[i]*scale_m
+		var a=mid+Vector2(g.drones[i].position.x,g.drones[i].position.z)*scale_m
 		if area.has_point(a) and g.hp_list[i]>0:draw_circle(a,4.,RED)
 	for p in g.peers.values():
 		var a=mid+p.to*scale_m
@@ -254,9 +290,20 @@ func radar(full):
 		button("dock",x+w-210,y+h-222,193,58,"К колесу",INK,WARM)
 		button("home",x+w-210,y+h-80,193,58,"К набережной",MINT,INK)
 		button("jobs",x+w-210,y+h-151,193,58,"Задания")
-		label(x+22,y+h-29,"Домики на карте   /   бирюзовым отмечено твоё жильё",17)
+		label(x+22,y+h-29,"Твоё жильё • бирюза",17)
+		button("pulse",x+225,y+h-80,193,58,"Клуб PULSE",Color("903b9a"))
+		button("pier",x+431,y+h-80,210,58,"К пирсу",INK,MINT)
 		button("",x+w-165,y+14,150,55,"Закрыть")
 func play():
+	if g.club.active:
+		nightclub()
+		return
+	if g.blue.sea.active:
+		underwater()
+		return
+	if g.blue.seated:
+		fishing()
+		return
 	var w=size.x
 	var h=size.y
 	if g.on_wheel:
@@ -268,6 +315,9 @@ func play():
 		button("leave",w-276,h-103,244,64,"Завершить поездку",INK,WARM)
 		return
 	radar(false)
+	if g.patrol.level>0:
+		rect(w*.5-95,28,190,57,INK)
+		label(w*.5-95,65,"★".repeat(g.patrol.level)+"  %d с"%ceili(g.patrol.search),21,RED,190)
 	buttons["map"]=Rect2(28,24,193,157)
 	rect(32,183,184,39,INK,13)
 	label(45,209,"+",24,RED)
@@ -303,7 +353,14 @@ func play():
 	draw_circle(joypos,92.,Color("09182e87"))
 	ring(joypos,92.,Color("f8ffffae"),3)
 	ring(joypos,56.,Color("ffffff44"))
-	draw_circle(joypos+joy*62,35.,Color("e8ffffc9"))
+	if g.v<0:draw_circle(joypos+joy*62,35.,Color("e8ffffc9"))
+	else:
+		ring(joypos,72.,Color("dae9edf0"),10)
+		for a in [0.,PI,PI/2]:
+			var end=joypos+Vector2.RIGHT.rotated(a+g.rudder*1.35)*68.
+			draw_line(joypos,end,ICE,9,true)
+		draw_circle(joypos,24.,INK)
+		draw_circle(joypos-Vector2.DOWN.rotated(g.rudder*1.35)*73.,8.,WARM)
 	if g.inside:
 		button("visit",w-211,h-110,179,73,"На улицу")
 		if g.house>=0:
@@ -314,6 +371,10 @@ func play():
 		if g.display_car()>=0:button("view",w-211,h-204,179,74,"Осмотр",MINT,INK)
 		return
 	if g.v<0:
+		if g.pos.distance_to(g.club.DOOR)<5.:button("pulse",w/2-130,h-157,260,64,"Войти в PULSE",MINT,INK)
+		if g.blue.on_pier(g.pos):
+			button("summon",w/2-132,h-230,264,60,"Сменить судно")
+			button("embark",w/2-132,h-159,264,60,"Сесть • "+g.TITLES[g.blue.chosen],MINT,INK)
 		if g.pos.distance_to(g.DOCK)<6:button("board",w/2-124,h-160,248,65,"В кабину  ·  5 мин",MINT,INK)
 		var plot=g.nearest_plot()
 		if plot>=0:button("house"+str(plot),w/2-148,h-157,296,64,g.HOMES[plot],WARM,INK)
@@ -323,6 +384,7 @@ func play():
 		rect(32,231,184,41,INK)
 		label(42,258,g.GEAR[0][g.weapon]+"   •   "+str(g.armor),16,ICE,164)
 		var cross=size*.5
+		if g.patrol.victim>=0:ring(cross,21,RED,3.)
 		if g.target>=0:
 			cross=g.cam.unproject_position(g.drones[g.target].position)
 			ring(cross,25.,RED,3.)
@@ -330,7 +392,7 @@ func play():
 				rect(cross.x-25+j*17,cross.y-38,15,5,RED if j<g.hp_list[g.target] else INK,2)
 		draw_circle(cross,3,ICE)
 		ring(cross,12.,ICE,1.7)
-		button("quick",w-345,h-100,157,63,"В лодку" if g.pos.y>=10 else "В машину")
+		if not g.blue.on_pier(g.pos):button("quick",w-345,h-100,157,63,"В лодку" if g.pos.y>=10 else "В машину")
 		button("jump",w-173,h-100,141,63,"Прыжок")
 		p=Vector2(w-113,h-202)
 		buttons["fire"]=Rect2(p-Vector2(71,71),Vector2(142,142))
@@ -349,6 +411,11 @@ func play():
 		elif tank<=0.:button("recover",w*.5-150,h-187,300,64,"Буксир до АЗС",WARM,INK)
 		elif tank<15 and g.pos.distance_to(g.STATIONS[g.station()])<11:label(w*.5-130,h-135,"Остановись на АЗС",20,WARM,260)
 		if g.cans>0 and tank<=75:button("can",32,305,184,52,"Канистра ×%d"%g.cans,INK,MINT,17)
+		if g.is_boat(g.v):
+			button("helm",w-192,182,160,56,"Общий вид" if g.blue.helm else "У руля",INK,MINT)
+			if absf(g.speed)<.61:
+				button("seat",w-218,h-342,186,58,"Пересесть",MINT,INK)
+				if g.v==11 and g.pos.y<=43:button("guest",w-432,h-342,202,58,"Высадить" if g.blue.guest else "+ Пассажир",INK,WARM)
 		button("exit",w-174,h-272,142,58,"Выйти")
 		button("fire",w-168,h-201,136,157,"ГАЗ",MINT,INK,26)
 		button("brake",w-337,h-148,153,104,"Тормоз / R")
@@ -385,6 +452,18 @@ func dialog():
 	button("",x+550,y-3,140,51,"Закрыть",Color("273a4e"),ICE,18)
 	y+=74
 	match page:
+		"resume":
+			button("",x,y+133,690,74,"Продолжить",MINT,INK)
+			button("audio",x,y+234,690,74,"Включить звук" if g.muted else "Выключить звук")
+		"fishing":angler_shop(x,y)
+		"dive":
+			label(x,y+24,"Погружение   /   запас воздуха %d с"%g.blue.sea.limit(),23,MINT)
+			label(x,y+74,"У берега мелко. Отойди на 50 м от дороги.",18)
+			for i in 2:
+				button("dive"+str(i),x,y+100+i*86,690,74,g.blue.sea.NAMES[i]+"    •    +%d E"%g.blue.sea.BONUS[i],Color("23475f"),ICE,23)
+			label(x,y+309,"Собери три находки. Стрелка показывает направление.",19)
+			label(x,y+350,"Всплывай за воздухом. Для посадки подплыви к борту.",19)
+			label(x,y+393,"Раненые акулы и косатки атакуют.",20,WARM)
 		"homes":
 			label(x,y+26,"Недвижимость   /   %d E"%g.cash,22,WARM)
 			button("return",x+497,y-11,192,50,"Домой",MINT,INK)
@@ -398,11 +477,11 @@ func dialog():
 				label(x+572,sy+36,"Осмотр  ›",17)
 		"stores":
 			label(x,y+24,"Магазины   /   быстрый переход",24)
-			for i in 5:
-				var sy=y+48+i*76
-				button("store"+str(i),x,sy,690,65,"",Color("1a344c"))
+			for i in 6:
+				var sy=y+48+i*65
+				button("store"+str(i),x,sy,690,59,"",Color("1a344c"))
 				label(x+22,sy+41,g.STORES[i],22,MINT)
-				label(x+310,sy+40,["Marina Motors","Причал 01","Студия Coast","Арсенал","Лавка туриста"][i],18,SOFT)
+				label(x+310,sy+40,["Marina Motors","Причал 01","Студия Coast","Арсенал","Лавка туриста","Рыболов • пирс 01"][i],18,SOFT)
 				label(x+561,sy+40,"%d м   ›"%g.pos.distance_to(g.DOORS[i]),18,ICE,115)
 		"guns","gear":
 			var t=int(page=="gear")
@@ -490,7 +569,7 @@ func gallery():
 	button("next",w-124,h*.5-34,74,74,"›",INK,ICE,41)
 	rect(0,h-133,w,133,Color("081522f5"),0)
 	label(39,h-77,title,30)
-	var sub=g.EFFECT[0][k] if t==3 else g.CLOTHES[g.part_id] if wear else ["Городское купе","Внедорожник","Спорткупе","Прогулочная лодка","Скоростной катер","Моторная яхта","Пикап","Вездеход","Гоночный катер","Экспедиционный RIB","Трековый суперкар"][item]+"    /    %d км/ч"%int(g.SPEED[item]*3.6)
+	var sub=g.EFFECT[0][k] if t==3 else g.CLOTHES[g.part_id] if wear else ["Городское купе","Внедорожник","Спорткупе","Прогулочная лодка","Скоростной катер","Моторная яхта","Пикап","Вездеход","Гоночный катер","Экспедиционный RIB","Трековый суперкар","Гидроцикл • 2 места"][item]+"    /    %d км/ч"%int(g.SPEED[item]*3.6)
 	label(40,h-39,sub,18,SOFT)
 	if wear:
 		for i in 4:
@@ -507,3 +586,108 @@ func gallery():
 			button("pick"+str(i),w*.5-228+j*154,h-95,145,59,txt,Color("325570") if k==i else INK,MINT if k==i else ICE,18)
 		label(w*.5-85,138,"%d  /  %d"%[k+1,count],20,ICE,170)
 	button("choose",w-321,h-101,278,70,word,WARM if not owned else MINT,INK,23)
+
+func angler_shop(x,y):
+	var m=g.blue
+	var e=g.kit
+	label(x,y+23,"РЫБОЛОВ     /     %d E"%g.cash,22,MINT)
+	for i in 3:
+		button("gear"+str(i),x+i*233,y+45,220,53,["Удочки","Наживка","Дайвинг"][i],MINT if m.shop_tab==i else INK,INK if m.shop_tab==i else ICE)
+	for j in (2 if m.shop_tab==2 else 3):
+		var i=m.shop_tab*3+j
+		var sy=y+114+j*94
+		rect(x,sy,690,85,Color("19364f"))
+		label(x+17,sy+32,m.ITEMS[i],21)
+		var title=("Купить  " if confirm==i else "")+"%d E"%m.COST[i]
+		var desc=m.DESC[i]
+		if i<3 and e[0]&(1<<i):title="Выбрано" if e[1]==i else "Взять"
+		elif i>=6 and e[i]:title="Куплено"
+		elif i>=3 and i<6:desc+="   /   %d шт."%e[i]
+		label(x+17,sy+65,desc,17,SOFT)
+		button("tackle"+str(i),x+475,sy+11,197,64,title,MINT,INK,18)
+	label(x,y+431,"Улов %d   /   Погружения с наградой %d"%( [e[8],e[9]] ),18,SOFT)
+func fishing():
+	var w=size.x
+	var h=size.y
+	var e=g.kit
+	var m=g.blue
+	rect(28,26,408,119,INK)
+	label(48,64,"НА БОРТУ    /    "+g.TITLES[g.v],20,MINT)
+	label(48,98,(m.ITEMS[e[1]] if e[0] else "Нужна удочка")+"    •    %d E"%g.cash,19)
+	label(48,126,"Улов %d  /  до глубоководья %d м"%[e[8],ceili(maxf(0,50.-g.pos.y))],17,SOFT)
+	button("seat",w-234,26,206,62,"За штурвал",MINT,INK)
+	if m.phase==0:
+		button("dive",w-259,h-188,230,68,"Нырнуть")
+		button("fishing",29,h-188,236,68,"Рыболовный")
+		button("bait",29,h-103,236,69,["Червь","Креветка","Блесна"][e[2]]+"  ×%d   ›"%e[3+e[2]],INK,WARM)
+	if m.phase==3:
+		rect(w/2-224,h-131,448,106,INK)
+		label(w/2-209,h-100,"Натяжение • отпускай в красной зоне",18)
+		rect(w/2-205,h-83,410,14,Color("38475b"),5)
+		rect(w/2-205,h-83,410*m.tension,14,RED if m.tension>.72 else WARM,5)
+		rect(w/2-205,h-56,410*m.pull,12,MINT,5)
+		button("fire",w-259,h-136,230,108,"Тянуть",WARM,INK)
+	else:
+		button("cast",w-259,h-103,230,70,["Забросить","Смотать","Подсечь!"][m.phase],WARM if m.phase==2 else MINT,INK)
+		if m.phase:
+			rect(w*.5-160,h-104,320,71,INK)
+			label(w*.5-160,h-60,"Клюёт!  Подсечь" if m.phase==2 else "Ждём поклёвку…",21,WARM if m.phase==2 else ICE,320)
+func underwater():
+	var d=g.blue.sea
+	var w=size.x
+	var h=size.y
+	var p=size*.5
+	var goal=d.spots[d.step].position if d.step<3 else Vector3.ZERO
+	var dist=goal.distance_to(d.at)
+	rect(26,22,384,146,INK)
+	label(46,57,d.NAMES[d.quest]+"  •  %d/3"%d.step,21,MINT)
+	label(46,89,"Глубина %.1f м   /   Воздух %d с"%[-d.at.y,ceili(d.breath)],19)
+	rect(46,102,340*d.breath/d.limit(),9,RED if d.breath<10 else MINT,4)
+	label(46,145,"Здоровье %d    /    Судно %d м"%[g.hp,ceili(d.at.length())],18)
+	rect(w*.5-156,22,312,71,INK)
+	label(w*.5-139,65,("Находка" if d.step<3 else "К судну")+"  •  %d м  "%ceili(dist)+("↓" if goal.y<d.at.y-1 else ("↑" if goal.y>d.at.y+1 else "")),19,WARM)
+	var dir=goal-d.at
+	var az=atan2(dir.x,-dir.z)-g.yaw
+	var center=Vector2(w*.5+116,58)
+	draw_colored_polygon(PackedVector2Array([center+g.forward(az)*17,center+g.forward(az+2.52)*13,center+g.forward(az-2.52)*13]),WARM)
+	if d.step<3 and not g.cam.is_position_behind(d.root.position+goal):
+		ring(g.cam.unproject_position(d.root.position+goal),18,WARM,3)
+	button("climb",w-235,23,206,66,"На борт",MINT if d.at.length()<6.7 and d.at.y> -1.35 else INK,INK if d.at.length()<6.7 and d.at.y> -1.35 else ICE)
+	draw_circle(joystick(),90,INK)
+	ring(joystick(),86,SOFT)
+	draw_circle(joystick()+joy*60,33,MINT)
+	button("up",w-170,h-220,140,83,"Вверх")
+	button("down",w-170,h-122,140,83,"Вниз")
+	ring(p,14,RED if d.target>=0 else ICE)
+	draw_circle(p,3,ICE)
+	if g.kit[7]:button("harpoon",w-373,h-151,187,110,"Гарпун",WARM,INK)
+	if d.target>=0:
+		var f=d.creatures[d.target]
+		label(p.x-110,p.y-48,g.blue.FISH[f.kind],20,ICE,220)
+	if d.step<3 and dist<2.6:button("collect",p.x-112,h-119,224,86,"Поднять",MINT,INK)
+	if d.hurt>1.04:draw_rect(Rect2(Vector2.ZERO,size),Color("ef243790"),false,35)
+
+func nightclub():
+	var w=size.x
+	var h=size.y
+	var c=g.club
+	if c.blackout>0.:
+		draw_rect(Rect2(Vector2.ZERO,size),Color(0,0,0,clampf((3.45-c.blackout)*.76,0,1)))
+		if c.blackout<1.8:label(w/2-200,h/2,"Следующее утро",30,ICE,400)
+		return
+	rect(28,26,312,87,INK)
+	label(48,63,"P U L S E    /    "+str(g.cash)+" E",22,MINT)
+	label(48,93,"Танцпол" if c.chair<0 else "Столик №%d"%(c.chair+1),17,ICE)
+	button("outside",w-209,26,179,64,"Выйти")
+	button("audio",w-366,26,142,64,"Звук вкл." if g.muted else "Звук выкл.")
+	if c.chair<0:
+		draw_circle(joystick(),90,INK)
+		ring(joystick(),86,SOFT)
+		draw_circle(joystick()+joy*60,33,MINT)
+		for j in 3:
+			button("move"+str(j),w/2-234+j*158,h-112,147,72,c.MOVES[j],MINT if c.style==j else INK,INK if c.style==j else ICE)
+		button("sit",w-249,h-112,219,72,"За столик",Color("963587"))
+	else:
+		button("sit",w-249,h-112,219,72,"Встать",MINT,INK)
+		button("cocktail",w/2-236,h-112,255,72,"Коктейль  •  60 E",Color("963587"))
+		button("water",w/2+35,h-112,171,72,"Вода")
