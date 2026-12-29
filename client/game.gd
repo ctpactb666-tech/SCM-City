@@ -60,6 +60,7 @@ var cause=""
 const SERVICES=[Vector2(-224,-128),Vector2(256,-128)]
 var portrait
 var face=[0,0,0]
+var radio
 var club
 var patrol
 var rudder=0.
@@ -158,6 +159,7 @@ func _ready():
 	add_child(lights)
 	lights.hide()
 	settings.load("user://options.cfg")
+	radio=preload("res://radio.gd").new(self)
 	night=settings.get_value("user","night",false)
 	evening=settings.get_value("user","evening",false)
 	evening_light()
@@ -169,6 +171,7 @@ func _ready():
 	hud.g=self
 	add_child(hud)
 	hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	if OS.get_name()=="Android":print("SCM_CITY_READY")
 	if "--test" in OS.get_cmdline_user_args():self_test()
 	if "--network-test" in OS.get_cmdline_user_args():network_test()
 	if "--capture" in OS.get_cmdline_user_args():
@@ -486,7 +489,7 @@ func animate(dt):
 		var load_factor=clampf(absf(speed)/SPEED[v],0.,1.)
 		var rpm=load_factor if is_boat(v) or v==6 else .53*load_factor+.47*fposmod(load_factor*4.99,1.)
 		engine.pitch_scale=lerpf(engine.pitch_scale,.81+1.79*rpm,clampf(dt*9.,0.,1.))
-		engine.volume_db=-5.+load_factor*4.
+		engine.volume_db=-5.+load_factor*4.-(14. if radio.duck else 0.)
 	lights.visible=night and v in CARS
 	if lights.visible:
 		lights.position=ground(pos+forward(facing)*2.8,1.15)

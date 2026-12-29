@@ -29,6 +29,16 @@ func run():
 	hud.trigger("choose")
 	hud.trigger("choose")
 	assert(g.v==11)
+	hud.trigger("radio")
+	assert(hud.page=="radio")
+	for i in 10:
+		var pt=Vector2(429,360)+Vector2.UP.rotated(TAU*i/10.)*195
+		g.radio.pick(pt,Vector2(1280,720))
+		assert(g.radio.selected==i and g.radio.url().ends_with(g.radio.SLUG[i]))
+	hud.trigger("duck")
+	hud.trigger("")
+	assert(g.v==11 and hud.page=="")
+	print("RADIO_DIAL_OK")
 	hud.trigger("guest")
 	assert(m.guest!=null)
 	hud.trigger("helm")

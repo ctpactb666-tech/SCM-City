@@ -20,6 +20,7 @@ const SOFT=Color("adbed1")
 func panel(p):
 	if (g.intake>=0 or g.club.active or g.blue.sea.active) and p not in ["","resume"]:p="resume"
 	if g.on_wheel and p not in ["","menu"]:return
+	if page=="radio":g.radio.remember()
 	if page=="shop":g.close_gallery()
 	page=p
 	if p=="shop":g.open_gallery()
@@ -44,6 +45,16 @@ func input_axis():
 func trigger(key):
 	var m=g.blue
 	var d=m.sea
+	if key=="radio":
+		panel("radio")
+		return
+	if key=="listen":
+		g.radio.open()
+		return
+	if key=="duck":
+		g.radio.duck=not g.radio.duck
+		g.radio.remember()
+		return
 	if key=="portrait":
 		g.portrait.start()
 		return
@@ -163,6 +174,7 @@ func press(idx,pt,on):
 		return
 	if not on:
 		var b=bindings.get(idx,"")
+		if b=="dial":g.radio.remember()
 		if b=="joy":joy=Vector2.ZERO
 		if b=="fire":fire=false
 		if b=="brake":brake=false
@@ -180,6 +192,10 @@ func press(idx,pt,on):
 				brake=true
 			else:trigger(k)
 			return
+	if page=="radio":
+		bindings[idx]="dial"
+		g.radio.pick(pt,size)
+		return
 	if page=="shop":bindings[idx]="spin"
 	if page!="":return
 	if not g.on_wheel and pt.x<size.x*.38 and pt.y>size.y*.46:
@@ -188,6 +204,7 @@ func press(idx,pt,on):
 	else:bindings[idx]="look"
 func drag(idx,pt,delta):
 	match bindings.get(idx,""):
+		"dial":g.radio.pick(pt,size)
 		"joy":joy=((pt-joystick())/82.).limit_length()
 		"spin":
 			g.spin+=delta.x*.011
@@ -425,6 +442,7 @@ func play():
 		draw_circle(p,5.,ICE)
 		for i in 4:draw_line(p+g.forward(i*PI/2)*15,p+g.forward(i*PI/2)*34,ICE,3,true)
 	else:
+		button("radio",w-357,106,223,56,"Радио  •  "+g.radio.STATIONS[g.radio.selected],INK,MINT,17)
 		var tank=g.tanks[g.v]
 		rect(32,231,184,65,INK)
 		label(45,257,"Бак    %d%%"%ceili(tank),19,RED if tank<15 else MINT)
@@ -457,6 +475,7 @@ func _draw():
 	var h=size.y
 	if page=="":play()
 	elif page=="shop":gallery()
+	elif page=="radio":g.radio.draw(self)
 	else:
 		draw_rect(Rect2(Vector2.ZERO,size),Color("031224a0"))
 		if page=="map":radar(true)
@@ -642,6 +661,7 @@ func fishing():
 	label(48,64,"НА БОРТУ    /    "+g.TITLES[g.v],20,MINT)
 	label(48,98,(m.ITEMS[e[1]] if e[0] else "Нужна удочка")+"    •    %d E"%g.cash,19)
 	label(48,126,"Улов %d  /  до глубоководья %d м"%[e[8],ceili(maxf(0,50.-g.pos.y))],17,SOFT)
+	button("radio",w-457,26,209,62,"Радио",INK,MINT)
 	button("seat",w-234,26,206,62,"За штурвал",MINT,INK)
 	if m.phase==0:
 		button("dive",w-259,h-188,230,68,"Нырнуть")
