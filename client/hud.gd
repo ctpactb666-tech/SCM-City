@@ -21,10 +21,12 @@ const SOFT=Color("adbed1")
 func panel(p):
 	if (g.intake>=0 or g.club.active or g.blue.sea.active) and p not in ["","resume"]:p="resume"
 	if g.on_wheel and p not in ["","menu"]:return
+	if page=="depot":g.depot.close_stage()
 	if page=="radio":g.radio.remember()
 	if page=="shop":g.close_gallery()
 	if p=="homes":homes_tab=0
 	page=p
+	if p=="depot":g.depot.showroom()
 	if p=="shop":g.open_gallery()
 	pending=[]
 	tab=int(g.is_boat(g.v) or (g.pos.y>=10 and g.flight.metric(g.pos)>1.))
@@ -45,6 +47,7 @@ func input_axis():
 	keys+=Vector2(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)),int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W)))
 	return (keys+joy).limit_length()
 func trigger(key):
+	if g.depot.command(key):return
 	if key=="settings":
 		panel(key)
 		return
@@ -262,7 +265,7 @@ func press(idx,pt,on):
 			elif k=="fire":
 				bindings[idx]=k
 				fire=true
-				if g.v<0:g.shoot()
+				if g.v<0 and not g.depot.active and not g.flight.phase:g.shoot()
 			elif k=="brake":
 				bindings[idx]=k
 				brake=true
@@ -272,10 +275,10 @@ func press(idx,pt,on):
 		bindings[idx]="dial"
 		g.radio.pick(pt,size)
 		return
-	if page=="shop":bindings[idx]="spin"
+	if page in ["shop","depot"]:bindings[idx]="spin"
 	if page!="":return
 	if not g.on_wheel and pt.x<size.x*.38 and pt.y>size.y*.46:
-		if g.v>=0 and not g.flight.phase and not g.blue.seated and g.controls.value[4]!=2:
+		if (g.v>=0 or g.depot.active) and not g.flight.phase and not g.blue.seated and g.controls.value[4]!=2:
 			if "steer" in bindings.values():return
 			bindings[idx]="steer"
 			joy=Vector2(g.controls.steer(pt-joystick(),true),0)
@@ -301,8 +304,14 @@ func _input(e):
 	elif e is InputEventMouseButton and e.device!=-1 and e.button_index==1:press(-2,e.position,e.pressed)
 	elif e is InputEventMouseMotion and e.device!=-1:drag(-2,e.position,e.relative)
 	elif e is InputEventKey and e.pressed and not e.echo:
+		if g.depot.active:
+			if e.keycode==KEY_ESCAPE:trigger("dpPause")
+			return
 		if g.flight.phase:
 			if e.keycode==KEY_ESCAPE:trigger("pause")
+			if e.keycode==KEY_M:trigger("mode")
+			if e.keycode==KEY_C:trigger("view")
+			if e.keycode==KEY_ENTER:trigger("launch")
 			if e.keycode==KEY_SPACE:trigger("jumpout" if g.flight.phase==g.flight.FLY else "open")
 			return
 		if e.keycode==KEY_P and page in ["","phone"]:
@@ -369,6 +378,15 @@ func radar(full):
 				if a.y>land.position.y and a.y<land.end.y:draw_line(Vector2(land.position.x,a.y),Vector2(land.end.x,a.y),Color("668094"),3.)
 			if full:
 				label(land.position.x,land.position.y-14,"МАРИНА" if shift==0 else "ЛАЗУРНЫЙ",19,ICE,land.size.x)
+	for stop in g.streets.shelters:
+		var dot=mid+stop*scale_m
+		if area.has_point(dot):
+			draw_circle(dot,4,Color("65d9ff"))
+	for route in g.streets.routes:
+		var dot=mid+(route.at+Vector2(route.home,0))*scale_m
+		if area.has_point(dot):
+			rect(dot.x-10,dot.y-10,20,20,Color("186db5"),4)
+			label(dot.x-10,dot.y+5,"А",14,ICE,20)
 	for z in [-96,-576]:
 		var way=Rect2(mid+Vector2(480,z-9)*scale_m,Vector2(480,18)*scale_m).intersection(area)
 		if way.has_area():draw_rect(way,ICE)
@@ -546,7 +564,7 @@ func play():
 		if g.display_car()>=0:button("view",w-211,h-204,179,74,"Осмотр",MINT,INK)
 		return
 	if g.v<0:
-		if not g.online and g.pos.distance_to(g.flight.PAD)<18:button("boardplane",w*.5-157,h-165,314,72,"В космоплан",WARM,INK,23)
+		if not g.online and g.pos.distance_to(g.flight.PAD+Vector2(-11,0))<9:button("boardplane",w*.5-157,h-165,314,72,"В космоплан",WARM,INK,23)
 		if g.pos.distance_to(g.club.DOOR)<5.:button("pulse",w/2-130,h-157,260,64,"Войти в PULSE",MINT,INK)
 		if g.blue.on_pier(g.pos):
 			button("summon",w/2-132,h-230,264,60,"Сменить судно")
@@ -617,6 +635,9 @@ func _draw():
 	buttons.clear()
 	var w=size.x
 	var h=size.y
+	if g.depot.active or page=="depot":
+		g.depot.draw(self)
+		return
 	if g.flight.phase:
 		g.flight.draw(self)
 		return
@@ -643,6 +664,7 @@ func dialog():
 	y+=74
 	match page:
 		"settings":g.controls.menu(self,x,y)
+		"credits":g.depot.credits.draw(self,x,y)
 		"resume":
 			button("",x,y+133,690,74,"Продолжить",MINT,INK)
 			button("audio",x,y+234,690,74,"Включить звук" if g.muted else "Выключить звук")
@@ -700,7 +722,9 @@ func dialog():
 				button("",x,y+121,690,68,"Продолжить",MINT,INK)
 				button("leave",x,y+210,690,68,"На пирс")
 				return
-			label(x,y+27,"Одиночная игра",28)
+			if g.depot.available and g.v<0 and not g.inside and g.house<0 and not g.shore.swimming and not g.on_wheel and not g.online:
+				button("depot",x,y-7,337,66,"Спецтранспорт",Color("295268"),MINT)
+			else:label(x,y+27,"Одиночная игра",28)
 			button("homes",x+353,y-7,337,66,"Жильё   /   %d из 16"%g.properties.size(),Color("295268"),MINT)
 			button("jobs",x,y+100,337,68,"Задания",MINT,INK,23)
 			button("sky",x+353,y+100,337,68,"Включить день" if g.night else ("Включить ночь" if g.evening else "Включить закат"),Color("233c54"))

@@ -14,3 +14,6 @@ __pycache__/
 
 .art-cache/
 client/models/
+
+# Personal vehicle pack and local signing material
+client/mods/

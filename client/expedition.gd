@@ -6,7 +6,8 @@ const NAMES=["Марина","Восточный","Космодром"]
 const LON=[-1.6,-3.82,-5.75]
 const LAT=[.38,-.24,.08]
 const ORBIT=Vector3(0,6000,0)
-const RATE=TAU/54.
+const RATE=TAU/240.
+var pilot
 enum {CITY,CLIMB,SPACE,RETURN,FLY,FALL,GLIDE,LANDED,BAY,DECK}
 var ship
 var local=Vector3.ZERO
@@ -35,6 +36,7 @@ var fall_speed=0.
 var drift=0.
 func _init(game):
 	g=game
+	pilot=preload("res://pilot.gd").new(self)
 	world=preload("res://coast_air.gd").new(g)
 	ship=preload("res://shuttle.gd").new(game)
 	body=preload("res://airframe.gd").new(g)
@@ -63,6 +65,7 @@ func park():
 	jet.position=g.ground(PAD,2.42)
 	jet.rotation=Vector3(0,-PI/2,0)
 	jet.show()
+	ship.glass.show()
 	ship.gear.show()
 	ship.frame(0.,0.,1.)
 func cmd(key):
@@ -72,8 +75,8 @@ func cmd(key):
 	if key=="island" or key=="alps":
 		if g.online:return
 		g.home()
-		g.pos=Vector2(474,358)
-		g.facing=2.42
+		g.pos=Vector2(469,366)
+		g.facing=1.84
 		g.yaw=g.facing
 		g.pitch=.135
 		g.msg_time=0.
@@ -99,7 +102,7 @@ func cmd(key):
 		airlock=false
 		g.cam.fov=64.
 		phase=BAY
-		local=Vector3(0,-.98,7.44)
+		pilot.begin()
 		g.yaw=0.
 		g.pitch=.09
 		if key=="alps":
@@ -127,33 +130,33 @@ func cmd(key):
 	if key=="leave":
 		finish(PAD+Vector2(-10,-12))
 		return
-	if key=="view":side=not side
 	if phase==BAY:
-		if key=="launch":
-			g.hud.panel("")
-			if airlock:
-				ship.suit.hide()
-				phase=SPACE
-				chart=true
-				t=10.
-			else:
-				g.player.hide()
-				phase=CLIMB
-				t=0.
-		elif key=="backout":
+		if key=="launch" and not pilot.touchdown:pilot.board()
+		elif key=="backout" and local.z>=9.8:
 			if airlock:deck()
-			else:finish(PAD+Vector2(-12,0))
+			else:
+				var p=jet.to_global(Vector3(0,0,12.6))
+				if pilot.touchdown:
+					var fwd=g.forward(pilot.heading)
+					var exit_pt=FIELD[target]-fwd*12.6
+					finish(exit_pt if g.legal(exit_pt) else FIELD[target]+Vector2(6,5))
+				else:finish(Vector2(p.x,p.z))
 		return
 	if phase==DECK:
-		if key=="reenter":
+		if key=="reenter" and local.distance_to(pilot.ramp_point())<3.6:
 			ship.suit.rotation.x=0.
 			phase=BAY
-			local=Vector3(0,-.98,7.4)
+			local=Vector3(0,-2.36,11.15)
 			g.yaw=0.
 			g.pitch=.08
 			airlock=true
 			t=0.
+			g.hud.panel("")
 		return
+	if phase in [SPACE,CLIMB,RETURN]:
+		pilot.command(key)
+		return
+	if key=="view":side=not side
 	if key=="aircraft" and phase==FLY:
 		var pose=jet.transform
 		jet.hide()
@@ -163,19 +166,7 @@ func cmd(key):
 		speed=minf(speed,64.) if jet==floatplane.model else speed
 	if key=="tilt":tilt=not tilt
 	if key in ["tilt","calibrate"]:zero=gravity()
-	if phase==SPACE:
-		if key=="maporbit":chart=not chart
-		if key=="walk" and t>=8.:
-			g.hud.panel("")
-			deck()
-			return
-		if key.begins_with("pick") or key.begins_with("point"):target=int(key.right(1))
-		if key=="faster":fast=not fast
-		if key=="land" and ready() and t>=8.:
-			chart=false
-			phase=RETURN
-			t=0.
-	elif phase==FLY:
+	if phase==FLY:
 		if key=="jumpout":
 			g.player.show()
 			g.player.position=jet.position+jet.basis.x*2.
@@ -194,7 +185,7 @@ func gravity():
 	if v.length()<.1:v=Input.get_accelerometer()
 	return Vector2(v.x,v.z)
 func ready():
-	return t>=8. and phase==SPACE and absf(wrapf(angle+LON[target],-PI,PI))<.29
+	return chart and absf(wrapf(angle+LON[target],-PI,PI))<.29
 func space(on):
 	sky.material_override.set_shader_parameter("transit",0.)
 	sky.visible=on
@@ -206,133 +197,36 @@ func space(on):
 		t=0.
 		g.art.sun.light_energy=1.1
 		g.art.sun.light_color=Color("f6f7ff")
-		body.station.position=ORBIT+Vector3(0,14,-23)
-		body.station.rotation=Vector3(.06,0,PI/2)
+		body.station.position=ORBIT+Vector3(0,9,-38)
+		body.station.rotation=Vector3(.06,.17,0)
 		ship.port.position=ORBIT
 		jet.rotation=Vector3.ZERO
-		orbit_pose()
+		sky.position=ORBIT
 	else:
 		g.evening_light()
 		sky.material_override.set_shader_parameter("heat",0.)
 func deck():
 	phase=DECK
 	chart=false
-	g.yaw=PI
-	g.pitch=.21
-	local=Vector3(0,0,11.)
+	g.yaw=pilot.heading+PI
+	g.pitch=.065
+	airlock=true
+	local=pilot.ramp_point()
+	local.y=0.
 	t=0.
 	ship.frame(0.,0.,1.)
-func walk(dt):
-	var actor=ship.suit if phase==DECK or airlock else g.player
-	actor.show()
-	var d=g.forward(g.yaw)*(-stick.y)+g.forward(g.yaw+PI/2)*stick.x
-	var c=g.cam
-	local+=g.ground(d)*dt*(2.85 if phase==BAY else 5.3)
-	var turn=atan2(d.x,-d.y) if d.length()>.12 else g.yaw
-	if phase==BAY:
-		local.x=clampf(local.x,-.89,.89)
-		local.z=clampf(local.z,-4.,7.65)
-		actor.position=jet.to_global(local)
-		g.pose(actor,turn-jet.rotation.y,d.length()*2.,false,dt)
-		var focus=local+Vector3.UP*1.35
-		var eye=focus-g.ground(g.forward(g.yaw))*1.56+Vector3.UP*.43
-		eye.x=clampf(eye.x,-1.13,1.13)
-		eye.z=clampf(eye.z,-4.32,9.3)
-		c.position=jet.to_global(eye+g.ground(g.forward(g.yaw+PI/2))*.095)
-		c.look_at(jet.to_global(focus+g.ground(g.forward(g.yaw))*1.07-Vector3.UP*g.pitch))
-	else:
-		local.x=clampf(local.x,-29.,29.)
-		local.z=clampf(local.z,-18.,31.)
-		if local.z<9. and absf(local.x)<10.3:local.z=9.
-		var float_m=clampf(maxf(absf(local.x)-22.,local.z-22.),0.,3.)/3.
-		actor.position=ORBIT+local+Vector3.UP*(.04+float_m*(1.9+.43*sin(t)))
-		g.pose(actor,turn,d.length()*3.,false,dt)
-		actor.rotation.x=-float_m*1.12
-		var focus=actor.position+Vector3.UP*1.31
-		c.position=focus-g.ground(g.forward(g.yaw))*4.+Vector3.UP*clampf(g.pitch*5.,.04,4.7)
-		c.look_at(focus)
-func orbit_pose():
-	var c=g.cam
-	var u=1.-smoothstep(0.,8.,t)
-	jet.position=ORBIT+Vector3(0,2.42+u*17.,u*u*102.)
-	jet.rotation=Vector3(.11*u,0,-sin(u*TAU)*.15)
-	ship.gear.visible=t>4.65
-	ship.frame(t,u*.86,smoothstep(7.,8.,t))
-	if chart:
-		c.position=ORBIT+Vector3(0,84,0)
-		c.rotation=Vector3.ZERO
-	else:
-		c.position=jet.position+Vector3(22 if side else 0,7.+u*2.,21. if side else 26.)
-		c.look_at(jet.position+Vector3.UP*(1.2+u))
-	sky.material_override.set_shader_parameter("horizon",0. if chart else 1.)
-func passage(dt):
-	var c=g.cam
-	if phase==BAY or phase==DECK:
-		if airlock or phase==DECK:sky.material_override.set_shader_parameter("horizon",1.)
-		walk(dt)
-		return
-	if phase==SPACE:
-		if t>=8.:
-			angle=fposmod(angle+dt*RATE*(4. if fast else 1.),TAU)
-			if ready():fast=false
-		sky.material_override.set_shader_parameter("angle",angle)
-		orbit_pose()
-		return
-	if phase==CLIMB:
-		sky.material_override.set_shader_parameter("angle",0.)
-		var s=maxf(0.,t-1.1)
-		var up=smoothstep(3.55,9.,s)
-		jet.position=g.ground(PAD,2.42)+Vector3(7.*s*s,11.*pow(maxf(0.,s-3.1),2.),0)
-		jet.rotation=Vector3(1.09*up,-PI/2,.095*sin(s)*up)
-		ship.gear.visible=s<4.2
-		ship.frame(t,smoothstep(.42,2.,t),1.-smoothstep(0.,1.,t))
-		speed=14.*s
-		c.position=jet.to_global(Vector3(21,5,11) if side else Vector3(0,6,26))
-		c.look_at(jet.position)
-		if t>9.:
-			g.art.env.fog_density=0.
-			sky.show()
-			sky.position=jet.position
-			sky.material_override.set_shader_parameter("horizon",1.)
-			sky.material_override.set_shader_parameter("transit",smoothstep(9.,10.8,t)*(1.-smoothstep(12.,13.,t)))
-		if t>=13.:
-			sky.position=ORBIT
-			space(true)
-	elif phase==RETURN:
-		if t<5.:
-			var u=smoothstep(.8,5.,t)
-			jet.position=ORBIT+Vector3(0,2.42+u*49.,-u*106.)
-			jet.rotation=Vector3(-.32*u,0,-.36*u)
-			ship.gear.visible=t<2.
-			ship.frame(t,smoothstep(.5,2.,t),1.-smoothstep(0.,.75,t))
-			c.position=jet.to_global(Vector3(11 if side else 0,7,26))
-			c.look_at(jet.position)
-			sky.material_override.set_shader_parameter("horizon",1.)
-			sky.material_override.set_shader_parameter("heat",smoothstep(2.,5.,t))
-			return
-		if sky.visible:space(false)
-		var u=minf((t-5.)/20.,1.)
-		var lock=1.-smoothstep(.42,.93,u)
-		drift=clampf(drift+dt*stick.x*28.,-140.,140.)
-		var along=Vector2.RIGHT if target==2 else Vector2.UP
-		var pt=FIELD[target]-along*1050.*(1.-u)*(1.-u*.49)+along.rotated(PI/2)*drift*lock
-		jet.position=g.ground(pt,2.42+144.*pow(1.-smoothstep(.1,.94,u),.82))
-		jet.rotation=Vector3(-.14*sin(PI*u),-PI/2 if target==2 else 0.,-.43*stick.x*lock)
-		ship.gear.visible=u>.72
-		ship.frame(t,.45*lock,0.)
-		speed=(1.49-.98*u)*52.
-		c.position=jet.to_global(Vector3(16 if side else 0,7.+9.*lock,27))
-		c.look_at(jet.position-Vector3.UP*lock*4.)
-		if u>=1.:
-			finish(FIELD[target]+Vector2(6,5))
-			return
-	altitude=jet.position.y if phase==CLIMB or not sky.visible else maxf(144.,408000.*(1.-smoothstep(.8,5.,t)))
 func finish(pt):
+	ship.lift(0.)
+	ship.heat(0.)
+	airlock=false
+	chart=false
+	tilt=false
 	space(false)
 	world.alps.hide()
 	body.canopy.hide()
 	park()
 	g.cam.far=850.
+	g.cam.fov=65.
 	g.player.rotation=Vector3.ZERO
 	g.pos=pt
 	g.facing=PI
@@ -352,7 +246,7 @@ func tick(dt):
 	var c=g.cam
 	var burn=.0
 	if phase in [BAY,DECK,SPACE,RETURN,CLIMB]:
-		passage(dt)
+		pilot.tick(dt)
 		return
 	else:
 		for n in world.cloud:n.position.x+=dt*2.
@@ -412,29 +306,11 @@ func draw(h):
 		h.button("leave",w/2-160,y/2+8,320,70,"Вернуться на остров")
 		return
 	h.button("pause",w-162,24,139,62,"Пауза")
-	if phase in [BAY,DECK]:
-		h.draw_circle(h.joystick(),90,h.INK)
-		h.ring(h.joystick(),86,h.SOFT)
-		h.draw_circle(h.joystick()+stick*62,33,h.MINT)
-		h.rect(25,24,414,68,h.INK)
-		h.label(44,67,"МЕРИДИАН   /   Грузовой отсек" if phase==BAY else "СТАНЦИЯ   /   Внешняя палуба",21,h.MINT)
-		if phase==BAY:
-			h.button("launch",w-346,y-105,320,78,"К навигации" if airlock else "В кабину  •  Старт",h.WARM,h.INK)
-			h.button("backout",w-264,y-187,238,66,"Выйти")
-		else:
-			if local.distance_to(Vector3(0,0,10))<5:h.button("reenter",w-298,y-105,272,74,"В корабль",h.MINT,h.INK)
-			else:h.label(w-387,y-58,"До трапа  %d м"%local.distance_to(Vector3(0,0,10)),24,h.ICE)
+	if phase in [BAY,DECK,SPACE,RETURN,CLIMB] and not chart:
+		pilot.hud(h)
 		return
-	if phase==SPACE and not chart:
-		h.rect(24,22,392,74,h.INK)
-		h.label(44,68,"Заход на станцию" if t<8. else "МЕРИДИАН  /  На станции",22,h.MINT)
-		h.button("view",w-318,24,143,62,"Камера")
-		if t>=8.:
-			h.button("walk",28,y-107,316,78,"На палубу",h.MINT,h.INK)
-			h.button("maporbit",w-364,y-107,336,78,"Карта посадки",h.WARM,h.INK)
-		return
-	if phase==SPACE:
-		h.button("maporbit",w-371,24,190,62,"К станции")
+	if chart:
+		if pilot.docked:h.button("maporbit",w-371,24,190,62,"К станции")
 		h.rect(24,22,289,72,h.INK)
 		h.label(42,66,"SCM    /    ОРБИТА   408 км",19,h.MINT)
 		for i in 3:
@@ -447,16 +323,16 @@ func draw(h):
 				h.rect(p.x-71,p.y+22,142,36,h.INK)
 				h.label(p.x-71,p.y+47,NAMES[i],17,h.ICE,142)
 			h.button("pick"+str(i)+"",24,y-325+i*74,220,63,NAMES[i],h.MINT if i==target else h.INK,h.INK if i==target else h.ICE)
-		h.button("faster",24,y-97,220,66,"Время  ×4" if fast else "Ускорить  ×4")
+		h.button("faster",24,y-97,220,66,"Время  ×18" if fast else "Ускорить  ×18")
 		var secs=ceili(fposmod(-angle-LON[target]-.29,TAU)/RATE)
-		h.button("land",w-356,y-97,330,66,"Спуск • "+NAMES[target] if ready() else "Окно посадки через %d с"%secs,h.WARM if ready() else h.INK,h.INK if ready() else h.ICE)
+		if pilot.returning:h.button("land",w-356,y-97,330,66,"Спуск • "+NAMES[target] if ready() else "Окно посадки через %d с"%secs,h.WARM if ready() else h.INK,h.INK if ready() else h.ICE)
 		return
 	var title=["","Взлёт","Орбита","Заход • "+NAMES[target],"Горный полёт","Свободное падение","Под куполом","Посадка выполнена"][phase]
 	h.rect(24,22,378,98,h.INK)
 	h.label(45,60,title,23,h.MINT)
 	h.label(45,98,"%d м    /    %d км/ч"%[altitude,speed*3.6],21)
 	h.button("view",w-318,24,143,62,"Камера")
-	if phase in [FLY,FALL,GLIDE,RETURN]:
+	if phase in [FLY,FALL,GLIDE]:
 		h.draw_circle(h.joystick(),90,h.INK)
 		h.ring(h.joystick(),86,h.SOFT)
 		h.draw_circle(h.joystick()+stick*62,33,h.MINT)

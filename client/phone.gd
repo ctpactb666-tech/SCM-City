@@ -41,7 +41,7 @@ func place(k,pt,az):
 	g.parked=k
 	g.last_car=k
 	var car=g.fleet[k]
-	car.position=g.ground(pt,.017)
+	car.position=g.ground(pt,.017+g.art.road_height(pt))
 	car.rotation=Vector3(0,-az,0)
 	car.show()
 	tracked=true

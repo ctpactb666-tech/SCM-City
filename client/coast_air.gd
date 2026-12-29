@@ -78,9 +78,11 @@ func winter():
 		a.part(trees).material_override=a.bulb_material("ffe076")
 	for z in [-96,-576]:
 		for s in [-1,1]:
-			a.link(Vector3(480,.91,z+s*9.15),Vector3(960,.91,z+s*9.15),.067,Color.WHITE)
+			for i in 60:
+				var x=480+i*8
+				a.link(Vector3(x,.91+a.arch(x),z+s*9.15),Vector3(x+8,.91+a.arch(x+8),z+s*9.15),.067,Color.WHITE)
 			for i in 30:
-				a.link(Vector3(482+16*i,.08,z+s*8.26),Vector3(488+16*i,.08,z+s*8.26),.033,Color.WHITE)
+				a.link(Vector3(482+16*i,.08+a.arch(482+16*i),z+s*8.26),Vector3(488+16*i,.08+a.arch(488+16*i),z+s*8.26),.033,Color.WHITE)
 		var band=a.part(g)
 		band.material_override=a.bulb_material("78e6ff" if z==-96 else "ffb94b")
 		band.add_to_group("lamps")

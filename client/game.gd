@@ -95,6 +95,8 @@ var beach
 var flight
 var shore
 var controls
+var depot
+var streets
 func _ready():
 	test="--test" in OS.get_cmdline_user_args() or "--network-test" in OS.get_cmdline_user_args()
 	Engine.max_fps=60
@@ -196,6 +198,8 @@ func _ready():
 	muted=settings.get_value("user","mute",false)
 	AudioServer.set_bus_mute(0,muted)
 	controls=preload("res://controls.gd").new(self)
+	depot=preload("res://depot.gd").new(self)
+	streets=preload("res://streets.gd").new(self)
 	restore()
 	hud=preload("res://hud.gd").new()
 	hud.g=self
@@ -247,6 +251,7 @@ func note(s):
 	message=s
 	msg_time=2.8
 func save_game():
+	if depot and depot.active:return
 	if online or ws!=null or (test and not testing_save) or "--capture" in OS.get_cmdline_user_args():return
 	var cfg=ConfigFile.new()
 	for k in ["pos","facing","yaw","cash","own","step","laps","v","last_car","hp","job","stage","timer","records","completed","kills","inside","closet","outfit","guns","weapon","armor","cans","tanks","avatar","house","residence","properties","tour","kit","intake","penalty","cause","face"]:
@@ -309,6 +314,11 @@ func restore():
 func _exit_tree():
 	if radio:radio.stop()
 func _notification(what):
+	if depot and depot.active and what in [NOTIFICATION_WM_GO_BACK_REQUEST,NOTIFICATION_APPLICATION_PAUSED]:
+		depot.suspended=not depot.suspended if what==NOTIFICATION_WM_GO_BACK_REQUEST else true
+		hud.panel("")
+		if what==NOTIFICATION_APPLICATION_PAUSED:radio.disconnect_audio()
+		return
 	if flight and flight.phase and what in [NOTIFICATION_WM_GO_BACK_REQUEST,NOTIFICATION_APPLICATION_PAUSED]:
 		if what==NOTIFICATION_APPLICATION_PAUSED:
 			flight.suspended=true
@@ -339,8 +349,14 @@ func set_vehicle(k):
 	jump=0.
 	if v>=0 and not is_boat(v) and k<0 and not online:
 		parked=v
-		var offset=pos+forward(facing+PI*.5)*2.
-		if legal(offset):pos=offset
+		var old=v
+		v=-1
+		var safe=exit_point(pos,facing)
+		v=old
+		if safe==null:
+			note("Нет места для выхода. Отъедь от препятствия")
+			return
+		pos=safe
 	v=k
 	aiming=false
 	if skipper:
@@ -417,7 +433,19 @@ func ride(k):
 		else:pos.x=clampf(line.x,966,1914) if pos.x>720 else clampf(line.x,-474,474)
 	set_vehicle(k)
 	save_game()
+func exit_point(center,az,width=2.,length=3.35):
+	var across=forward(az+PI*.5)
+	for along in [0.,1.,-1.,length,-length]:
+		for side in [1.,-1.]:
+			var p=center+forward(az)*along+across*width*side
+			if not legal(p) or not clear_path(center,p):continue
+			var ok=true
+			for c in traffic_points:
+				if c.distance_to(p)<3.15:ok=false
+			if ok:return p
+	return null
 func legal(p):
+	if streets and not streets.clear(p,v>=0):return false
 	if shore.swimming and p.y>=18. and (p.y<200 or flight.metric(p)>.95):return true
 	if house>=0:return room_ok(p)
 	if inside:
@@ -435,7 +463,8 @@ func legal(p):
 	if is_boat(v) and online:return flight.metric(p)>=1.056 and p.y>=(32 if v in [5,13] else 28)
 	if is_boat(v):return max(abs(p.x),abs(p.y))<999990.
 	if 477.5<=p.x and p.x<=962.5:
-		return absf(p.y+96)<8.7 or absf(p.y+576)<8.7
+		var half=8.95 if v<0 else 7.6
+		return absf(p.y+96)<half or absf(p.y+576)<half
 	if v<0:
 		var tile=Vector2(fposmod(p.x,96),fposmod(p.y,96))
 		var e=Vector2(minf(tile.x,96-tile.x),minf(tile.y,96-tile.y))
@@ -557,7 +586,7 @@ func animate(dt):
 	if v<0:
 		player.position=ground(pos,(.295 if house>=0 else .11 if inside or pos.y>8 or (absf(pos.x-snappedf(pos.x,96))>8 and absf(pos.y-snappedf(pos.y,96))>8) else .013)+jump)
 		driving_time+=dt*maxf(0,speed)*1.95
-		if not inside and house<0:player.position.y+=shore.elevation(pos)
+		if not inside and house<0:player.position.y+=shore.elevation(pos)+(0. if shore.swimming else art.road_height(pos))
 		pose(player,facing,0. if shore.afloat() else speed,shot>-.24 or aiming,dt)
 		shore.frame(dt)
 	else:
@@ -569,6 +598,8 @@ func animate(dt):
 			fleet[v].rotation.z=-.064*rudder*load_ratio
 			fleet[v].rotation.x=.009*sin(driving_time*1.35)*load_ratio
 			shore.suspension(fleet[v])
+			fleet[v].position.y+=art.road_height(pos)
+			fleet[v].rotation.x+=art.incline(pos,forward(facing))
 			if pos.y< -766:
 				var edge=forward(facing)
 				fleet[v].rotation.x+=atan((ridge.level(pos+edge)-ridge.level(pos-edge))*.5)
@@ -605,6 +636,16 @@ func animate(dt):
 			hp=mini(100,hp+2)
 			heal=0.
 	art.bulbs.set_shader_parameter("phase",fposmod(clock,24.))
+	street_tick(dt)
+	beach.frame(dt)
+	patrol.tick(dt)
+	if is_boat(v) and blue.frame(dt):return
+	if on_wheel:
+		wheel_camera()
+		return
+	update_camera(dt)
+func street_tick(dt):
+	streets.tick(dt)
 	for i in traffic_points.size():
 		var walk_dir=1 if i%2==0 else -1
 		var vertical_street=i>=21 and i<28
@@ -625,6 +666,7 @@ func animate(dt):
 			if absf(ahead.x-1440)>464:ahead.x=1440-463*walk_dir
 		elif absf(ahead.x)>464:ahead.x=-463*walk_dir
 		var blocked=ahead.distance_to(pos)<(5. if v>=0 else 3.) and ahead.distance_squared_to(pos)<point.distance_squared_to(pos)
+		if not streets.clear(ahead,true) and streets.clear(point,true):blocked=true
 		if parked>=0 and ahead.distance_squared_to(phone.point())<20. and ahead.distance_squared_to(phone.point())<point.distance_squared_to(phone.point()):blocked=true
 		for j in traffic_points.size():
 			if i==j:continue
@@ -636,12 +678,9 @@ func animate(dt):
 		traffic[i].visible=point.distance_squared_to(pos)<215*215
 		traffic[i].position=ground(traffic_points[i],.01)
 		traffic[i].rotation.y=-atan2(along.x,-along.y)
-	beach.frame(dt)
-	patrol.tick(dt)
-	if is_boat(v) and blue.frame(dt):return
-	if on_wheel:
-		wheel_camera()
-		return
+		traffic[i].position.y+=art.road_height(ahead)
+		traffic[i].rotation.x=art.incline(ahead,along)
+func update_camera(dt):
 	if ridge.preview and house>=6:
 		ridge.facade(dt)
 		return
@@ -649,6 +688,7 @@ func animate(dt):
 	cam.fov=lerpf(cam.fov,48. if zoom else (62.+absf(speed)*.135 if v in CARS else 65.),minf(1,dt*11))
 	var dist=(1.68 if zoom else (2.45 if house>=0 else 4.4)) if v<0 else (23. if v==13 else 19. if v==5 else (7.2 if v in CARS else (12. if v in [8,12] else (5.55 if v==11 else 9.5))))
 	var focus=ground(pos,1.62+jump if v<0 else (3.4 if v in [5,13] else 1.65))
+	if not shore.swimming and not is_boat(v):focus.y+=art.road_height(pos)
 	var right=ground(forward(yaw+PI/2))
 	var view=ground(forward(yaw))*cos(pitch)-Vector3.UP*sin(pitch)
 	if shore.swimming:
@@ -678,10 +718,13 @@ func animate(dt):
 			break
 	cam.position=focus+offset
 	cam.position.y=maxf(.55,cam.position.y)
+	var eye_pt=Vector2(cam.position.x,cam.position.z)
+	if shore.swimming or is_boat(v):shore.limit_camera(focus)
+	elif art.road_height(eye_pt)>0:cam.position.y=maxf(cam.position.y,art.road_height(eye_pt)+1.4)
 	cam.look_at(focus+view*1.5)
 	patrol.aim()
 func shoot():
-	if shore.swimming or shore.push>0:return
+	if shore.swimming or shore.push>0 or flight.phase or depot.active:return
 	if intake>=0 or inside or on_wheel or club.active or v>=0 or shot>0:return
 	shot=.115 if weapon==2 else .24
 	flash=.077
@@ -825,6 +868,10 @@ func network():
 
 func _process(delta):
 	radio.tick(delta)
+	if depot and (depot.active or hud.page=="depot"):
+		depot.tick(minf(delta,.05))
+		hud.queue_redraw()
+		return
 	if flight.phase:
 		flight.tick(minf(delta,.05))
 		hud.queue_redraw()

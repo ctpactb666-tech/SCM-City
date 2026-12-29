@@ -63,6 +63,14 @@ func restore(cfg):
 func strip(x):
 	var d=fposmod(x,96.)
 	return g.on_land(x) and d>9. and d<87. and absf(x+58)>9. and absf(x-119)>17.
+func channel(p):
+	return p.x>489 and p.x<951 and p.y<35. and p.y> -784.
+func passage(p,height,margin):
+	if p.x<489+margin or p.x>951-margin or p.y< -766+margin:return false
+	if minf(absf(p.y+96),absf(p.y+576))<12.+margin:
+		var x=p.x+signf(p.x-720.)*margin
+		if g.art.arch(x)<height+1.6 or minf(absf(p.x-600),absf(p.x-840))<margin+3:return false
+	return true
 func normal(p):
 	if p.y<200:return Vector2.DOWN
 	return ((p-g.flight.PORT)/(RAD*RAD)).normalized()
@@ -74,6 +82,7 @@ func radius(p,k,angle):
 	var dot=normal(p).dot(g.forward(angle))
 	return Vector2(hull[0]*.49*dot,hull[1]*sqrt(maxf(0.,1.-dot*dot))).length()
 func allowed(p):
+	if channel(p):return passage(p,6.8 if g.v in [5,13] else 3.4,g.art.HULL[g.v][0]*.52)
 	if p.y<200 and not strip(p.x):return p.y>=(32. if g.v in [5,13] else 28.)
 	return distance(p)>=maxf(.15,radius(p,g.v,g.facing)-1.12)
 func sandy(p):
@@ -121,6 +130,7 @@ func leave():
 	var side=g.forward(heading+PI*.5)
 	if side.dot(n)>0:side=-side
 	aim=at+side*(g.art.HULL[k][1]+.92)
+	if channel(at) and not passage(aim,1.4,.6):aim=at-side*(g.art.HULL[k][1]+.92)
 	if (at.y>=200 or strip(at.x)) and distance(at)<radius(at,k,heading)+1.55:aim-=n*minf(4.,maxf(0.,distance(aim)-2.5))
 	splash=.72
 	g.save_game()
@@ -156,11 +166,18 @@ func tick(dt,stick):
 	if dir.length()>.05:g.facing=lerp_angle(g.facing,atan2(dir.x,-dir.y),minf(1.,dt*9.))
 	var p=g.pos+dir.normalized()*dt*g.speed
 	if p.y<200 and p.y<24. and not strip(p.x):
-		if not g.on_land(p.x) or absf(p.x-119)<16.:p.y=24.
+		if channel(g.pos):
+			if not passage(p,1.4,.56):p=g.pos
+		elif not g.on_land(p.x) or absf(p.x-119)<16.:p.y=24.
 		elif absf(p.x+58)<4. and p.y>20.:
 			if p.y<23.:p.y=20.
 		elif p.y<18.:p.y=18.
 	if absf(p.x-119)<10. and absf(p.y-45)<10.:p=g.pos
+	if anchor>=0 and depth<1.6:
+		var delta=p-at
+		var f=g.forward(heading)
+		var hull=g.art.HULL[anchor]
+		if absf(delta.dot(f))<hull[0]*.49+.32 and absf(delta.cross(f))<hull[1]+.29:p=g.pos
 	var b=bottom(p)
 	var buttons=g.hud.bindings.values()
 	var lift=float("down" in buttons or Input.is_key_pressed(KEY_Q))-float("up" in buttons or Input.is_key_pressed(KEY_E))
@@ -250,3 +267,12 @@ func suspension(car):
 	var u=hop/.46
 	car.position.y+=(.104 if raised(g.pos) else 0.)+4.*impact*u*(1.-u)
 	car.rotation.x-=impact*.34*sin(TAU*u)*signf(g.speed)
+
+func limit_camera(focus):
+	if not channel(g.pos):return
+	var offset=g.cam.position-focus
+	for j in range(1,21):
+		var eye=focus+offset*(j/20.)
+		if minf(absf(eye.z+96),absf(eye.z+576))<11. and eye.y>g.art.arch(eye.x)-1.5:
+			g.cam.position=focus+offset*(maxi(1,j-1)/20.)
+			break

@@ -16,6 +16,10 @@ var glow=[]
 var fans=[]
 var plume_material
 var suit
+var jets=[]
+var shield
+var heat_mat
+var glass
 func _init(g):
 	a=g.art
 	g.add_child(model)
@@ -24,6 +28,7 @@ func _init(g):
 	g.add_child(port)
 	port.hide()
 	var last=[]
+	var glazing=[]
 	# Section stations from the chin to the rectangular cargo lock.
 	for row in [[-12.,.09,-.94,-.84],[-11.3,.83,-1.12,-.48],[-9.,1.4,-1.24,.04],[-6.3,1.83,-1.34,1.58],[-4.,2.,-1.42,1.62],[-1.,2.15,-1.48,1.69],[3.,2.19,-1.42,1.74],[6.,2.09,-1.36,1.65],[8.,1.91,-1.24,1.55]]:
 		var ring=[]
@@ -34,7 +39,8 @@ func _init(g):
 				var tint=INK if j in [1,2,10] else (TILE if j in [5,7] else WHITE)
 				if row[0] in [-6.3,-4.] and j in range(4,9):tint=GLASS
 				var n=(p-ring[-1]).cross(p-last[j]).normalized()
-				a.quad(last[j-1],last[j],p,ring[-1],tint,n)
+				if tint==GLASS:glazing.append([last[j-1],last[j],p,ring[-1],n])
+				else:a.quad(last[j-1],last[j],p,ring[-1],tint,n)
 				a.link(p,ring[-1],.022,DARK,5)
 				a.link(p,last[j],.041 if tint==GLASS else .012,DARK,6)
 				if j in [3,9]:
@@ -105,7 +111,45 @@ func _init(g):
 		a.box(Vector3(.117*s,.16,-4.68),Vector3(.055,2.4,.05),HOT)
 	a.box(Vector3(0,-1.094,1.5),Vector3(3.24,.18,13),EDGE)
 	a.box(Vector3(0,1.4,1.5),Vector3(3.18,.145,13),DARK)
-	a.part(model).name="PressureHull"
+	var hull=a.part(model)
+	hull.name="PressureHull"
+	shield=hull.duplicate()
+	shield.name="Reentry"
+	model.add_child(shield)
+	shield.scale=Vector3(1.025,1.068,1.022)
+	heat_mat=ShaderMaterial.new()
+	heat_mat.shader=preload("res://entry.gdshader")
+	shield.material_override=heat_mat
+	shield.hide()
+	for face in glazing:a.quad(face[0],face[1],face[2],face[3],GLASS,face[4])
+	glass=a.part(model)
+	var canopy=StandardMaterial3D.new()
+	canopy.albedo_color=Color("2d5a7194")
+	canopy.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+	canopy.roughness=.12
+	canopy.cull_mode=BaseMaterial3D.CULL_DISABLED
+	glass.material_override=canopy
+	for s in [-1,1]:
+		for z in [-1.6,4.35]:
+			var p=Vector3(s*3.16,-1.47,z)
+			a.tube(p,.78,.28,EDGE,Basis.IDENTITY,24)
+			a.tube(p-Vector3.UP*.15,.69,.14,INK,Basis.IDENTITY,24)
+			for j in 12:
+				var r=Basis(Vector3.UP,TAU*j/12.)
+				a.box(p+r*Vector3(0,-.21,.56),Vector3(.07,.1,.19),TILE,r)
+	a.part(model)
+	for s in [-1,1]:
+		a.box(Vector3(s*.82,-.38,-5.62),Vector3(.54,.91,.26),DARK)
+		a.box(Vector3(s*.82,.06,-5.82),Vector3(.42,.35,.19),INK)
+		a.link(Vector3(s*.33,-.55,-6.84),Vector3(s*.27,.17,-6.92),.039,INK)
+		a.link(Vector3(s*.27,.17,-6.92),Vector3(s*.13,.187,-6.91),.046,DARK)
+		a.box(Vector3(s*.6,-.13,-7.11),Vector3(1.13,.53,.18),EDGE)
+		a.box(Vector3(s*.6,-.11,-7.),Vector3(.87,.41,.035),INK)
+	a.part(model)
+	for s in [-1,1]:
+		for j in 7:a.box(Vector3(s*.61,.029-j*.048,-6.976),Vector3(.31+.21*sin(j),.014,.01),WHITE)
+		for j in 15:a.box(Vector3(s*(.19+j*.057),-.354,-6.99),Vector3(.032,.026,.015),WHITE)
+	a.part(model).material_override=a.bulb_material("65dbff")
 	for i in 9:
 		a.box(Vector3(0,1.32,7.2-1.41*i),Vector3(.41,.069,1.22),WHITE)
 	a.part(model).material_override=a.bulb_material("fff3db")
@@ -124,12 +168,23 @@ func _init(g):
 				plume_material.shader=preload("res://plasma.gdshader")
 			plume.material_override=plume_material
 			glow.append(plume)
+		for z in [-1.6,4.35]:
+			a.tube(Vector3.BACK*3.6,.64,7.2,WHITE,AX,20,.035)
+			var plume=a.part(model,Vector3(s*3.16,-1.71,z))
+			plume.rotation.x=PI*.5
+			plume.material_override=plume_material
+			jets.append(plume)
+	lift(0.)
 	for i in 2:
 		for j in 3:
 			var p=Vector3((i-.5)*1.46,.41+.798*j,0)
 			a.box(p,Vector3(1.43,.78,.14),INK)
 			a.box(p,Vector3(1.19,.57,.181),TILE)
 			for k in 6:a.box(p+Vector3(.143*k-.36,0,.101),Vector3(.069,.31,.026),EDGE)
+	for j in 14:
+		a.box(Vector3(0,.085+j*.169,-.096),Vector3(2.78,.033,.053),EDGE)
+	for s in [-1,1]:
+		a.box(Vector3(s*1.418,1.21,-.104),Vector3(.061,2.38,.05),HOT)
 	ramp=a.part(model,Vector3(0,-1.,8.02))
 	for x in [-2.7,0.,2.7]:
 		var p=Vector3(x,-2.,3.4 if x else -8.2)
@@ -147,7 +202,31 @@ func _init(g):
 		a.box(Vector3(s*8,.012,0),Vector3(.14,.054,29),WHITE)
 		a.box(Vector3(s*15,2,-23),Vector3(12,4,5),TILE)
 		for j in 7:a.box(Vector3(s*(10+j*1.58),2.6,-20.4),Vector3(1.19,.78,.22),GLASS)
+	for x in [-21.85,21.85]:
+		for z in range(-25,22,3):
+			a.link(Vector3(x,0,z),Vector3(x,1.26,z),.066,WHITE)
+			a.link(Vector3(x,-.81,z),Vector3(x*.88,-3.6,z+1.5),.21,EDGE)
+		for y in [.49,1.2]:a.link(Vector3(x,y,-25),Vector3(x,y,22),.064,HOT)
+		for z in [-15,0,15]:
+			var joint=Vector3(x,-3.8,z)
+			a.link(joint,joint+Vector3(sign(x)*26,0,0),.46,TILE)
+			for j in 5:
+				for k in range(-5,5):
+					var p=joint+Vector3(sign(x)*(4.+j*4.5),0,k*1.31)
+					a.box(p,Vector3(4.32,.19,1.25),Color("1c3966"))
+					for m in 4:a.box(p+Vector3(m-1.5,.105,0),Vector3(.029,.031,1.25),EDGE)
+	for j in 48:
+		var rot=Basis(Vector3.UP,TAU*j/48.)
+		a.box(rot*Vector3(0,.045,12.1),Vector3(1.43,.045,.36),WHITE if j%3 else HOT,rot)
+	for j in range(0,18,3):
+		a.tube(Vector3(0,3,-22-j),3.12,.42,EDGE,AX,24)
+		a.tube(Vector3(0,3,-23.5-j),2.88,2.94,TILE,AX,24)
 	a.part(port)
+	for s in [-1,1]:
+		for j in range(-21,22,3):
+			a.tube(Vector3(s*19,.12,j),.17,.23,TILE)
+		a.link(Vector3(s*21.88,1.36,-23),Vector3(s*21.88,1.36,20),.034,TILE)
+	a.part(port).material_override=a.bulb_material("62edff")
 	suit=a.person(0,[2,0,0,3],true)
 	g.add_child(suit)
 	for q in suit.get_meta("sk").get_children():
@@ -165,3 +244,11 @@ func frame(t,burn,opening):
 		glow[i].visible=burn>.01
 		glow[i].scale.z=burn*(1.+.054*sin(t*33+i))
 	for fan in fans:fan.rotation.z=t*19.
+
+func lift(value):
+	for jet in jets:
+		jet.visible=value>.01
+		jet.scale.z=maxf(.01,value)
+func heat(value):
+	shield.visible=value>.001
+	heat_mat.set_shader_parameter("intensity",value)

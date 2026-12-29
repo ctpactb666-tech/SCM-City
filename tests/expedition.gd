@@ -15,27 +15,78 @@ func run():
 		h.trigger("boardplane")
 		assert(f.phase==f.BAY)
 		h.trigger("launch")
-		for i in 425:f.tick(.05)
+		assert(f.phase==f.BAY)
+		h.joy=Vector2.UP
+		for i in 106:f.tick(.05)
+		h.trigger("launch")
+		for i in 52:f.tick(.05)
+		assert(f.phase==f.CLIMB and f.pilot.height==0.)
+		h.bindings[1]="up"
+		for i in 47:f.tick(.05)
+		assert(f.pilot.height>4 and f.pilot.point.distance_to(f.PAD)<.1)
+		h.trigger("mode")
+		h.joy=Vector2.UP
+		for i in 470:
+			f.tick(.05)
+			if f.phase==f.SPACE:break
+		assert(f.phase==f.SPACE and not f.pilot.docked)
+		f.tick(.05)
+		h.joy=Vector2.UP
+		for i in 410:
+			f.tick(.05)
+			if f.pilot.point.length()<4:break
+		h.joy=Vector2.ZERO
+		h.bindings[2]="down"
+		for i in 220:
+			f.tick(.05)
+			if f.pilot.docked:break
+		assert(f.pilot.docked)
+		for i in 40:f.tick(.05)
 		h.trigger("walk")
 		f.tick(.05)
 		assert(f.phase==f.DECK and f.ship.suit.visible)
 		h.trigger("reenter")
+		h.joy=Vector2.UP
+		for i in 106:f.tick(.05)
 		h.trigger("launch")
+		assert(f.phase==f.RETURN)
+		h.bindings[1]="up"
+		for i in 148:f.tick(.05)
+		h.trigger("mode")
+		h.joy=Vector2.UP
+		for i in 180:
+			f.tick(.05)
+			if f.chart:break
 		assert(f.chart)
-		assert(f.phase==f.SPACE)
 		h.trigger("pick"+str(j))
-		h.trigger("land")
-		assert(f.phase==f.SPACE)
 		h.trigger("faster")
-		for i in 300:
+		for i in 330:
 			f.tick(.05)
 			if f.ready():break
 		assert(f.ready())
 		h.trigger("land")
-		for i in 510:
-			if not f.phase:break
+		h.bindings[1]="down"
+		for i in 300:
 			f.tick(.05)
-		assert(not f.phase and g.pos.distance_to(f.FIELD[j])<9 and g.legal(g.pos))
+			if not f.sky.visible:break
+		assert(not f.sky.visible)
+		h.joy=Vector2.UP
+		for i in 260:
+			f.tick(.05)
+			if f.pilot.point.distance_to(f.FIELD[j])<22:break
+		h.trigger("mode")
+		h.joy=Vector2.ZERO
+		h.bindings[1]="down"
+		for i in 460:
+			h.joy=(f.FIELD[j]-f.pilot.point).rotated(-f.pilot.heading).limit_length()
+			f.tick(.05)
+			if f.phase==f.BAY:break
+		assert(f.phase==f.BAY and f.pilot.touchdown)
+		h.joy=Vector2.UP
+		for i in 125:f.tick(.05)
+		h.trigger("backout")
+		assert(not f.phase and g.pos.distance_to(f.FIELD[j])<18 and g.legal(g.pos))
+	print("VTOL_RETURN_OK")
 	h.trigger("alps")
 	h.trigger("aircraft")
 	assert(f.jet==f.floatplane.model)
@@ -240,5 +291,67 @@ func run():
 	h.press(0,Vector2.ZERO,false)
 	assert(h.joy==Vector2.ZERO)
 	print("SHORE_AND_CONTROLS_OK")
+	g.home()
+	await check_city(g,h)
 	print("EXPEDITION_OK")
 	quit()
+
+func check_city(g,h):
+	var d=g.depot
+	var s=g.streets
+	h.panel("menu")
+	h.trigger("settings")
+	h.trigger("credits")
+	assert(h.page=="credits")
+	for i in 19:h.trigger("refNext")
+	assert(d.credits.index==0)
+	h.trigger("refBack")
+	assert(h.page=="settings")
+	g.home()
+	print("CREDITS_OK")
+	for j in d.available:
+		d.index=j
+		h.trigger("depot")
+		assert(h.page=="depot" and d.model)
+		h.trigger("dpStart")
+		if j==9:
+			h.bindings[0]="up"
+			for i in 30:d.tick(.05)
+		var prev=g.pos
+		h.fire=true
+		for i in 24:d.tick(.05)
+		print("Vehicle movement ",j)
+		assert(d.active and g.pos.distance_to(prev)>.35)
+		h.trigger("dpBack")
+		assert(not d.active and g.player.visible)
+		await process_frame
+	if d.available:print("DEPOT_OK")
+	for z in [-96,-576]:
+		g.set_vehicle(3)
+		g.pos=Vector2(720,z+35)
+		g.facing=0.
+		for i in 70:g.shore.sail(Vector2.UP)
+		assert(g.pos.y<z-33)
+		g.set_vehicle(-1)
+		g.pos=Vector2(465,z)
+		g.set_vehicle(0)
+		g.facing=PI/2
+		for i in 510:
+			g.speed=20.
+			g.shore.roll(Vector2.RIGHT,.05)
+			if i==254:
+				g.animate(.016)
+				assert(g.fleet[0].position.y>14.)
+		assert(g.pos.x>=974.)
+		g.pos=Vector2(720,z+7)
+		g.set_vehicle(-1)
+		g.animate(.016)
+		assert(g.player.position.y>=15 and g.legal(g.pos))
+	print("BRIDGE_OK")
+	g.home()
+	for i in 1850:
+		g.clock+=.05
+		g.street_tick(.05)
+	print("BUS ",s.routes[0].count," ",s.routes[0].stops," ",s.routes[1].count," ",s.routes[1].stops)
+	assert(s.routes[0].stops>=2 and s.routes[1].stops>=2)
+	print("BUS_OK")

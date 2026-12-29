@@ -43,8 +43,9 @@ func menu(h,x,y):
 		if i not in [3,4]:
 			h.rect(x+380,row+41,208,4,h.INK,2)
 			if value[i]>0:h.rect(x+380,row+41,2.08*value[i],4,h.MINT,2)
-	h.button("menu",x,y+372,332,58,"Назад")
-	h.button("audio",x+346,y+372,338,58,"Включить звук" if g.muted else "Выключить звук")
+	h.button("menu",x,y+372,158,58,"Назад")
+	h.button("credits",x+171,y+372,262,58,"Моды и авторы",Color("295268"),h.MINT)
+	h.button("audio",x+446,y+372,244,58,"Включить звук" if g.muted else "Выключить звук")
 func steer(pt,start):
 	var gain=.46+value[5]*.012
 	if value[4]==1:return signf(pt.x-29.)

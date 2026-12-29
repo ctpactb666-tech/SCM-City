@@ -988,6 +988,13 @@ func archipelago(plots,titles):
 		for y in range(28,66,4):tube(p+Vector3.UP*y,6.12,.41,edge,Basis.IDENTITY,24)
 		tube(p+Vector3.UP*69,3.8,7,Color("4b677a"))
 	part(scene)
+# Shared continuous profile, including the horizontal approaches.
+static func arch(x):
+	return 15.*pow(sin(PI*clampf((x-480.)/480.,0.,1.)),2.)
+static func road_height(pt):
+	return arch(pt.x) if minf(absf(pt.y+96.),absf(pt.y+576.))<=10. else 0.
+static func incline(pt,dir):
+	return atan((road_height(pt+dir)-road_height(pt-dir))*.5)
 func crossing(z):
 	var asphalt=Color("343d49")
 	var white=Color("eae8d8")
@@ -995,44 +1002,44 @@ func crossing(z):
 	var orange=Color("c7512c")
 	for i in 60:
 		var x=484+i*8
-		var p=Vector3(x,0,z)
-		box(p-Vector3.UP*.53,Vector3(8.02,1.04,20),asphalt)
+		var dh=arch(x+4)-arch(x-4)
+		var rot=Basis(Vector3.BACK,atan(dh/8.))
+		var length=sqrt(64.+dh*dh)
+		var p=Vector3(x,(arch(x-4)+arch(x+4))*.5,z)
+		box(p-rot.y*.54,Vector3(length+.12,1.08,20),asphalt,rot)
 		for s in [-1,1]:
-			box(p+Vector3(0,.01,s*.17),Vector3(8,.022,.13),Color("f7c04e"))
-			box(p+Vector3(0,.012,s*4.25),Vector3(4,.022,.14),white)
-			box(p+Vector3(0,.01,s*8),Vector3(8,.02,.16),white)
-			box(p+Vector3(0,.34,s*9.39),Vector3(8.02,.76,.53),white)
-			box(p+Vector3(0,1.11,s*9.39),Vector3(8,.105,.15),iron)
+			for mark in [[.17,.13,Color("f7c04e")],[4.25,.14,white],[8.,.16,white]]:
+				box(p+Vector3(0,.018,s*mark[0]),Vector3(4 if mark[0]==4.25 else length,.022,mark[1]),mark[2],rot)
+			box(p+Vector3(0,.38,s*9.39),Vector3(length+.05,.76,.53),white,rot)
+			box(p+Vector3(0,1.11,s*9.39),Vector3(length+.025,.105,.15),iron,rot)
 			box(p+Vector3(0,.91,s*9.39),Vector3(.14,.55,.13),iron)
 			if i%4==0:
 				link(p+Vector3(0,0,s*9.29),p+Vector3(0,7,s*9.29),.105,iron)
 				link(p+Vector3(0,7,s*9.29),p+Vector3(0,7.6,s*6.37),.089,iron)
 				box(p+Vector3(0,7.54,s*6.24),Vector3(.39,.18,1.21),white)
+			var u=Vector3(x-4,arch(x-4),z+s*10.4)
+			var v=Vector3(x+4,arch(x+4),z+s*10.4)
 			if z==-96:
-				var a=p+Vector3(0,4.+32.*pow((x-720.)/240.,2.),s*10.1)
-				if x<600:a.y=4.+(x-480.)*.285
-				elif x>840:a.y=4.+(960.-x)*.285
-				else:a.y=5.+33.*pow((x-720.)/120.,2.)
-				if i>0:link(Vector3(x-8,cord(x-8),z+s*10.1),a,.235,orange)
-				link(p+Vector3(0,1,s*9.49),a,.061,iron)
-			elif i%10!=0:
-				var start=x-4
-				var b=p+Vector3(-4,1.1+14*sin(PI*(i%10)/10.),10*s)
-				link(b,p+Vector3(4,1.1+14*sin(PI*((i+1)%10)/10.),10*s),.49,white)
-				link(b,Vector3(start,0,z+s*10),.12,iron)
-	if z==-96:
-		for x in [600,840]:
-			for s in [-1,1]:
-				box(Vector3(x,19,z+s*10.7),Vector3(3.4,41,2.4),orange,Basis.IDENTITY,.65)
-			for y in [12,29,37]:box(Vector3(x,y,z),Vector3(2,2,22),orange)
+				link(u+Vector3.UP*cord(x-4),v+Vector3.UP*cord(x+4),.235,orange)
+				link(u+Vector3.UP,u+Vector3.UP*cord(x-4),.066,iron)
+			else:
+				var upper=u+Vector3.UP*(1.1+14*sin(PI*(i%10)/10.))
+				link(upper,v+Vector3.UP*(1.1+14*sin(PI*((i%10)+1)/10.)),.43,white)
+				link(u,upper,.12,iron)
+	for x in [600,840]:
+		for s in [-1,1]:
+			box(Vector3(x,arch(x)-9,z+s*9.7),Vector3(4,18,3),iron)
+			if z==-96:box(Vector3(x,arch(x)+19,z+s*10.8),Vector3(3.4,41,2.4),orange,Basis.IDENTITY,.65)
+		if z==-96:
+			for y in [15,29,37]:box(Vector3(x,arch(x)+y,z),Vector3(2,2,22),orange)
 	for x in [502,935]:
-		var p=Vector3(x,0,z)
-		for s in [-1,1]:box(p+Vector3(0,3.7,s*8.83),Vector3(.28,7.4,.28),iron)
-		box(p+Vector3.UP*7.4,Vector3(.48,.46,18),iron)
-		box(p+Vector3.UP*7.4,Vector3(.57,3.18,13.4),white)
-		box(p+Vector3.UP*7.4,Vector3(.6,2.97,13.14),Color("08685d"))
-		signboard(p+Vector3(-.34,7.4,0),"↑   ЛАЗУРНЫЙ",white,-PI/2)
-		signboard(p+Vector3(.34,7.4,0),"↑   МАРИНА",white,PI/2)
+		var p=Vector3(x,arch(x),z)
+		for s in [-1,1]:box(p+Vector3(0,4.7,s*9.29),Vector3(.28,9.4,.28),iron)
+		box(p+Vector3.UP*9.4,Vector3(.48,.46,19),iron)
+		box(p+Vector3.UP*9.4,Vector3(.57,3.18,13.4),white)
+		box(p+Vector3.UP*9.4,Vector3(.6,2.97,13.14),Color("08685d"))
+		signboard(p+Vector3(-.34,9.4,0),"↑   ЛАЗУРНЫЙ",white,-PI/2)
+		signboard(p+Vector3(.34,9.4,0),"↑   МАРИНА",white,PI/2)
 	part(scene)
 func cord(x):
 	return 4.+minf(x-480,960-x)*.285 if absf(x-720)>120 else 5.+33.*pow((x-720.)/120.,2.)
