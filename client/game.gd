@@ -269,14 +269,19 @@ func restore():
 	yaw=cfg.get_value("city","yaw",facing)
 	hp_list.fill(3)
 	cooldown.fill(0.)
+func _exit_tree():
+	if radio:radio.stop()
 func _notification(what):
+	if what==NOTIFICATION_APPLICATION_RESUMED and radio:radio.reconnect_audio()
 	if what==NOTIFICATION_APPLICATION_PAUSED or what==NOTIFICATION_WM_CLOSE_REQUEST:
+		if radio:radio.disconnect_audio()
 		if hud and hud.page=="" and not online:hud.panel("resume" if club.active or blue.sea.active else "menu")
 		save_game()
 	if what==NOTIFICATION_WM_GO_BACK_REQUEST and hud:
 		hud.panel(("resume" if club.active or blue.sea.active else "menu") if hud.page=="" else "")
 
 func set_vehicle(k):
+	if k<0 and radio:radio.stop()
 	if club.active:club.exit()
 	blue.reset()
 	rudder=0.
@@ -715,6 +720,7 @@ func network():
 		sent=clock+.08
 
 func _process(delta):
+	radio.tick(delta)
 	var dt=minf(delta,.05)
 	msg_time-=delta
 	if club.active:

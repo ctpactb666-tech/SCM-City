@@ -2,7 +2,7 @@ name: SCM City Android
 on:
   push:
     branches: [main]
-    paths: ['assets.py', 'tests/**', 'client/**', '.github/workflows/android.yml', 'server/**']
+    paths: ['android/**', 'assets.py', 'tests/**', 'client/**', '.github/workflows/android.yml', 'server/**']
   workflow_dispatch:
 permissions:
   contents: read
@@ -34,6 +34,9 @@ jobs:
           templates="$HOME/.local/share/godot/export_templates/$VERSION.stable"
           mkdir -p "$templates" "$HOME/.config/godot" "$HOME/.android"
           unzip -jq /tmp/export.zip 'templates/android*' -d "$templates"
+          mkdir -p client/.godot
+          cp "$templates/android_debug.apk" client/.godot/radio-debug.apk
+          bash android/tuner.sh client/.godot/radio-debug.apk
           echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
           keytool -genkeypair -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey -keypass android -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -keysize 2048 -validity 10000
           cat > "$HOME/.config/godot/editor_settings-4.5.tres" <<END
@@ -103,6 +106,7 @@ jobs:
           adb shell cmd connectivity airplane-mode enable
           adb shell settings get global airplane_mode_on | grep -q 1
           adb install build/SCM-City.apk
+          bash tests/check-player.sh
           # Only dismiss a confirmed launcher ANR. An ANR of SCM City must fail this test.
           wait_for_city() {
             for i in {1..70}; do
@@ -143,6 +147,7 @@ jobs:
             adb shell input tap 1164 523
             sleep 3
           fi
+          adb logcat -d -s godot:V | grep TUNER_READY
           adb exec-out screencap -p > street.png
           adb shell input tap 1082 130
           sleep 5
@@ -171,7 +176,7 @@ jobs:
           adb exec-out screencap -p > radio.png
           adb shell input tap 620 298
           sleep 2
-          adb shell input tap 969 553
+          adb shell input tap 969 578
           sleep 3
           adb shell run-as com.amen.scmcity cat files/options.cfg | grep '^station=2'
           adb shell input tap 1170 56

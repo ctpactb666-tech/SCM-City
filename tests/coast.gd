@@ -34,7 +34,21 @@ func run():
 	for i in 10:
 		var pt=Vector2(429,360)+Vector2.UP.rotated(TAU*i/10.)*195
 		g.radio.pick(pt,Vector2(1280,720))
-		assert(g.radio.selected==i and g.radio.url().ends_with(g.radio.SLUG[i]))
+		assert(g.radio.selected==i)
+	for page in 10:
+		var count=mini(10,97-page*10)
+		for j in count:
+			g.radio.pick(Vector2(429,360)+Vector2.UP.rotated(TAU*j/count)*195,Vector2(1280,720))
+			assert(g.radio.selected==page*10+j)
+		hud.trigger("radio_next")
+	assert(g.radio.selected==0)
+	g.radio.level=60
+	hud.trigger("quieter")
+	assert(g.radio.level==50)
+	hud.trigger("louder")
+	hud.trigger("stopradio")
+	assert(g.radio.level==60 and g.radio.current==-1)
+	assert(g.radio.parse_list("Deep\nhttps://invalid.example/test.aacp").is_empty())
 	hud.trigger("duck")
 	hud.trigger("")
 	assert(g.v==11 and hud.page=="")

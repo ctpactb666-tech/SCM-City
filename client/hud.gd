@@ -49,7 +49,17 @@ func trigger(key):
 		panel("radio")
 		return
 	if key=="listen":
-		g.radio.open()
+		if g.radio.current==g.radio.selected:panel("")
+		else:g.radio.listen()
+		return
+	if key=="stopradio":
+		g.radio.stop()
+		return
+	if key=="radio_next" or key=="radio_prev":
+		g.radio.change_page(1 if key=="radio_next" else -1)
+		return
+	if key=="louder" or key=="quieter":
+		g.radio.volume(10 if key=="louder" else -10)
 		return
 	if key=="duck":
 		g.radio.duck=not g.radio.duck
@@ -148,6 +158,7 @@ func trigger(key):
 			else:confirm=id
 		"audio":
 			g.muted=not g.muted
+			if g.muted:g.radio.stop()
 			AudioServer.set_bus_mute(0,g.muted)
 			g.settings.set_value("user","mute",g.muted)
 			g.settings.save("user://options.cfg")
@@ -442,7 +453,7 @@ func play():
 		draw_circle(p,5.,ICE)
 		for i in 4:draw_line(p+g.forward(i*PI/2)*15,p+g.forward(i*PI/2)*34,ICE,3,true)
 	else:
-		button("radio",w-357,106,223,56,"Радио  •  "+g.radio.STATIONS[g.radio.selected],INK,MINT,17)
+		button("radio",w-357,106,223,56,("Эфир  •  " if g.radio.state==2 else "Радио  •  ")+g.radio.short_name(g.radio.current if g.radio.current>=0 else g.radio.selected),INK,MINT,17)
 		var tank=g.tanks[g.v]
 		rect(32,231,184,65,INK)
 		label(45,257,"Бак    %d%%"%ceili(tank),19,RED if tank<15 else MINT)
