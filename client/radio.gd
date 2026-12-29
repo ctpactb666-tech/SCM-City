@@ -7,6 +7,7 @@ const STATIONS=["Record","Deep","VIP House","EDM","Synthwave","Phonk","Trap","Ru
 const TINT=["5af4cb","4bd9ff","c397ff","ff8dbd","eea6ff","ff805c","fbbe61","87eccc","ffd070","d1e998"]
 var g
 var selected=0
+var master=1.
 var duck=false
 var level=60
 var tuner
@@ -65,7 +66,7 @@ func reconnect_audio():
 		listen()
 func volume(step):
 	level=clampi(level+step,0,100)
-	if tuner:tuner.volume(0 if g.muted else level)
+	if tuner:tuner.volume(0 if g.muted else roundi(level*master))
 	remember()
 func listen():
 	stop()
@@ -106,7 +107,7 @@ func loaded(result,code,_headers,data,req):
 	stop()
 	message="Не удалось загрузить список"
 func tune():
-	tuner.volume(level)
+	tuner.volume(roundi(level*master))
 	tuner.tune(sources[STATIONS[current]])
 func tick(dt):
 	if current<0 or pending or paused:return

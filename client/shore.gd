@@ -1,0 +1,244 @@
+extends RefCounted
+# Signed metres to the wet sand. Positive is seaward.
+const RAD=Vector2(213,103)
+const CURB=6.0
+var g
+var swimming=false # Includes the wading zone
+var depth=0.
+var breath=24.
+var shoal=[]
+func bottom(p):
+	var d=distance(p)
+	if p.y<200 and not g.on_land(p.x):return 13.
+	return clampf(d*.145+maxf(0.,d-10.)*.34,0.,13.)
+func afloat():
+	return swimming and (bottom(g.pos)>1.24 or splash>0)
+func submerge(on):
+	g.blue.sea.set_water(on)
+	if on and shoal.is_empty():
+		for i in 12:shoal.append(g.blue.sea.animal(i%6,g))
+	for f in shoal:f.visible=on
+func enter():
+	swimming=true
+	g.pitch=.19
+	g.hud.action=""
+	g.aiming=false
+
+var anchor=-1
+var at=Vector2.ZERO
+var heading=0.
+var splash=0.
+var push=0.
+var hop=0.
+var impact=0.
+var origin=Vector2.ZERO
+var aim=Vector2.ZERO
+var launch_from=Vector2.ZERO
+func _init(game):
+	g=game
+func reset():
+	if swimming:submerge(false)
+	depth=0.
+	breath=24.
+	if anchor>=0:g.fleet[anchor].hide()
+	anchor=-1
+	swimming=false
+	splash=0.
+	push=0.
+	hop=0.
+	impact=0.
+	g.player.rotation.x=0.
+func store(cfg):
+	if swimming or anchor>=0:cfg.set_value("city","mooring",[anchor,at,heading,swimming])
+func restore(cfg):
+	var r=cfg.get_value("city","mooring",[])
+	if r.size()!=4 or (r[0]!=-1 and r[0] not in g.BOATS) or g.v>=0:return
+	anchor=r[0]
+	at=r[1]
+	heading=r[2]
+	swimming=r[3]
+	if anchor>=0:park()
+func strip(x):
+	var d=fposmod(x,96.)
+	return g.on_land(x) and d>9. and d<87. and absf(x+58)>9. and absf(x-119)>17.
+func normal(p):
+	if p.y<200:return Vector2.DOWN
+	return ((p-g.flight.PORT)/(RAD*RAD)).normalized()
+func distance(p):
+	if p.y<200:return p.y-24.
+	return (g.flight.metric(p)-.985)/maxf(.004,(normal(p)/RAD).length())
+func radius(p,k,angle):
+	var hull=g.art.HULL[k]
+	var dot=normal(p).dot(g.forward(angle))
+	return Vector2(hull[0]*.49*dot,hull[1]*sqrt(maxf(0.,1.-dot*dot))).length()
+func allowed(p):
+	if p.y<200 and not strip(p.x):return p.y>=(32. if g.v in [5,13] else 28.)
+	return distance(p)>=maxf(.15,radius(p,g.v,g.facing)-1.12)
+func sandy(p):
+	return (p.y>=200 or strip(p.x)) and distance(p)<radius(p,g.v,g.facing)+1.55
+func sail(move):
+	var count=maxi(1,ceili(move.length()/.25))
+	for i in count:
+		var next=g.pos+move/count
+		if not g.legal(next):
+			if distance(next)<distance(g.pos) and sandy(g.pos):
+				g.speed=0.
+				return
+			# A broadside turn may leave the keel touching. Always allow retreat.
+			if not (sandy(g.pos) and distance(next)>distance(g.pos) and (next.y>200 or strip(next.x))):
+				g.speed=0.
+				return
+		g.pos=next
+		if sandy(next) and move.dot(normal(next))<0:
+			g.speed=clampf(g.speed,-3.,3.)
+func trim(obj,p,k,angle):
+	if p.y<200 and not strip(p.x):return
+	var weight=1.-smoothstep(-.9,1.3,distance(p)-radius(p,k,angle))
+	obj.position.y+=weight*.21
+	obj.rotation.x-=.109*weight*normal(p).dot(g.forward(angle))
+func park():
+	var obj=g.fleet[anchor]
+	obj.show()
+	obj.position=g.ground(at,-.32+sin(g.clock*1.6)*.035)
+	obj.rotation=Vector3(0,-heading,0)
+	trim(obj,at,anchor,heading)
+func leave():
+	if not g.is_boat(g.v) or g.online or g.blue.seated:return
+	var k=g.v
+	var n=normal(g.pos)
+	at=g.pos
+	heading=g.facing
+	g.set_vehicle(-1)
+	anchor=k
+	g.hud.panel("")
+	enter()
+	park()
+	g.yaw=atan2(-n.x,n.y)
+	g.facing=g.yaw
+	origin=at
+	var side=g.forward(heading+PI*.5)
+	if side.dot(n)>0:side=-side
+	aim=at+side*(g.art.HULL[k][1]+.92)
+	if (at.y>=200 or strip(at.x)) and distance(at)<radius(at,k,heading)+1.55:aim-=n*minf(4.,maxf(0.,distance(aim)-2.5))
+	splash=.72
+	g.save_game()
+func near():
+	return anchor>=0 and g.pos.distance_to(at)<radius(at,anchor,heading)+4.2 and splash<=0
+func board():
+	if not near() or push>0:return
+	if not afloat() and distance(at)<radius(at,anchor,heading)+1.7:
+		launch_from=at
+		push=1.
+		g.facing=atan2(at.x-g.pos.x,g.pos.y-at.y)
+		return
+	helm()
+func helm():
+	var k=anchor
+	g.pos=at
+	g.facing=heading
+	g.set_vehicle(k)
+	g.hud.panel("")
+	g.save_game()
+func tick(dt,stick):
+	if push>0:
+		push=maxf(0.,push-dt)
+		at=launch_from+normal(launch_from)*(1.-smoothstep(0.,.77,push))*3.2
+		if push<=0:helm()
+		return
+	var dir=g.forward(g.yaw)*(-stick.y)+g.forward(g.yaw+PI/2)*stick.x
+	g.speed=dir.length()*(3.65 if afloat() else 2.8)
+	if splash>0:
+		splash=maxf(0.,splash-dt)
+		g.pos=origin.lerp(aim,1.-splash/.72)
+		return
+	if dir.length()>.05:g.facing=lerp_angle(g.facing,atan2(dir.x,-dir.y),minf(1.,dt*9.))
+	var p=g.pos+dir.normalized()*dt*g.speed
+	if p.y<200 and p.y<24. and not strip(p.x):
+		if not g.on_land(p.x) or absf(p.x-119)<16.:p.y=24.
+		elif absf(p.x+58)<4. and p.y>20.:
+			if p.y<23.:p.y=20.
+		elif p.y<18.:p.y=18.
+	if absf(p.x-119)<10. and absf(p.y-45)<10.:p=g.pos
+	var b=bottom(p)
+	var buttons=g.hud.bindings.values()
+	var lift=float("down" in buttons or Input.is_key_pressed(KEY_Q))-float("up" in buttons or Input.is_key_pressed(KEY_E))
+	depth=clampf(depth+dt*(lift*3.6 if breath>0. else -5.),0.,maxf(0.,b-1.19))
+	if depth>.33:breath=maxf(0.,breath-dt)
+	else:breath=minf(24.,breath+dt*6.)
+	submerge(depth>.33)
+
+	g.pos=p
+	if distance(p)<=-1.15 and (p.y>200 or p.y<=18. or strip(p.x)):
+		swimming=false
+		g.player.rotation.x=0.
+		g.speed=0.
+		g.save_game()
+func frame(dt):
+	if anchor>=0:park()
+	if not swimming and push<=0:return
+	var p=g.player
+	var sk=p.get_meta("sk")
+	if push>0:
+		for s in ["Left","Right"]:g.art.turn_bone(sk,s+"Arm",Vector3.RIGHT,-1.62*sin(push*PI))
+		return
+	if not afloat():
+		p.rotation.x=0.
+		p.position.y=-.43-distance(g.pos)*.145
+		return
+	var u=splash/.72
+	var stroke=g.clock*(5.2 if g.speed>.01 else 2.3)
+	var flat=1.23 if g.speed>.01 or depth>.33 else .51
+	p.rotation.x=-flat*(1.-u)
+	p.position.y=lerpf(-2.01+flat*.59-depth,.61,u)+1.14*sin(u*PI)+.061*sin(stroke)
+	if depth>.33:
+		for i in shoal.size():
+			var a=g.clock*.34+i*2.35
+			var offset=Vector2(sin(a),cos(a))*(3.+i*.75)
+			var fish=shoal[i]
+			fish.position=g.ground(g.pos+offset,-1.7-depth+sin(a+i)*.76)
+			fish.rotation.y=a-PI*.5
+			fish.visible=bottom(g.pos+offset)>-fish.position.y
+	for s in ["Left","Right"]:
+		var cycle=stroke+(PI if s=="Left" else 0.)
+		g.art.turn_bone(sk,s+"Arm",Vector3.RIGHT,-1.83+1.35*sin(cycle))
+		g.art.turn_bone(sk,s+"ForeArm",Vector3.RIGHT,-.65-.5*cos(cycle))
+		g.art.turn_bone(sk,s+"UpLeg",Vector3.RIGHT,.32*sin(cycle))
+	g.art.turn_bone(sk,"Head",Vector3.RIGHT,flat*.81)
+func elevation(p):
+	if p.y>200:return -.71*clampf((g.flight.metric(p)-.965)/.035,0.,1.)
+	if p.y>19.:return -.104*(p.y-19.)
+	return 0.
+func raised(p):
+	return p.y>=-766 and p.y<100 and g.on_land(p.x) and (p.y>8.5 or (absf(p.x-snappedf(p.x,96))>8.5 and absf(p.y-snappedf(p.y,96))>8.5))
+func lane(p):
+	if p.y>=0:
+		if p.y>8.5:
+			var west=p.x<720
+			if absf(p.x-snappedf(p.x-(4 if west else 3),24)-(4 if west else 3))<1.38 and p.y>12:return false
+		return p.y<=16.
+	var d=(p-p.snapped(Vector2(96,96))).abs()
+	if minf(d.x,d.y)>14.7:return false
+	for j in [14,35]:
+		if d.distance_to(Vector2(11,j))<1.38 or d.distance_to(Vector2(j,11))<1.38:return false
+	return d.distance_to(Vector2(10,10))>1.43 and d.distance_to(Vector2(8.42,8.46))>1.16
+func roll(move,dt):
+	hop=maxf(0.,hop-dt)
+	var count=maxi(1,ceili(move.length()/.28))
+	for i in count:
+		var p=g.pos+move/count
+		if not g.legal(p):
+			g.speed=0.
+			return
+		if raised(p) and not raised(g.pos):
+			var cross=absf(move.y if p.y>8.5 or absf(g.pos.y-snappedf(g.pos.y,96))<=8.5 else move.x)/dt
+			if cross<CURB:
+				g.speed=0.
+				return
+			impact=clampf(cross*.018,.14,.52)
+			hop=.46
+			g.speed*=.79
+		g.pos=p
+func suspension(car):
+	var u=hop/.46
+	car.position.y+=(.104 if raised(g.pos) else 0.)+4.*impact*u*(1.-u)
+	car.rotation.x-=impact*.34*sin(TAU*u)*signf(g.speed)

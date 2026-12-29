@@ -93,6 +93,13 @@ func coast():
 		var v=Vector3(sin(TAU*(i+1)/96.),0,cos(TAU*(i+1)/96.))*r
 		a.tri(Vector3.ZERO,v*.965,u*.965,sand,Vector3.UP)
 		a.quad(u*.965,v*.965,v-Vector3.UP*.71,u-Vector3.UP*.71,sand.darkened(.074),Vector3.UP)
+		for j in 18:
+			var rim=[]
+			for point in [u,v]:
+				var normal=Vector3(point.x/(213.*213.),0,point.z/(103.*103.)).normalized()
+				for d in [2.*j,2.*j+2.]:
+					rim.append(point+normal*d-Vector3.UP*(.71+d*.145+maxf(0.,d-8.)*.34))
+			a.quad(rim[0],rim[1],rim[3],rim[2],sand.darkened(.05+.03*sin(i*j)),Vector3.UP)
 	a.part(g,Vector3(600,0,370))
 	for i in 46:
 		var t=TAU*i/46.

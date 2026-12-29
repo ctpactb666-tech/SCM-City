@@ -93,6 +93,8 @@ var ridge
 var phone
 var beach
 var flight
+var shore
+var controls
 func _ready():
 	test="--test" in OS.get_cmdline_user_args() or "--network-test" in OS.get_cmdline_user_args()
 	Engine.max_fps=60
@@ -185,6 +187,7 @@ func _ready():
 	phone=preload("res://phone.gd").new(self)
 	beach=preload("res://beach.gd").new(self)
 	flight=preload("res://expedition.gd").new(self)
+	shore=preload("res://shore.gd").new(self)
 	radio=preload("res://radio.gd").new(self)
 	night=settings.get_value("user","night",false)
 	evening=settings.get_value("user","evening",false)
@@ -192,6 +195,7 @@ func _ready():
 	nick=settings.get_value("user","nick",nick)
 	muted=settings.get_value("user","mute",false)
 	AudioServer.set_bus_mute(0,muted)
+	controls=preload("res://controls.gd").new(self)
 	restore()
 	hud=preload("res://hud.gd").new()
 	hud.g=self
@@ -248,6 +252,7 @@ func save_game():
 	for k in ["pos","facing","yaw","cash","own","step","laps","v","last_car","hp","job","stage","timer","records","completed","kills","inside","closet","outfit","guns","weapon","armor","cans","tanks","avatar","house","residence","properties","tour","kit","intake","penalty","cause","face"]:
 		cfg.set_value("city",k,get(k))
 	phone.store(cfg)
+	shore.store(cfg)
 	var path=progress_file()
 	if cfg.save(path+".tmp")!=OK or DirAccess.rename_absolute(path+".tmp",path)!=OK:
 		note("Не удалось сохранить игру. Проверь свободное место")
@@ -297,6 +302,7 @@ func restore():
 	v=-1
 	set_vehicle(cfg.get_value("city","v",-1))
 	phone.load_state(cfg)
+	shore.restore(cfg)
 	yaw=cfg.get_value("city","yaw",facing)
 	hp_list.fill(3)
 	cooldown.fill(0.)
@@ -320,6 +326,7 @@ func _notification(what):
 		hud.panel(("resume" if club.active or blue.sea.active else "menu") if hud.page=="" else "")
 
 func set_vehicle(k):
+	shore.reset()
 	ridge.preview=false
 	powertrain.stop()
 	engine.stop()
@@ -353,6 +360,10 @@ func set_vehicle(k):
 	yaw=facing
 	pitch=.105 if v<0 else (.26 if is_boat(v) else .138)
 func ride(k):
+	if shore.swimming or shore.push>0:return
+	if k<0 and is_boat(v) and not online:
+		shore.leave()
+		return
 	if on_wheel:return
 	if house>=0:return
 	if (inside or flight.metric(pos)<1.) and is_boat(k):
@@ -407,20 +418,22 @@ func ride(k):
 	set_vehicle(k)
 	save_game()
 func legal(p):
+	if shore.swimming and p.y>=18. and (p.y<200 or flight.metric(p)>.95):return true
 	if house>=0:return room_ok(p)
 	if inside:
 		if absf(p.x)>12 or absf(p.y-ROOM.y)>9.7:return false
 		for i in 3:
 			if p.distance_to(ROOM+Vector2((i-1)*7,-2))<2.86:return false
 		return true
-	if is_boat(v) and flight.metric(p)<1.056:return false
-	if not is_boat(v) and p.y>200:return flight.metric(p)<.955
+	if is_boat(v) and not online and not shore.allowed(p):return false
+	if not is_boat(v) and p.y>200:return flight.metric(p)<(.985 if v<0 else .955)
 	if not online and p.y< -766 and not is_boat(v) and ridge.valid(p,v<0):return true
 	if not is_boat(v) and p.y< -766:return p.y>=-872 and (absf(p.x+288)<20 or absf(p.x-1536)<20)
 	if v<0 and blue.on_pier(p):return true
 	if is_boat(v) and absf(p.x+58)<4.4 and p.y<38:return false
 	if is_boat(v) and absf(p.x-119)<(15 if v in [5,13] else 11) and absf(p.y-45)<(15 if v in [5,13] else 11):return false
-	if is_boat(v):return p.y>=(32 if v in [5,13] else 28) and max(abs(p.x),abs(p.y))<999990.
+	if is_boat(v) and online:return flight.metric(p)>=1.056 and p.y>=(32 if v in [5,13] else 28)
+	if is_boat(v):return max(abs(p.x),abs(p.y))<999990.
 	if 477.5<=p.x and p.x<=962.5:
 		return absf(p.y+96)<8.7 or absf(p.y+576)<8.7
 	if v<0:
@@ -430,6 +443,8 @@ func legal(p):
 		if p.y<0:
 			for j in [14,37,61,82]:
 				if tile.distance_to(Vector2(j,85))<.6 or tile.distance_to(Vector2(j,11))<.55 or tile.distance_to(Vector2(11,j))<.55 or tile.distance_to(Vector2(85,j))<.55:return false
+	if not online and v in CARS:return on_land(p.x) and shore.lane(p)
+	if v<0 and on_land(p.x) and (0<=p.y and p.y<=18 or p.y>18 and p.y<=24 and shore.strip(p.x)):return true
 	var margin=16. if v<0 else 8.5
 	return on_land(p.x) and p.y>=-766 and p.y<=(18 if v<0 else 8.5) and (abs(p.x-snappedf(p.x,96))<=margin or abs(p.y-snappedf(p.y,96))<=margin)
 func clear_path(a,b):
@@ -440,11 +455,15 @@ func clear_path(a,b):
 func drive(dt,stick):
 	if stick.length()>.02:ridge.preview=false
 	if intake>=0:return
+	if shore.swimming or shore.push>0:
+		shore.tick(dt,stick)
+		return
 	if blue.seated:
 		speed=0.
 		rudder=0.
 		return
-	rudder=move_toward(rudder,stick.x,dt*6.8)
+	var sensitivity=lerpf(1.,.51,clampf(absf(speed)/50.,0.,1.)) if v in CARS else 1.
+	rudder=move_toward(rudder,stick.x*sensitivity,dt*(4.6 if absf(stick.x)<.01 else 3.2))
 	var dir
 	if v==-1:
 		if hud.action=="jump" and jump==0:vertical=6.9
@@ -471,8 +490,11 @@ func drive(dt,stick):
 	if v>=0 and not online and tanks[v]<=0.:speed=0.
 	var move=dir*dt*speed
 	var prev=pos
-	if legal(pos+Vector2(move.x,0)):pos.x+=move.x
-	if legal(pos+Vector2(0,move.y)):pos.y+=move.y
+	if not online and v in CARS:shore.roll(move,dt)
+	elif not online and is_boat(v):shore.sail(move)
+	else:
+		if legal(pos+Vector2(move.x,0)):pos.x+=move.x
+		if legal(pos+Vector2(0,move.y)):pos.y+=move.y
 	if v>=0 and not is_boat(v) and not online:
 		for car in traffic_points:
 			if pos.distance_to(car)<3.75 and pos.distance_squared_to(car)<prev.distance_squared_to(car):
@@ -481,6 +503,8 @@ func drive(dt,stick):
 				break
 	if v>=0 and not online:
 		tanks[v]=maxf(0.,tanks[v]-prev.distance_to(pos)*100./REACH[v])
+	if v<0 and not inside and not online and not shore.swimming and ((pos.y>23. and pos.y<25. and shore.strip(pos.x)) or (pos.y>200 and flight.metric(pos)>.979)):
+		shore.enter()
 	if prev.distance_to(pos)<move.length()*.6 and v>=0:speed*=.32
 	if inside:return
 	if tour>=0:
@@ -533,7 +557,9 @@ func animate(dt):
 	if v<0:
 		player.position=ground(pos,(.295 if house>=0 else .11 if inside or pos.y>8 or (absf(pos.x-snappedf(pos.x,96))>8 and absf(pos.y-snappedf(pos.y,96))>8) else .013)+jump)
 		driving_time+=dt*maxf(0,speed)*1.95
-		pose(player,facing,speed,shot>-.24 or aiming,dt)
+		if not inside and house<0:player.position.y+=shore.elevation(pos)
+		pose(player,facing,0. if shore.afloat() else speed,shot>-.24 or aiming,dt)
+		shore.frame(dt)
 	else:
 		fleet[v].position=ground(pos,.012 if not is_boat(v) else (-.28 if v==11 else -.33)+.135*sin(pos.y*.73+clock*1.63+sin(pos.x*.35))+.084*sin(pos.x*.61+pos.y*.29-clock*1.4))
 		fleet[v].rotation=Vector3(0,-facing,0)
@@ -542,6 +568,7 @@ func animate(dt):
 			var load_ratio=clampf(absf(speed)/24.,0.,1.)
 			fleet[v].rotation.z=-.064*rudder*load_ratio
 			fleet[v].rotation.x=.009*sin(driving_time*1.35)*load_ratio
+			shore.suspension(fleet[v])
 			if pos.y< -766:
 				var edge=forward(facing)
 				fleet[v].rotation.x+=atan((ridge.level(pos+edge)-ridge.level(pos-edge))*.5)
@@ -550,6 +577,7 @@ func animate(dt):
 			if fleet[v].has_meta("screw"):fleet[v].get_meta("screw").rotate_z(dt*(1.9+speed*2.7))
 			fleet[v].rotation.z=-rudder*clampf(speed*.006,-.08,.21)+.032*sin(clock*1.7+pos.x*.42)
 			fleet[v].rotation.x=.023*sin(clock*1.9+pos.y*.45)+speed*.0015
+			shore.trim(fleet[v],pos,v,facing)
 	if not test and v in CARS:powertrain.tick(v,dt)
 	if not test and is_boat(v) and not blue.seated and not engine.playing:engine.play()
 	if (v<0 or blue.seated) and engine.playing:engine.stop()
@@ -623,7 +651,14 @@ func animate(dt):
 	var focus=ground(pos,1.62+jump if v<0 else (3.4 if v in [5,13] else 1.65))
 	var right=ground(forward(yaw+PI/2))
 	var view=ground(forward(yaw))*cos(pitch)-Vector3.UP*sin(pitch)
-	if v<0:focus+=right*.58
+	if shore.swimming:
+		focus.y=.04+shore.splash*2.-shore.depth if shore.afloat() else player.position.y+1.53
+		if shore.depth>.33:
+			cam.position=focus-view*3.4
+			cam.position.y=clampf(cam.position.y,-shore.bottom(Vector2(cam.position.x,cam.position.z))-.16,-.86)
+			cam.look_at(focus+view*1.5)
+			return
+	elif v<0:focus+=right*.58
 	var offset=-view*dist
 	for i in range(1,13):
 		if intake>=0:break
@@ -646,6 +681,7 @@ func animate(dt):
 	cam.look_at(focus+view*1.5)
 	patrol.aim()
 func shoot():
+	if shore.swimming or shore.push>0:return
 	if intake>=0 or inside or on_wheel or club.active or v>=0 or shot>0:return
 	shot=.115 if weapon==2 else .24
 	flash=.077
@@ -853,7 +889,10 @@ func self_test():
 	drive(.05,Vector2.UP)
 	assert(pos.y>31)
 	ride(-1)
-	assert(v==-1 and pos.y==14)
+	assert(v==-1 and shore.swimming)
+	for i in 130:drive(.05,Vector2.UP)
+	assert(not shore.swimming and pos.y<18)
+	home()
 	pos=Vector2.ZERO
 	yaw=1.38
 	pitch=.02

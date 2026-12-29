@@ -1,0 +1,80 @@
+extends RefCounted
+var g
+var value=[90,65,75,1,0,65]
+var angle=0.
+var previous=Vector2.ZERO
+var radial=false
+const NAMES=["Общий звук","Двигатели машин","Моторы лодок","Графика","Управление","Чувствительность"]
+func _init(game):
+	g=game
+	for i in 6:value[i]=clampi(g.settings.get_value("controls","v"+str(i),value[i]),0,2 if i in [3,4] else 100)
+	if AudioServer.get_bus_index("Marine")<0:
+		AudioServer.add_bus()
+		AudioServer.set_bus_name(AudioServer.bus_count-1,"Marine")
+	g.engine.bus="Marine"
+	apply()
+func apply():
+	for name in ["Master","Drive0","Drive1","Drive2","Marine"]:
+		var i=0 if name=="Master" else (2 if name=="Marine" else 1)
+		AudioServer.set_bus_volume_db(AudioServer.get_bus_index(name),linear_to_db(maxf(.00001,value[i]*.01)))
+	g.radio.master=value[0]*.01
+	if g.radio.tuner:g.radio.tuner.volume(0 if g.muted else roundi(g.radio.level*g.radio.master))
+	var q=value[3]
+	g.get_viewport().scaling_3d_scale=[.57,.79,1.][q]
+	g.art.sun.shadow_enabled=q!=0
+	g.art.sun.directional_shadow_max_distance=[25.,48.,95.][q]
+	Engine.max_fps=[30,45,60][q]
+func change(i,d):
+	if i in [3,4]:value[i]=posmod(value[i]+d,3)
+	else:value[i]=clampi(value[i]+d*5,10 if i==5 else 0,100)
+	g.settings.set_value("controls","v"+str(i),value[i])
+	g.settings.save("user://options.cfg")
+	apply()
+func menu(h,x,y):
+	for i in 6:
+		var row=y+i*61.
+		h.label(x,row+32,NAMES[i],20,h.ICE)
+		h.button("cfg-"+str(i),x+285,row,72,49,"−")
+		h.button("cfg+"+str(i),x+612,row,72,49,"+")
+		var title=str(value[i])+"%"
+		if i==3:title=["Низкая","Средняя","Высокая"][value[i]]
+		if i==4:title=["Руль","Стрелки","Джойстик"][value[i]]
+		h.label(x+357,row+30,title,19,h.MINT,255)
+		if i not in [3,4]:
+			h.rect(x+380,row+41,208,4,h.INK,2)
+			if value[i]>0:h.rect(x+380,row+41,2.08*value[i],4,h.MINT,2)
+	h.button("menu",x,y+372,332,58,"Назад")
+	h.button("audio",x+346,y+372,338,58,"Включить звук" if g.muted else "Выключить звук")
+func steer(pt,start):
+	var gain=.46+value[5]*.012
+	if value[4]==1:return signf(pt.x)
+	if start:
+		previous=pt
+		radial=pt.length()>54.
+		angle=g.rudder
+	elif radial and pt.length()>25. and previous.length()>25.:
+		angle+=previous.angle_to(pt)*gain*.72
+	elif not radial:angle+=(pt.x-previous.x)*gain/107.
+	previous=pt
+	angle=clampf(angle,-1.,1.)
+	return signf(angle)*smoothstep(.028,1.,absf(angle))
+func draw(h,p):
+	if value[4]==1:
+		for s in [-1,1]:
+			var q=p+Vector2(29+s*82,0)
+			h.rect(q.x-75,q.y-66,150,132,h.MINT if s*h.joy.x>0 else h.INK,24)
+			h.draw_polyline(PackedVector2Array([q+Vector2(-16*s,-30),q+Vector2(16*s,0),q+Vector2(-16*s,30)]),h.ICE,10,true)
+		return
+	h.draw_circle(p,119.,Color("09182e87"))
+	var rot=g.rudder*1.52
+	h.ring(p,102.,Color("7e96a9"),26.)
+	h.ring(p,102.,Color("121f2b"),21.)
+	h.ring(p,94.,Color("556572"),2.)
+	for a in [-.11,PI+.11,PI*.5]:
+		var spoke=Vector2.RIGHT.rotated(a+rot)
+		h.draw_line(p,p+spoke*98,Color("abb6bf"),23,true)
+		h.draw_line(p,p+spoke*96,Color("233748"),16,true)
+	h.draw_circle(p,43,Color("111e2a"))
+	h.ring(p,41.,Color("8193a6"),2.)
+	h.label(p.x-40,p.y+6,"SCM",17,h.ICE,80)
+	h.draw_arc(p,102,rot-1.67,rot-1.47,12,h.WARM,19,true)

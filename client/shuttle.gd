@@ -1,0 +1,163 @@
+extends RefCounted
+const WHITE=Color("dfded5")
+const TILE=Color("b1b8bf")
+const HOT=Color("f47521")
+const DARK=Color("253443")
+const EDGE=Color("48596a")
+const INK=Color("101923")
+const GLASS=Color("183950")
+const AX=Basis(Vector3.RIGHT,PI*.5)
+var a
+var model=Node3D.new()
+var gear=Node3D.new()
+var port=Node3D.new()
+var ramp
+var glow=[]
+var fans=[]
+var suit
+func _init(g):
+	a=g.art
+	g.add_child(model)
+	model.name="Meridian"
+	model.add_child(gear)
+	g.add_child(port)
+	port.hide()
+	var last=[]
+	# Section stations from the chin to the rectangular cargo lock.
+	for row in [[-12.,.09,-.94,-.84],[-11.3,.83,-1.12,-.48],[-9.,1.4,-1.24,.04],[-6.3,1.83,-1.34,1.58],[-4.,2.,-1.42,1.62],[-1.,2.15,-1.48,1.69],[3.,2.19,-1.42,1.74],[6.,2.09,-1.36,1.65],[8.,1.91,-1.24,1.55]]:
+		var ring=[]
+		for uv in [[-.71,0],[.71,0],[1,.18],[1,.55],[.78,.93],[.58,1],[-.58,1],[-.78,.93],[-1,.55],[-1,.18],[-.71,0]]:
+			var p=Vector3(row[1]*uv[0],lerpf(row[2],row[3],uv[1]),row[0])
+			var j=ring.size()
+			if last and j:
+				var tint=INK if j in [1,2,10] else (TILE if j in [5,7] else WHITE)
+				if row[0] in [-6.3,-4.] and j in range(4,9):tint=GLASS
+				var n=(p-ring[-1]).cross(p-last[j]).normalized()
+				a.quad(last[j-1],last[j],p,ring[-1],tint,n)
+				a.link(p,ring[-1],.022,DARK,5)
+				a.link(p,last[j],.041 if tint==GLASS else .012,DARK,6)
+				if j in [3,9]:
+					for t in [.47,.54]:
+						a.link(last[j-1].lerp(last[j],t),ring[-1].lerp(p,t),.048,HOT if t>.5 else DARK)
+				if j==6 and row[0]==-6.3:a.link(last[j-1].lerp(last[j],.5),ring[-1].lerp(p,.5),.054,INK)
+			ring.append(p)
+		last=ring
+	for s in [-1,1]:
+		for i in 12:
+			var z=7.25-i*1.07
+			a.box(Vector3(.61*s,1.703,z),Vector3(1.16,.16,1.01),WHITE if i%4 else EDGE)
+			for j in 4:
+				a.box(Vector3(.61*s,1.793,z+.14*j-.27),Vector3(.68,.023,.058),EDGE if i%4 else INK)
+		a.link(Vector3(1.14*s,1.67,-4),Vector3(1.14*s,1.83,6.8),.05,DARK)
+		var prev=[]
+		for v in [[1.55,-4.,7.,.47,.36],[4.,-1.61,6.53,.61,.49],[6.8,.47,5.94,.39,.39],[9.3,3.2,5.62,-.09,.21],[10.,4.18,5.45,-.58,.13]]:
+			var section=[]
+			for b in [[0,0],[.065,.4],[.26,.55],[.66,.47],[1,.1],[1,-.12],[.45,-.49],[.085,-.33],[0,0]]:
+				var p=Vector3(s*v[0],v[3]+b[1]*v[4],lerpf(v[1],v[2],b[0]))
+				var j=section.size()
+				if j and prev:
+					var n=(prev[j]-p).cross(section[-1]-p).normalized()
+					a.quad(prev[j-1],prev[j],p,section[-1],HOT if v[0]==10. else (DARK if j in [1,5,6,7,8] else WHITE),n*signf(n.y)*(1 if j<=4 else -1))
+					a.link(p,prev[j],.019,EDGE,5)
+					a.link(p,section[-1],.017,EDGE,5)
+				section.append(p)
+			prev=section
+		var fin=Vector3(s*2.7,.74,2.1)
+		var tip=fin+Vector3(s*1.95,3.27,3.87)
+		for offset in [Vector3.LEFT*.098,Vector3.RIGHT*.098]:
+			var p=fin+offset
+			var q=tip+offset
+			a.quad(p,q,q+Vector3.BACK*1.18,p+Vector3.BACK*4.55,WHITE,Vector3.RIGHT*signf(offset.x))
+			a.link(p,q,.128,DARK)
+			a.link(q,q+Vector3.BACK*1.18,.117,HOT)
+			a.link(q+Vector3.BACK*.91,p+Vector3.BACK*3.89,.023,EDGE)
+		var hub=Vector3(s*3.17,-.27,0)
+		for v in [[-2.6,.27,1.39,TILE],[-2.37,.18,1.4,HOT],[-2.17,.23,1.41,EDGE],[.68,5.49,1.37,WHITE],[4.27,1.77,1.4,TILE],[5.3,.37,1.47,DARK],[5.61,.17,1.46,HOT],[6.7,2.1,1.38,EDGE],[8.02,.58,1.26,INK]]:
+			a.tube(hub+Vector3.BACK*v[0],v[2],v[1],v[3],AX,36)
+		for j in 24:
+			var rot=Basis(Vector3.BACK,TAU*j/24.)
+			var radial=rot*Vector3.UP
+			a.box(hub+radial*1.36+Vector3.BACK*6.79,Vector3(.321,.09,1.95),DARK if j%3 else EDGE,rot)
+			a.link(hub+radial*1.39-Vector3.BACK*2.,hub+radial*1.39+Vector3.BACK*4.9,.015,EDGE,5)
+			a.link(hub+radial*1.39+Vector3.BACK*7.7,hub+radial*1.22+Vector3.BACK*8.46,.04,TILE,6)
+		for z in [-2.76,8.35]:
+			a.tube(hub+Vector3.BACK*z,1.2,.09,INK,AX,36)
+			a.tube(hub+Vector3.BACK*(z+.079*signf(z)),.94,.09,DARK,AX,36)
+		a.box(Vector3(1.68*s,.06,8.),Vector3(.39,2.45,.19),INK)
+		for j in 3:a.box(Vector3(1.68*s,.84-j*.81,8.13),Vector3(.13,.21,.08),HOT)
+		# Equipment bays, ribbed deck, grab bars and recessed cabin lighting.
+		for i in 9:
+			var z=7.2-1.41*i
+			a.box(Vector3(1.51*s,.12,z),Vector3(.19,2.52,1.43),INK)
+			for j in 3:
+				var p=Vector3(1.39*s,-.62+j*.77,z)
+				a.box(p,Vector3(.16,.71,1.24),TILE if j==2 else EDGE)
+				a.box(p-Vector3.RIGHT*.093*s,Vector3(.045,.31,.74),DARK)
+				for k in 4:a.box(p+Vector3(-.12*s,.058*k-.11,0),Vector3(.024,.024,.52),INK)
+			a.link(Vector3(1.24*s,-.88,z+.61),Vector3(1.24*s,1.12,z+.61),.043,HOT)
+			a.box(Vector3(1.08*s,1.29,z),Vector3(.5,.12,1.4),TILE)
+			a.box(Vector3(.84*s,-.973,z),Vector3(.049,.021,1.19),HOT)
+		for j in 7:a.link(Vector3(.22*s+j*.105*s,-1.,-5.),Vector3(.22*s+j*.105*s,-1.,7.97),.009,INK,5)
+		a.box(Vector3(.84*s,.11,-4.88),Vector3(1.61,2.47,.15),EDGE)
+		a.box(Vector3(.61*s,.37,-4.77),Vector3(.79,1.09,.06),INK)
+		a.box(Vector3(.61*s,.37,-4.71),Vector3(.68,.96,.08),GLASS)
+		a.box(Vector3(.117*s,.16,-4.68),Vector3(.055,2.4,.05),HOT)
+	a.box(Vector3(0,-1.094,1.5),Vector3(3.24,.18,13),EDGE)
+	a.box(Vector3(0,1.4,1.5),Vector3(3.18,.145,13),DARK)
+	a.part(model).name="PressureHull"
+	for i in 9:
+		a.box(Vector3(0,1.32,7.2-1.41*i),Vector3(.41,.069,1.22),WHITE)
+	a.part(model).material_override=a.bulb_material("fff3db")
+	for s in [-1,1]:
+		var hub=Vector3(s*3.17,-.27,0)
+		for j in 22:
+			var rot=Basis(Vector3.BACK,TAU*j/22.)
+			a.box(rot*Vector3.UP*.66,Vector3(.14,.94,.055),EDGE,rot*Basis(Vector3.UP,.76))
+		a.blob(Vector3.ZERO,Vector3(.31,.31,.31),INK,16)
+		fans.append(a.part(model,hub-Vector3.BACK*2.91))
+		for q in [[1.06,5.6,"fe7240"],[.79,6.3,"ffd3ad"],[.56,6.68,"fff9f5"]]:
+			a.tube(Vector3.BACK*q[1]*.5,q[0],q[1],WHITE,AX,26,.016)
+			var plume=a.part(model,hub+Vector3.BACK*8.48)
+			plume.material_override=a.bulb_material(q[2])
+			glow.append(plume)
+	for i in 2:
+		for j in 3:
+			var p=Vector3((i-.5)*1.46,.41+.798*j,0)
+			a.box(p,Vector3(1.43,.78,.14),INK)
+			a.box(p,Vector3(1.19,.57,.181),TILE)
+			for k in 6:a.box(p+Vector3(.143*k-.36,0,.101),Vector3(.069,.31,.026),EDGE)
+	ramp=a.part(model,Vector3(0,-1.,8.02))
+	for x in [-2.7,0.,2.7]:
+		var p=Vector3(x,-2.,3.4 if x else -8.2)
+		a.link(p,p+Vector3.UP*1.28,.116,EDGE)
+		a.link(p,p+Vector3(0,1.,1.13),.082,TILE)
+		for s in [-1,1]:
+			a.tube(p+Vector3.RIGHT*s*.17,.41,.275,INK,Basis(Vector3.BACK,PI/2),24)
+			a.tube(p+Vector3.RIGHT*s*.17,.216,.29,TILE,Basis(Vector3.BACK,PI/2),20)
+	a.part(gear)
+	for x in range(-4,5):
+		for z in range(-5,5):
+			a.box(Vector3(x*5,-.51,z*5),Vector3(4.976,1.,4.98),EDGE if (x+z)%2 else Color("506174"))
+	for s in [-1,1]:
+		for j in 55:a.box(Vector3(22.11*s,.01,-27+j*.9),Vector3(.57,.04,.68),HOT if j%2 else INK)
+		a.box(Vector3(s*8,.012,0),Vector3(.14,.054,29),WHITE)
+		a.box(Vector3(s*15,2,-23),Vector3(12,4,5),TILE)
+		for j in 7:a.box(Vector3(s*(10+j*1.58),2.6,-20.4),Vector3(1.19,.78,.22),GLASS)
+	a.part(port)
+	suit=a.person(0,[2,0,0,3],true)
+	g.add_child(suit)
+	for q in suit.get_meta("sk").get_children():
+		if q is MeshInstance3D and q.material_override:
+			q.material_override.albedo_color=WHITE
+	a.blob(Vector3(0,1.64,0),Vector3(.236,.265,.245),WHITE,24)
+	a.blob(Vector3(0,1.64,-.121),Vector3(.216,.178,.192),GLASS,24)
+	a.box(Vector3(0,1.19,.235),Vector3(.43,.58,.21),TILE)
+	for i in 4:a.box(Vector3(0,1.07+i*.082,.353),Vector3(.32,.048,.03),EDGE)
+	a.part(suit)
+	suit.hide()
+func frame(t,burn,opening):
+	ramp.rotation.x=2.19*opening
+	for i in glow.size():
+		glow[i].visible=burn>.01
+		glow[i].scale.z=burn*(1.+.054*sin(t*33+i))
+	for fan in fans:fan.rotation.z=t*19.

@@ -13,7 +13,15 @@ func run():
 	for j in 3:
 		h.trigger("island")
 		h.trigger("boardplane")
-		for i in 230:f.tick(.05)
+		assert(f.phase==f.BAY)
+		h.trigger("launch")
+		for i in 425:f.tick(.05)
+		h.trigger("walk")
+		f.tick(.05)
+		assert(f.phase==f.DECK and f.ship.suit.visible)
+		h.trigger("reenter")
+		h.trigger("launch")
+		assert(f.chart)
 		assert(f.phase==f.SPACE)
 		h.trigger("pick"+str(j))
 		h.trigger("land")
@@ -24,7 +32,7 @@ func run():
 			if f.ready():break
 		assert(f.ready())
 		h.trigger("land")
-		for i in 402:
+		for i in 510:
 			if not f.phase:break
 			f.tick(.05)
 		assert(not f.phase and g.pos.distance_to(f.FIELD[j])<9 and g.legal(g.pos))
@@ -169,5 +177,64 @@ func run():
 		assert(g.legal(Vector2(1248,z)))
 	for x in range(1050,1847):
 		assert(g.legal(Vector2(x,-976)))
+	g.home()
+	g.traffic_points.clear()
+	for k in g.CARS:
+		g.set_vehicle(k)
+		assert(g.fleet[k].get_meta("wheels").size()==4)
+		g.pos=Vector2(24,-7.95)
+		g.facing=0.
+		g.speed=1.5
+		for i in 10:g.drive(.05,Vector2(0,-.08))
+		assert(g.pos.y>=-8.5 and g.shore.hop==0.)
+		g.pos.y=-7.95
+		g.speed=18.
+		g.drive(.05,Vector2.UP)
+		assert(g.pos.y< -8.5 and g.shore.hop>0.)
+		for i in 14:g.drive(.05,Vector2.ZERO)
+		assert(g.pos.y>=-14.71 and g.shore.hop==0.)
+	g.home()
+	g.set_vehicle(3)
+	g.pos=Vector2(45,34)
+	g.facing=0.
+	g.speed=14.
+	for i in 62:g.drive(.05,Vector2.UP)
+	assert(g.pos.y<26 and g.pos.y>24 and absf(g.speed)<.01)
+	h.trigger("exit")
+	for i in 18:g.drive(.05,Vector2.ZERO)
+	assert(g.shore.swimming and not g.shore.afloat() and g.shore.near())
+	h.trigger("reboard")
+	for i in 24:g.drive(.05,Vector2.ZERO)
+	assert(g.v==3 and g.pos.y>27)
+	h.trigger("exit")
+	for i in 20:g.drive(.05,Vector2.ZERO)
+	for i in 80:g.drive(.05,Vector2.DOWN)
+	assert(g.shore.afloat())
+	h.bindings[8]="down"
+	for i in 25:g.drive(.05,Vector2.ZERO)
+	h.bindings.clear()
+	assert(g.shore.depth>1. and g.blue.sea.water)
+	for i in 194:g.drive(.05,Vector2.UP)
+	assert(not g.shore.swimming and not g.blue.sea.water and g.pos.y<18)
+	for k in g.BOATS:
+		g.set_vehicle(k)
+		g.facing=PI
+		g.pos=Vector2(600,244)
+		g.speed=14.
+		for i in 125:g.drive(.05,Vector2.UP)
+		assert(g.shore.sandy(g.pos))
+		h.trigger("exit")
+		for i in 90:g.drive(.05,Vector2.UP)
+		assert(not g.shore.swimming and g.flight.metric(g.pos)<.96)
+	g.home()
+	g.set_vehicle(6)
+	h.panel("")
+	g.controls.value[4]=0
+	h.press(0,h.joystick()+Vector2.UP*96,true)
+	h.drag(0,h.joystick()+Vector2.RIGHT*96,Vector2(96,96))
+	assert(h.joy.x>.7 and h.joy.y==0.)
+	h.press(0,Vector2.ZERO,false)
+	assert(h.joy==Vector2.ZERO)
+	print("SHORE_AND_CONTROLS_OK")
 	print("EXPEDITION_OK")
 	quit()

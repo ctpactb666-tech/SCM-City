@@ -9,13 +9,10 @@ out=root/"client/models"
 out.mkdir(exist_ok=True)
 src.mkdir(exist_ok=True)
 sources={
-    'flare': ('https://media.githubusercontent.com/media/TencentYoutuResearch/Palm-Applications/main/palm-racer/web/public/models/ferrari_laferrari.glb','ef5f91ca4dc540744d22b297cd91bd71981498a80df6e36a9fad5b1827092553'),
     'carlos_casual': ('https://raw.githubusercontent.com/memoriesrohit/avatar-studio/main/models/carlos_casual.glb','bcead6bb0a809852d237194a561a4586de44eae186ba7f602ffda8b5c94dc99b'),
     'james_formal': ('https://raw.githubusercontent.com/memoriesrohit/avatar-studio/main/models/james_formal.glb','fd83451d515bec36c37d708bda48ef794e0bc31e47dfe5d2769837e0df29c30e'),
     'hannah_casual': ('https://raw.githubusercontent.com/memoriesrohit/avatar-studio/main/models/hannah_casual.glb','e3e12496b3f50a45d67e36e0e20e5f3c8891249381f2905f0b3e0582af39fa69'),
     'mia_smart': ('https://raw.githubusercontent.com/memoriesrohit/avatar-studio/main/models/mia_smart.glb','3abfa3aa9916171b711fcef9012ecf849e9ee93e7cfa030eb669492f8a5cf674'),
-    'defender': ('https://raw.githubusercontent.com/aditya-bansal-7/Land-Rover-Website-Reimagine/main/public/land_rover_defender_-_edition_grasmere_green%20%281%29.glb','ca88b503bd83acf64bc13f7ea929efc9f0c06d24ad80bcf6aa5c960f33a6814d'),
-    'truck': ('https://raw.githubusercontent.com/vinayanand3/jeep-threejs-3d/main/rivian_r1t_2022_free.glb','2dd5716e71dadf9847747539caab78162a0974b4c947016d918bbf7c5968c8a8'),
     'coupe': ('https://raw.githubusercontent.com/lukaizj/car-mod-saas/main/public/models/bmw-m4.glb','913ac951ba2645777c91393b86aed2def2433a807e57e626b203908aa474b8fb'),
     'sport': ('https://raw.githubusercontent.com/aditya-bansal-7/Land-Rover-Website-Reimagine/main/public/models/range_rover_sport_2018.glb','30be280e7de7e31fcdc2489fc5ca211c6103a22b1a63c6ebe80e3260dcc80319'),
     'gt': ('https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/CarConcept/glTF-Binary/CarConcept.glb','c272098089d78c5cd9fd9f24ff50ee8acf8d932c55f2d55fc10adb6c8998966b'),

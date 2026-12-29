@@ -45,6 +45,15 @@ func input_axis():
 	keys+=Vector2(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)),int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W)))
 	return (keys+joy).limit_length()
 func trigger(key):
+	if key=="settings":
+		panel(key)
+		return
+	if key.begins_with("cfg"):
+		g.controls.change(int(key.right(1)),1 if key[3]=="+" else -1)
+		return
+	if key=="reboard":
+		g.shore.board()
+		return
 	if key in ["phone","deliver_car","pickup","stash","find_car","car_page"] or key.begins_with("my_car"):
 		g.phone.cmd(key)
 		return
@@ -216,7 +225,8 @@ func trigger(key):
 		"jump":action="jump"
 		"exit":g.ride(-1)
 		"quick":
-			if g.phone.close_enough():g.phone.enter()
+			if g.shore.near():g.shore.board()
+			elif g.phone.close_enough():g.phone.enter()
 			elif g.pos.y>=10 and g.flight.metric(g.pos)>1.:g.ride(3)
 			elif g.parked>=0:g.phone.open()
 			else:g.ride(g.last_car)
@@ -241,7 +251,7 @@ func press(idx,pt,on):
 	if not on:
 		var b=bindings.get(idx,"")
 		if b=="dial":g.radio.remember()
-		if b=="joy":joy=Vector2.ZERO
+		if b in ["joy","steer"]:joy=Vector2.ZERO
 		if b=="fire":fire=false
 		if b=="brake":brake=false
 		bindings.erase(idx)
@@ -265,12 +275,18 @@ func press(idx,pt,on):
 	if page=="shop":bindings[idx]="spin"
 	if page!="":return
 	if not g.on_wheel and pt.x<size.x*.38 and pt.y>size.y*.46:
+		if g.v>=0 and not g.flight.phase and not g.blue.seated and g.controls.value[4]!=2:
+			if "steer" in bindings.values():return
+			bindings[idx]="steer"
+			joy=Vector2(g.controls.steer(pt-joystick(),true),0)
+			return
 		bindings[idx]="joy"
 		joy=((pt-joystick())/82.).limit_length()
 	else:bindings[idx]="look"
 func drag(idx,pt,delta):
 	match bindings.get(idx,""):
 		"dial":g.radio.pick(pt,size)
+		"steer":joy=Vector2(g.controls.steer(pt-joystick(),false),0)
 		"joy":joy=((pt-joystick())/82.).limit_length()
 		"spin":
 			g.spin+=delta.x*.011
@@ -445,6 +461,20 @@ func play():
 		return
 	var w=size.x
 	var h=size.y
+	if g.shore.swimming:
+		draw_circle(joystick(),90,INK)
+		draw_circle(joystick()+joy*62,33,MINT)
+		rect(30,26,390,84,INK)
+		var s=g.shore
+		var deep=s.bottom(g.pos)
+		label(49,60,("Вплавь" if s.afloat() else "По дну")+"   /   Глубина %.1f м"%deep,21,MINT)
+		label(49,89,"Воздух %d с   •   Погружение %.1f м"%[ceili(s.breath),s.depth] if s.depth>.1 else "Иди к берегу или плыви на глубину",18)
+		if deep>1.5:
+			button("down",w-225,h-204,192,72,"Нырнуть")
+			button("up",w-225,h-292,192,72,"Всплыть")
+		button("menu",w-185,28,151,64,"Меню")
+		if g.shore.near():button("reboard",w-275,h-117,242,80,"На борт" if s.afloat() else "Сесть за руль",MINT,INK)
+		return
 	if g.on_wheel:
 		var left=ceili(g.PERIOD-g.ride_time)
 		rect(32,28,351,78,INK)
@@ -497,17 +527,12 @@ func play():
 	if g.v<0 and not g.inside:button("shop",w-264,106,135,54,"Автосалон",INK,ICE,18)
 	button("menu",w-118,106,86,54,"Меню",INK,ICE,18)
 	var joypos=joystick()
-	draw_circle(joypos,92.,Color("09182e87"))
-	ring(joypos,92.,Color("f8ffffae"),3)
-	ring(joypos,56.,Color("ffffff44"))
-	if g.v<0:draw_circle(joypos+joy*62,35.,Color("e8ffffc9"))
+	if g.v>=0 and g.controls.value[4]!=2:g.controls.draw(self,joypos)
 	else:
-		ring(joypos,72.,Color("dae9edf0"),10)
-		for a in [0.,PI,PI/2]:
-			var end=joypos+Vector2.RIGHT.rotated(a+g.rudder*1.35)*68.
-			draw_line(joypos,end,ICE,9,true)
-		draw_circle(joypos,24.,INK)
-		draw_circle(joypos-Vector2.DOWN.rotated(g.rudder*1.35)*73.,8.,WARM)
+		draw_circle(joypos,92.,Color("09182e87"))
+		ring(joypos,92.,Color("f8ffffae"),3)
+		ring(joypos,56.,Color("ffffff44"))
+		draw_circle(joypos+joy*62,35.,Color("e8ffffc9"))
 	if g.inside:
 		button("visit",w-211,h-110,179,73,"На улицу")
 		if g.house>=0:
@@ -520,7 +545,7 @@ func play():
 		if g.display_car()>=0:button("view",w-211,h-204,179,74,"Осмотр",MINT,INK)
 		return
 	if g.v<0:
-		if not g.online and g.pos.distance_to(g.flight.PAD)<18:button("boardplane",w*.5-157,h-165,314,72,"На орбиту",WARM,INK,23)
+		if not g.online and g.pos.distance_to(g.flight.PAD)<18:button("boardplane",w*.5-157,h-165,314,72,"В космоплан",WARM,INK,23)
 		if g.pos.distance_to(g.club.DOOR)<5.:button("pulse",w/2-130,h-157,260,64,"Войти в PULSE",MINT,INK)
 		if g.blue.on_pier(g.pos):
 			button("summon",w/2-132,h-230,264,60,"Сменить судно")
@@ -544,6 +569,7 @@ func play():
 				rect(cross.x-25+j*17,cross.y-38,15,5,RED if j<g.hp_list[g.target] else INK,2)
 		draw_circle(cross,3,ICE)
 		ring(cross,12.,ICE,1.7)
+		if g.shore.near():button("reboard",w*.5-173,h-166,346,64,"Оттолкнуть и сесть",MINT,INK)
 		if g.phone.close_enough():
 			button("pickup",w-345,h-100,157,63,"За руль",MINT,INK)
 		elif not g.blue.on_pier(g.pos):
@@ -615,6 +641,7 @@ func dialog():
 	button("",x+550,y-3,140,51,"Закрыть",Color("273a4e"),ICE,18)
 	y+=74
 	match page:
+		"settings":g.controls.menu(self,x,y)
 		"resume":
 			button("",x,y+133,690,74,"Продолжить",MINT,INK)
 			button("audio",x,y+234,690,74,"Включить звук" if g.muted else "Выключить звук")
@@ -679,7 +706,7 @@ func dialog():
 			button("map",x,y+182,337,64,"Карта",Color("233c54"))
 			button("stores",x+353,y+182,337,64,"Магазины",Color("233c54"))
 			button("help",x,y+262,337,64,"Как играть",Color("233c54"))
-			button("audio",x+353,y+262,337,64,"Включить звук" if g.muted else "Выключить звук",Color("233c54"))
+			button("settings",x+353,y+262,337,64,"Настройки",Color("295268"),MINT)
 			button("backup",x,y+355,337,62,"Перенос прогресса",Color("314d62"))
 			button("season",x+353,y+355,337,62,("Авто • " if g.flight.world.setting<0 else "Сезон • ")+g.flight.world.SEASONS[g.flight.world.season]+"  ›",Color("314d62"))
 		"backup":

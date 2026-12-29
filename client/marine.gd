@@ -45,7 +45,7 @@ func board():
 	var h=art.HULL[g.v]
 	deck=Node3D.new()
 	boat.add_child(deck)
-	seat=Vector3(.48*h[1],h[2]-.51,.165*h[0]) if g.v!=5 else Vector3(.58,h[2]+2.69,.84)
+	seat=Vector3(.48*h[1],.93*h[2]-.51,.165*h[0]) if g.v!=5 else Vector3(.48*h[1],.93*h[2]+1.43,.84)
 	if g.v in [12,13]:seat=Vector3(.48*h[1],.93*h[2]-.51+(2.15 if g.v==13 else 0.),1.38 if g.v==13 else .11*h[0])
 	if g.v==11:seat=Vector3(0,-.093,.27)
 	var hub=seat+Vector3(0,1.39,-.52)
@@ -276,7 +276,7 @@ func pier_tick():
 		var obj=moored[i]
 		obj.position=Vector3([-53.,-62.,-63.][i],-.31+.054*sin(g.clock*1.8+i),[33.,23.,31.][i])
 		obj.rotation=Vector3(0,PI,.024*sin(g.clock*1.71+i))
-		obj.visible=g.pos.distance_to(Vector2(-58,32))<185 and not g.is_boat(g.v)
+		obj.visible=(i!=0 or g.shore.anchor!=chosen) and g.pos.distance_to(Vector2(-58,32))<185 and not g.is_boat(g.v)
 func pier():
 	g.home()
 	g.pos=Vector2(-58,17.6)

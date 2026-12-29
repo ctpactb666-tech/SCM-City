@@ -178,161 +178,15 @@ func world():
 			for l in [19,24]:
 				tube(Vector3(j+i,.05,l),.23,1.6,Color("714533"))
 	for j in range(-470,480,16):
-		if abs(j-119)<9:continue
+		if abs(j-119)<9 or (9<fposmod(j,96) and fposmod(j,96)<87 and abs(j+58)>9):continue
 		box(Vector3(j,.24,18),Vector3(15,.32,.5),Color("ffe3bc"))
 	part(scene)
 	mountains()
 func vehicle(k,road=false):
-	if k in [12,13]:return preload("res://cruiser.gd").new().build(self,k)
 	if k==11:return jetski()
-	if k in [0,1,2,6,7,10]:return auto_model(k,road)
-	var parent=Node3D.new()
-	var key="v"+str(k)
-	var col=[Color("f35236"),Color("ffc037"),Color("26dcd5"),Color("ff862f"),Color("48cbee"),Color("fbf6df"),null,null,Color("d72419"),Color("214d45")][k]
-	var dark=Color("152335")
-	var glass=Color("24465a")
-	var white=Color("fffadd")
-	if not cache.has(key):
-		var l=HULL[k][0]
-		var w=HULL[k][1]
-		var deck=Color("b98253")
-		var metal=Color("b6ccd6")
-		var navy=Color("10273e")
-		var height=HULL[k][2]
-		var last=[]
-		for j in 35:
-			var u=j/34.
-			var z=l*(u-.5)
-			var b=w*pow(maxf(.0001,1.-pow(1.-u,2.7 if k==8 else (7. if k==9 else 4.))),.85 if k==8 else .64)*(1.-.12*pow(u,5.))
-			var y=height*(1.+.39*pow(1.-u,5.))
-			var row=[]
-			for step in [[-.03,-.39],[.57,-.19],[.89,.16],[.99,.61],[1.,.72],[1.,.94],[1.015,1.],[.89,1.],[0.,1.]]:
-				row.append(Vector3(step[0]*b,step[1]*y,z))
-			if j>0:
-				for side in [-1,1]:
-					var r=Vector3(side,1,1)
-					for i in 8:
-						var a=row[i]*r
-						var d=last[i]*r
-						var c=last[i+1]*r
-						var n=(d-a).cross(c-d).normalized()*side
-						quad(a,d,c,row[i+1]*r,[navy,navy,col if k<5 else white,navy,white,metal,white,deck][i],n)
-						if j==34:quad(a,row[i+1]*r,Vector3(0,row[i+1].y,z),Vector3(0,a.y,z),white,Vector3.BACK)
-					if k==9:
-						link(last[6]*r,row[6]*r,.215,Color("263743"),12)
-						if j%5==1:link(last[6]*r,row[6]*r,.225,Color("d87922"),12)
-					if (j<=17 and k in [3,4]) or k==5:
-						var rail=Vector3.UP*(.52 if k==5 else .28)
-						link(last[7]*r+rail,row[7]*r+rail,.022,metal)
-						if j%4==0:link(row[7]*r,row[7]*r+rail,.023,metal)
-					if k==5 and j in [9,13,17,21,25,29]:
-						tube(Vector3(side*b,y*.813,z),.115,.11,navy,Basis(Vector3.BACK,PI/2),16)
-			last=row
-		var base=Vector3.UP*height
-		for i in range(-5,6):
-			box(base+Vector3(i*w*.142,.008,l*.105),Vector3(.013,.012,l*.76),Color("7c553f"))
-		if k==8:
-			for j in 17:
-				var u=j/34.
-				var b=w*pow(maxf(.0001,1.-pow(1.-u,2.7)),.85)
-				box(base+Vector3(0,.117,l*(u-.5)),Vector3(1.69*b,.24,l/33.),col)
-				box(base+Vector3(0,.246,l*(u-.5)),Vector3(.27*b,.024,l/33.),white)
-			box(base+Vector3(0,.24,.392*l),Vector3(w*1.63,.43,.21*l),col,Basis.IDENTITY,.89)
-			for side in [-1,1]:
-				for j in 7:box(base+Vector3(side*.53,.465,l*.35+j*.111),Vector3(.49,.026,.057),navy)
-				link(Vector3(.57*side,.17,l*.495),Vector3(.57*side,.18,l*.543),.108,metal,18)
-		if k in [3,4,8,9]:
-			for side in [-1,1]:
-				for j in [0,1]:
-					var anchor=base+Vector3(side*w*.83,.059,l*(.28+j*.15))
-					link(anchor,anchor+Vector3(0,0,.18),.024,metal)
-				box(base+Vector3(side*w*.51,.32,.458*l),Vector3(.71*w,.21,.091),navy)
-		if k==9:
-			for side in [-1,1]:
-				link(base+Vector3(side*.92,0,1.72),base+Vector3(side*.92,1.82,1.94),.062,metal)
-				link(base+Vector3(side*.92,0,2.33),base+Vector3(side*.92,1.82,1.94),.052,metal)
-			box(base+Vector3(0,1.84,1.94),Vector3(2.07,.16,.32),navy)
-			link(base+Vector3(0,1.91,1.94),base+Vector3(0,2.86,1.94),.027,metal)
-			for j in range(-2,3):tube(base+Vector3(.38*j,1.88,1.74),.135,.19,white,Basis(Vector3.RIGHT,PI/2),16)
-		for side in [-1,1]:
-			box(base+Vector3(.48*w*side,.23,.17*l),Vector3(w*.58,.35,l*.16),white,Basis.IDENTITY,.93)
-			loft(base+Vector3(.48*w*side,.5,.222*l),[[-.31,w*.31,.14,0],[.22,w*.29,.14,.08],[.34,w*.23,.11,.09],[.35,.01,.01,.09]],Color("cb9562") if k in [3,4] else navy,16)
-			for j in 4:box(base+Vector3(.48*w*side,.35+.078*j,.222*l+.18+j*.014),Vector3(w*.36,.019,.016),metal)
-			box(base+Vector3(.48*w*side,.17,.411*l),Vector3(w*.88,.29,l*.12),Color("f7edda"),Basis.IDENTITY,.91)
-		if k==5:
-			for floor_id in 2:
-				var p=base+Vector3(0,floor_id*1.52,.04*l)
-				var width=w*(.91-floor_id*.16)
-				loft(p,[[0,width,l*.322,0],[.43,width,.31*l,0],[.49,width,.31*l,0]],white,40)
-				loft(p,[[.49,width,.31*l,0],[1.42,width*.82,.23*l,.055*l]],navy,40)
-				loft(p,[[1.42,width*.92,.28*l,.05*l],[1.55,width*.97,.29*l,.05*l],[1.61,.01,.01,.05*l]],white,40)
-				for s in [-1,1]:
-					for a in [-.12,.02,.15]:
-						link(p+Vector3(s*width*sqrt(1.-pow(a/.31,2)),.49,l*a),p+Vector3(s*width*.82*sqrt(1.-pow(a/.31,2)),1.42,l*(.055+a*.23/.31)),.072,white)
-			for side in [-1,1]:
-				box(base+Vector3(.58*side,3.42,.84),Vector3(.73,.38,.72),white)
-				box(base+Vector3(.58*side,3.75,1.2),Vector3(.72,.74,.15),navy)
-			box(base+Vector3(0,3.49,.03),Vector3(1.71,.56,.33),navy)
-			tube(base+Vector3(0,3.8,2.1),.093,1.8,metal)
-			tube(base+Vector3(0,4.2,2.1),.52,.22,white,Basis.IDENTITY,24)
-			for s in [-1,1]:
-				for i in 20:
-					var f=i*.12
-					var p=base+Vector3(s*1.7,.3,4.52+f)
-					link(p,p+Vector3(0,0,.108),.052,metal)
-				link(base+Vector3(s*1.57,3.18,-.91),base+Vector3(s*1.57,3.18,3.2),.034,metal)
-				link(base+Vector3(s*1.44,3.31,2.18),base+Vector3(s*1.44,4.95,2.89),.093,white)
-				blob(base+Vector3(s*.86,.31,-4.57),Vector3(.58,.17,.97),white)
-				for m in 4:
-					box(base+Vector3(s*1.36,3.25,2.91-m*.87),Vector3(.06,.3,.06),white)
-			loft(base+Vector3(0,4.99,2.4),[[0,1.68,1.29,0],[.09,1.73,1.36,0],[.16,1.57,1.28,0]],white,36)
-			for i in 4:box(Vector3(0,.39+i*.24,l*.58-i*.31),Vector3(w*1.64,.18,.39),white)
-		else:
-			box(base+Vector3(0,.26,.02*l),Vector3(1.63*w,.52,.52),white,Basis.IDENTITY,.86)
-			box(base+Vector3(0,.54,.04*l),Vector3(1.45*w,.105,.32),navy)
-			for i in 20:
-				var a=(i-10)*.145
-				var b=a+.145
-				var p=base+Vector3(sin(a)*w*.85,.35,-cos(a)*l*.103)
-				var q=base+Vector3(sin(b)*w*.85,.35,-cos(b)*l*.103)
-				var tilt=Vector3(0,.53,.42)
-				quad(p,q,q+tilt,p+tilt,glass,Vector3(sin(a),.38,-cos(a)).normalized())
-				link(p+tilt,q+tilt,.022,metal)
-				if i%10==0:link(p,p+tilt,.032,metal)
-			for s in [-1,1]:
-				link(base+Vector3(s*w*.91,.06,-.18),base+Vector3(s*w*.91,.07,.29*l),.057,white)
-			for side in ([] if k==8 else ([0] if k==3 else [-1,1])):
-				var motor=Vector3(side*.4,.26,l*.515)
-				loft(motor,[[-.62,.12,.17,0],[.13,.14,.18,0],[.19,.25,.34,0],[.64,.24,.31,-.04],[.7,.02,.02,-.05]],dark,16)
-				tube(motor+Vector3.UP*.43,.26,.043,col)
-		for s in [-1,1]:
-			for i in 4:
-				var p=Vector3(s*w*.43,height+.076,l*(.28+i*.035))
-				blob(p,Vector3(w*.32,.126,l*.023),Color("ebdbb8"),9)
-			for i in 5:
-				link(Vector3(s*w*.136*i,height+.009,.27*l),Vector3(s*w*.136*i,height+.009,.46*l),.009,Color("715035"),5)
-		if k==5:
-			for s in [-1,1]:
-				link(Vector3(s*.97,6.32,2.78),Vector3(s*.84,7.16,3.04),.073,white)
-			tube(Vector3(0,7.22,3.04),.58,.26,white,Basis.IDENTITY,24)
-			tube(Vector3(0,7.19,3.04),.59,.055,navy,Basis.IDENTITY,24)
-			link(Vector3(0,7.32,3.04),Vector3(0,8.48,3.04),.035,metal)
-	var hull=part(parent,Vector3.ZERO,key)
-	hull.name="Hull"
-	parent.name="Yacht" if k==5 else "Boat"
-	var lacquer=paint.duplicate()
-	lacquer.roughness=.29
-	lacquer.metallic=.16
-	hull.material_override=lacquer
-	var axis=Basis(Vector3.RIGHT,PI/2)
-	tube(Vector3.ZERO,.073,.39,dark,axis,14)
-	for i in 3:
-		var rot=Basis(Vector3.BACK,TAU*i/3.)
-		box(rot*Vector3.UP*.147,Vector3(.126,.237,.033),Color("ac9871"),rot*Basis(Vector3.UP,.51),.52)
-	var screw=part(parent,Vector3(0,-.17,HULL[k][0]*.532))
-	screw.name="Propeller"
-	parent.set_meta("screw",screw)
-	return parent
+	if k in CRAFT:return preload("res://cruiser.gd").new().build(self,k)
+	return auto_model(k,road)
+const CRAFT=[3,4,5,8,9,12,13]
 var sun
 var env
 func setup():
@@ -553,6 +407,7 @@ const RADIUS={0:.37,1:.41,2:.38,6:.45,7:.43,10:.38}
 const FINISH={"black":"151c25","grille":"090c11","chrome":"b3c1cd","tyre":"24252a","rim":"88909c","lens":"40546a","lamp":"daefff","rear":"e20a19","amber":"ff940f","glass":"081423"}
 var coat
 func auto_model(k,road):
+	if k in [6,7,10]:return preload("res://coachwork.gd").new().build(self,k,road)
 	var key={0:"coupe",1:"sport",2:"gt",6:"truck",7:"defender",10:"flare"}[k]+("_road" if road else "")
 	if not cache.has(key):cache[key]=load("res://models/"+key+".glb")
 	var car=cache[key].instantiate()
@@ -1074,6 +929,23 @@ func sidearm(k):
 	return node
 
 func archipelago(plots,titles):
+	for x in range(-480,1920,96):
+		if x>=480 and x<960:continue
+		for i in range(9,87,2):
+			var p=Vector3(x+i,.097,19.)
+			if absf(p.x+58)<9 or absf(p.x-119)<17:continue
+			for j in 3:
+				var slope=Vector3(0,-.208,2.)
+				var q=p+j*slope
+				var side=Vector3.RIGHT*2.
+				quad(q,q+side,q+side+slope,q+slope,Color("efca96").darkened(.035*j+.009*sin(i)),Vector3.UP)
+			for j in range(3,22):
+				var z=19.+2*j
+				var q=Vector3(x+i,-.43-(z-24.)*.145-maxf(0.,z-34.)*.34,z)
+				var slope=Vector3(0,-.29-.34*(maxf(0.,z-32.)-maxf(0.,z-34.)),2.)
+				var side=Vector3.RIGHT*2.
+				quad(q,q+side,q+side+slope,q+slope,Color("d4b68c").darkened(.035*sin(i*j)),Vector3.UP)
+	part(scene)
 	var edge=Color("ded1b2")
 	var road=Color("414959")
 	var bay=Vector3(1440,0,-384)
