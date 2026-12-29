@@ -75,6 +75,10 @@ func candidate_slots():
 			var q=Vector2(clampf(p.x+dx,451,749),428. if p.y>407. else 387. if p.y>365. else 353.)
 			if g.flight.metric(q)<.89 and q.distance_to(g.flight.PAD)>16:slots.append([q,PI*.5])
 		return slots
+	var bay=g.ridge.lot_at(p)
+	if bay>=6 and bay in g.properties:
+		slots.append([g.ridge.bay(bay),PI])
+		return slots
 	if p.y< -766 and g.ridge.valid(p,true):
 		for step in [-7.,7.,-14.,14.]:
 			for side in [-1,1]:
@@ -229,7 +233,8 @@ func draw(h):
 	elif cars.size()==1:
 		h.label(x+30,y+343,"Пополнить гараж можно",18,MUTED,350)
 		h.button("shop",x+59,y+365,292,57,"Открыть автосалон",Color("213a4b"),MINT,18)
-	var info="Доставка рядом  •  Бесплатно"
+	var lot=g.ridge.lot_at(g.pos)
+	var info="Гараж виллы  •  "+g.HOMES[lot] if lot>=6 and lot in g.properties else "Доставка рядом  •  Бесплатно"
 	if g.parked>=0:
 		info=g.TITLES[g.parked]+"  •  %d м"%ceili(point().distance_to(g.pos))
 		h.button("find_car",x+23,y+499,176,53,"Показать",Color("20364a"),PALE,18)

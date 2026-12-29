@@ -123,11 +123,24 @@ def actor(name,hero):
   indices=sorted(set(x[k] for x,k in ref))
   d[table]=[d[table][i] for i in indices]
   for x,k in ref:x[k]=indices.index(x[k])
+ # Cap embedded avatar maps before Godot extracts them and builds mipmaps.
+ from PIL import Image
+ from io import BytesIO
+ images={i['bufferView']:i for i in d['images']}
  body=bytearray()
- for v in d['bufferViews']:
+ for idx,v in enumerate(d['bufferViews']):
   o=v.get('byteOffset',0)
   v['byteOffset']=len(body)
-  body.extend(b[o:o+v['byteLength']])
+  content=b[o:o+v['byteLength']]
+  if idx in images:
+   with Image.open(BytesIO(content)) as im:
+    if max(im.size)>1024:
+     im.thumbnail((1024,1024),Image.Resampling.LANCZOS)
+     stream=BytesIO()
+     im.save(stream,format=im.format,quality=94,method=3)
+     content=stream.getvalue()
+     v['byteLength']=len(content)
+  body.extend(content)
   body.extend(b'\0'*(-len(body)%4))
  write(name,d,body)
 

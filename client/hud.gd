@@ -154,6 +154,7 @@ func trigger(key):
 			g.club.style=move_id if move_id!=g.club.style else -1
 			g.club.look=g.yaw+PI
 		"hero":g.change_hero()
+		"carport":g.garage_exit()
 		"facade":
 			g.ridge.preview=not g.ridge.preview
 			g.ridge.arc=0.
@@ -510,6 +511,7 @@ func play():
 	if g.inside:
 		button("visit",w-211,h-110,179,73,"На улицу")
 		if g.house>=0:
+			if g.house>=6 and g.house in g.properties:button("carport",w-211,h-286,179,73,"К гаражу",INK,MINT)
 			if g.house>=6:button("facade",w-211,h-198,179,73,"Внутрь" if g.ridge.preview else "Фасад",INK,MINT)
 			var price=g.VALUES[g.house]
 			var title="Здесь мой дом" if g.residence==g.house else "Сделать домом"
@@ -687,7 +689,7 @@ func dialog():
 			button("copy",x,y+130,335,66,"Скопировать код",MINT,INK)
 			button("paste",x+355,y+130,335,66,"Прочитать из буфера",Color("305169"))
 			if not pending.is_empty():
-				label(x,y+236,"В копии    %d E     ·     Транспорт    %d из 11"%[pending[0],pending[1].size()],20,WARM)
+				label(x,y+236,"В копии    %d E     ·     Транспорт    %d из %d"%[pending[0],pending[1].size(),g.TITLES.size()],20,WARM)
 				label(x,y+269,"Текущий профиль заменится. Задание придётся начать заново.",18,ICE)
 				button("restore",x,y+291,690,59,"Заменить профиль",Color("9d4146"))
 			button("menu",x,y+367,690,58,"Назад",Color("31536a"))

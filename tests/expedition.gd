@@ -146,5 +146,28 @@ func run():
 	g.visit(false)
 	assert(g.legal(g.pos) and g.nearest_plot()==15 and g.phone.request(0))
 	assert(g.fleet[0].position.y>51)
+	h.trigger("return")
+	h.trigger("carport")
+	assert(h.page=="phone" and g.legal(g.pos))
+	h.trigger("deliver_car")
+	assert(g.parked==0 and g.phone.point()==g.ridge.bay(15))
+	g.pos=g.phone.point()+Vector2(0,3.)
+	h.trigger("pickup")
+	assert(g.v==0 and g.legal(g.pos))
+	for j in 35:g.drive(.04,Vector2.UP)
+	assert(g.pos.y>g.ridge.ROAD-7.7)
+	g.ride(-1)
+	var parked_at=g.phone.point()
+	g.inspect_house(15)
+	g.visit(false)
+	assert(g.phone.point()==parked_at)
+	g.home()
+	for z in range(-887,-760):
+		for x in [1514.,1536.,1558.]:
+			assert(g.ground(Vector2(x,z)).y==0.)
+	for z in range(-976,-764):
+		assert(g.legal(Vector2(1248,z)))
+	for x in range(1050,1847):
+		assert(g.legal(Vector2(x,-976)))
 	print("EXPEDITION_OK")
 	quit()

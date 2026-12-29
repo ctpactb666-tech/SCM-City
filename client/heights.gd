@@ -48,14 +48,26 @@ func facade(dt):
 	g.cam.look_at(target)
 func level(pt):
 	if pt.x<1030. or pt.x>1866. or pt.y> -766.:return 0.
-	return HEIGHT*smoothstep(766.,962.,-pt.y)
+	# Keep the entire eastern runway and its verges at sea level.
+	var apron=maxf(absf(pt.x-1536.)-28.,absf(pt.y+824.)-70.)
+	return HEIGHT*smoothstep(766.,962.,-pt.y)*smoothstep(0.,54.,apron)
+func bay(i):
+	return Vector2(g.PLOTS[i]+19.,CENTRE+9.4)
+func lot_at(p):
+	if p.y< -997 or p.y>ROAD-7.:return -1
+	for i in range(6,g.PLOTS.size()):
+		if absf(p.x-bay(i).x)<4.8:return i
+	return -1
 func valid(p,foot):
+	var lot=lot_at(p)
+	if lot>=6 and lot in g.properties and p.y>=CENTRE+(5. if foot else 7.) and absf(p.x-bay(lot).x)<(3.43 if foot else 2.48):return true
 	var m=10.4 if foot else 7.6
 	return (absf(p.x-RAMP)<=m and p.y>=ROAD) or (p.x>=1050 and p.x<=1846 and absf(p.y-ROAD)<=m)
 func terrain_pt(x,z):
 	var h=level(Vector2(x,z))
 	var d=minf(absf(x-RAMP),absf(z-ROAD))
 	if z<=-965. and z>=-1021.:return Vector3(x,HEIGHT-.32,z)
+	if absf(x-1536.)<=32. and z>=-894.:return Vector3(x,-.54,z)
 	var w=smoothstep(12.,61.,d)
 	return Vector3(x,h-.41+w*(6.*sin(x*.057)+5.*sin(x*.12+z*.089)+3.*cos(z*.112)-9.+maxf(0.,-z-1022.)*.55),z)
 func landscape():
@@ -71,7 +83,7 @@ func landscape():
 	for j in 52:
 		var x=1040.+j*16.
 		for z in [-1050.-21.*sin(x*.09),-932.+18.*cos(x*.08),-871.+11.*sin(x*.07)]:
-			if absf(x-RAMP)>21:a.tree(terrain_pt(x,z))
+			if absf(x-RAMP)>21 and (absf(x-1536)>30 or z< -900):a.tree(terrain_pt(x,z))
 	a.part(g).visibility_range_end=460.
 	var asphalt=Color("38414b")
 	for j in 105:
@@ -199,8 +211,17 @@ func build(i):
 	for n in 8:a.box(Vector3(0,.031,14.4+n*.39),Vector3(3.21,.09,.34),STONE)
 	a.box(Vector3(3.71,1.1,14.16),Vector3(4.27,2.18,.27),METAL)
 	for n in range(-16,17):
-		if abs(n)<3 or (n>0 and n<7):continue
+		if abs(n)<3 or (n>=7 and n<=12):continue
 		a.blob(Vector3(n*2,.53,14.1),Vector3(1.55,1.04,1.27),Color("326049").lightened(.073*(n%3)),6)
+	# Recessed carport next to the garden. Driveway joins the upper road.
+	a.box(Vector3(19,-.04,10.43),Vector3(8.7,.11,15.87),Color("727981"))
+	a.box(Vector3(19,1.94,3.8),Vector3(8.7,3.91,.37),wood)
+	a.box(Vector3(19,4.02,7.77),Vector3(9.18,.34,8.52),stucco)
+	a.box(Vector3(19,4.21,7.77),Vector3(9.21,.06,8.55),METAL)
+	for s in [-1,1]:
+		a.box(Vector3(19+s*4.06,1.95,7.74),Vector3(.32,3.9,8.1),METAL)
+		a.box(Vector3(19+s*3.1,.025,8.56),Vector3(.08,.02,6.6),STONE)
+	for n in 17:a.box(Vector3(19,.16+.22*n,4.),Vector3(7.86,.035,.038),METAL)
 	a.part(node).visibility_range_end=350
 	for n in 12:
 		a.box(u+Vector3((n-5.5)*length*.16,6.4,5.64),Vector3(.038,3.41,.039),STONE)
@@ -210,6 +231,7 @@ func build(i):
 	a.box(Vector3(0,5.,8.75),Vector3(2*w,.92,.026),STONE)
 	for s in [-1,1]:a.box(Vector3((w+1.75)*s*.5,2.17,7),Vector3(w-1.75,3.74,.026),STONE)
 	a.part(node).material_override=glass
+	a.box(Vector3(19.,3.79,11.76),Vector3(7.8,.074,.11),BRASS)
 	for y in [4.1,8.31]:
 		a.box(Vector3(0,y,9.21) if y<5 else u+Vector3(0,y,7.24),Vector3(w*2+3 if y<5 else length*2+1,.044,.04),BRASS)
 	a.part(node).material_override=lamps

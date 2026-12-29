@@ -389,6 +389,15 @@ func ride(k):
 	if is_boat(k) and absf(pos.x+58)<4.4 and pos.y<38:pos=Vector2(-53.,33.)
 	if k in [5,13]:pos.y=maxf(33,pos.y)
 	if is_boat(k) and absf(pos.x-119)<16 and pos.y<62:pos.x=101
+	if k in CARS and v<0 and pos.y< -766. and ridge.valid(pos,true):
+		var bay=ridge.lot_at(pos)
+		if bay>=6 and bay in properties:
+			pos=ridge.bay(bay)
+			facing=PI
+		elif absf(pos.y-ridge.ROAD)<12:
+			pos.y=ridge.ROAD+5.
+			facing=PI*.5 if pos.x<1448 else -PI*.5
+		else:pos.x=ridge.RAMP
 	if k>=0 and not is_boat(k) and (v<0 or is_boat(v)) and flight.metric(pos)>1. and pos.y>=-766:
 		var line=pos.snapped(Vector2(96,96))
 		if absf(pos.y-line.y)<absf(pos.x-line.x) or pos.y>9:
@@ -1677,7 +1686,10 @@ func inspect_house(i):
 	if online or on_wheel or i<0 or i>=HOMES.size():return
 	beach.start(-1)
 	hud.panel("")
-	parked=-1
+	if v in CARS:
+		fleet[v].position=ground(pos,.017)
+		fleet[v].rotation.y=-facing
+		parked=v
 	v=-1
 	house=i
 	inside=true
@@ -1685,6 +1697,15 @@ func inspect_house(i):
 	facing=PI
 	set_vehicle(-1)
 	animate(0.)
+	save_game()
+func garage_exit():
+	if house<6 or house not in properties:return
+	var lot=house
+	visit(false)
+	pos=ridge.bay(lot)+Vector2(0,5.7)
+	yaw=0.
+	facing=0.
+	phone.open()
 	save_game()
 func live_here():
 	if house<0 or online:return
