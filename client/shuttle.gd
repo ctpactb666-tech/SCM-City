@@ -14,6 +14,7 @@ var port=Node3D.new()
 var ramp
 var glow=[]
 var fans=[]
+var plume_material
 var suit
 func _init(g):
 	a=g.art
@@ -115,10 +116,13 @@ func _init(g):
 			a.box(rot*Vector3.UP*.66,Vector3(.14,.94,.055),EDGE,rot*Basis(Vector3.UP,.76))
 		a.blob(Vector3.ZERO,Vector3(.31,.31,.31),INK,16)
 		fans.append(a.part(model,hub-Vector3.BACK*2.91))
-		for q in [[1.06,5.6,"fe7240"],[.79,6.3,"ffd3ad"],[.56,6.68,"fff9f5"]]:
+		for q in [[1.09,7.2]]:
 			a.tube(Vector3.BACK*q[1]*.5,q[0],q[1],WHITE,AX,26,.016)
 			var plume=a.part(model,hub+Vector3.BACK*8.48)
-			plume.material_override=a.bulb_material(q[2])
+			if not plume_material:
+				plume_material=ShaderMaterial.new()
+				plume_material.shader=preload("res://plasma.gdshader")
+			plume.material_override=plume_material
 			glow.append(plume)
 	for i in 2:
 		for j in 3:

@@ -279,6 +279,7 @@ func passage(dt):
 		orbit_pose()
 		return
 	if phase==CLIMB:
+		sky.material_override.set_shader_parameter("angle",0.)
 		var s=maxf(0.,t-1.1)
 		var up=smoothstep(3.55,9.,s)
 		jet.position=g.ground(PAD,2.42)+Vector3(7.*s*s,11.*pow(maxf(0.,s-3.1),2.),0)
@@ -325,7 +326,7 @@ func passage(dt):
 		if u>=1.:
 			finish(FIELD[target]+Vector2(6,5))
 			return
-	altitude=jet.position.y
+	altitude=jet.position.y if phase==CLIMB or not sky.visible else maxf(144.,408000.*(1.-smoothstep(.8,5.,t)))
 func finish(pt):
 	space(false)
 	world.alps.hide()

@@ -315,7 +315,8 @@ func _input(e):
 				KEY_SPACE:action="jump"
 				KEY_G:panel("shop")
 				KEY_M:panel("map")
-				KEY_E:trigger("quick" if g.v<0 else "exit")
+				KEY_E:
+					if not g.shore.swimming:trigger("quick" if g.v<0 else "exit")
 
 func rect(x,y,w,h,c,r=16.,border=Color.TRANSPARENT):
 	var box=StyleBoxFlat.new()
@@ -467,13 +468,13 @@ func play():
 		rect(30,26,390,84,INK)
 		var s=g.shore
 		var deep=s.bottom(g.pos)
-		label(49,60,("Вплавь" if s.afloat() else "По дну")+"   /   Глубина %.1f м"%deep,21,MINT)
+		label(49,60,("Прыжок" if s.splash>0 else ("Вплавь" if s.afloat() else "По дну"))+"   /   Глубина %.1f м"%deep,21,MINT)
 		label(49,89,"Воздух %d с   •   Погружение %.1f м"%[ceili(s.breath),s.depth] if s.depth>.1 else "Иди к берегу или плыви на глубину",18)
 		if deep>1.5:
 			button("down",w-225,h-204,192,72,"Нырнуть")
 			button("up",w-225,h-292,192,72,"Всплыть")
 		button("menu",w-185,28,151,64,"Меню")
-		if g.shore.near():button("reboard",w-275,h-117,242,80,"На борт" if s.afloat() else "Сесть за руль",MINT,INK)
+		if g.shore.near() and s.depth<.4:button("reboard",w-275,h-117,242,80,"На борт" if s.afloat() else "Сесть за руль",MINT,INK)
 		return
 	if g.on_wheel:
 		var left=ceili(g.PERIOD-g.ride_time)
@@ -572,7 +573,7 @@ func play():
 		if g.shore.near():button("reboard",w*.5-173,h-166,346,64,"Оттолкнуть и сесть",MINT,INK)
 		if g.phone.close_enough():
 			button("pickup",w-345,h-100,157,63,"За руль",MINT,INK)
-		elif not g.blue.on_pier(g.pos):
+		elif not g.blue.on_pier(g.pos) and not g.shore.near():
 			var water=g.pos.y>=10 and g.flight.metric(g.pos)>1.
 			button("quick",w-345,h-100,157,63,"В лодку" if water else "Вызвать" if g.parked>=0 else "В машину")
 		button("jump",w-173,h-100,141,63,"Прыжок")

@@ -125,7 +125,7 @@ func leave():
 func near():
 	return anchor>=0 and g.pos.distance_to(at)<radius(at,anchor,heading)+4.2 and splash<=0
 func board():
-	if not near() or push>0:return
+	if not near() or push>0 or depth>.4:return
 	if not afloat() and distance(at)<radius(at,anchor,heading)+1.7:
 		launch_from=at
 		push=1.
@@ -187,9 +187,9 @@ func frame(dt):
 		return
 	var u=splash/.72
 	var stroke=g.clock*(5.2 if g.speed>.01 else 2.3)
-	var flat=1.23 if g.speed>.01 or depth>.33 else .51
+	var flat=lerpf(.51,1.34,maxf(smoothstep(0.,2.,g.speed),smoothstep(0.,.5,depth)))
 	p.rotation.x=-flat*(1.-u)
-	p.position.y=lerpf(-2.01+flat*.59-depth,.61,u)+1.14*sin(u*PI)+.061*sin(stroke)
+	p.position.y=lerpf(-.264-1.6*cos(flat)-depth,.61,u)+1.14*sin(u*PI)+.061*sin(stroke)
 	if depth>.33:
 		for i in shoal.size():
 			var a=g.clock*.34+i*2.35
@@ -197,6 +197,7 @@ func frame(dt):
 			var fish=shoal[i]
 			fish.position=g.ground(g.pos+offset,-1.7-depth+sin(a+i)*.76)
 			fish.rotation.y=a-PI*.5
+			fish.get_meta("tail").rotation.y=.43*sin(g.clock*5.7+i)
 			fish.visible=bottom(g.pos+offset)>-fish.position.y
 	for s in ["Left","Right"]:
 		var cycle=stroke+(PI if s=="Left" else 0.)

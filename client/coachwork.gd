@@ -197,5 +197,5 @@ func bumper(s):
 		for end in [-1,1]:
 			for j in 15:
 				var p=Vector3(w*s,r,axle*end)
-				a.link(p+Basis(Vector3.RIGHT,PI*j/15.)*Vector3.BACK*.537,p+Basis(Vector3.RIGHT,PI*(j+1)/15.)*Vector3.BACK*.537,.053,RUBBER)
+				a.link(p+Basis(Vector3.RIGHT,-PI*j/15.)*Vector3.BACK*.537,p+Basis(Vector3.RIGHT,-PI*(j+1)/15.)*Vector3.BACK*.537,.053,RUBBER)
 const WHITE_LED=Color("f1fcff")

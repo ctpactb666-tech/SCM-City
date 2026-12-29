@@ -47,7 +47,7 @@ func menu(h,x,y):
 	h.button("audio",x+346,y+372,338,58,"Включить звук" if g.muted else "Выключить звук")
 func steer(pt,start):
 	var gain=.46+value[5]*.012
-	if value[4]==1:return signf(pt.x)
+	if value[4]==1:return signf(pt.x-29.)
 	if start:
 		previous=pt
 		radial=pt.length()>54.
