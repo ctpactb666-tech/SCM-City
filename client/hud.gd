@@ -469,7 +469,7 @@ func play():
 		var s=g.shore
 		var deep=s.bottom(g.pos)
 		label(49,60,("Прыжок" if s.splash>0 else ("Вплавь" if s.afloat() else "По дну"))+"   /   Глубина %.1f м"%deep,21,MINT)
-		label(49,89,"Воздух %d с   •   Погружение %.1f м"%[ceili(s.breath),s.depth] if s.depth>.1 else "Иди к берегу или плыви на глубину",18)
+		label(49,89,"Восстанови дыхание • отпусти нырок" if s.recovering else ("Воздух %d с   •   Погружение %.1f м"%[ceili(s.breath),s.depth] if s.depth>.1 else "Иди к берегу или плыви на глубину"),18)
 		if deep>1.5:
 			button("down",w-225,h-204,192,72,"Нырнуть")
 			button("up",w-225,h-292,192,72,"Всплыть")

@@ -6,6 +6,7 @@ var g
 var swimming=false # Includes the wading zone
 var depth=0.
 var breath=24.
+var recovering=false
 var shoal=[]
 func bottom(p):
 	var d=distance(p)
@@ -40,6 +41,7 @@ func reset():
 	if swimming:submerge(false)
 	depth=0.
 	breath=24.
+	recovering=false
 	if anchor>=0:g.fleet[anchor].hide()
 	anchor=-1
 	swimming=false
@@ -162,13 +164,18 @@ func tick(dt,stick):
 	var b=bottom(p)
 	var buttons=g.hud.bindings.values()
 	var lift=float("down" in buttons or Input.is_key_pressed(KEY_Q))-float("up" in buttons or Input.is_key_pressed(KEY_E))
-	depth=clampf(depth+dt*(lift*3.6 if breath>0. else -5.),0.,maxf(0.,b-1.19))
+	# Exhaustion overrides held dive input until the swimmer breathes and releases it.
+	if breath<=0.:recovering=true
+	if recovering and depth<=0. and breath>=6. and lift<=0.:recovering=false
+	depth=clampf(depth+dt*(-5. if recovering else lift*3.6),0.,maxf(0.,b-1.19))
 	if depth>.33:breath=maxf(0.,breath-dt)
 	else:breath=minf(24.,breath+dt*6.)
 	submerge(depth>.33)
 
 	g.pos=p
 	if distance(p)<=-1.15 and (p.y>200 or p.y<=18. or strip(p.x)):
+		recovering=false
+		breath=24.
 		swimming=false
 		g.player.rotation.x=0.
 		g.speed=0.

@@ -214,6 +214,10 @@ func run():
 	for i in 25:g.drive(.05,Vector2.ZERO)
 	h.bindings.clear()
 	assert(g.shore.depth>1. and g.blue.sea.water)
+	h.bindings[8]="down"
+	for i in 600:g.drive(.05,Vector2.ZERO)
+	assert(g.shore.depth==0. and not g.blue.sea.water and g.shore.recovering)
+	h.bindings.clear()
 	for i in 194:g.drive(.05,Vector2.UP)
 	assert(not g.shore.swimming and not g.blue.sea.water and g.pos.y<18)
 	for k in g.BOATS:
