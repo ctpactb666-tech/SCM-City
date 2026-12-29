@@ -1,7 +1,7 @@
 extends Node3D
-const TITLES=["Arden S","Terra 4×4","Veloce GT","Лодка Rio","Катер Jet","Яхта Sol","Atlas EV","Ridge 90","Стрела","Риф","Nova R","Вихрь X2"]
-const COST=[0,3600,8400,0,6500,15000,5600,4700,11200,4100,13400,2900]
-const SPEED=[32.,29.,48.,23.,39.,26.,35.,27.,52.,31.,62.,38.]
+const TITLES=["Arden S","Terra 4×4","Veloce GT","Лодка Rio","Катер Jet","Яхта Sol","Atlas EV","Ridge 90","Стрела","Риф","Nova R","Вихрь X2","Лагуна 9","Аврора 17"]
+const COST=[0,3600,8400,0,6500,15000,5600,4700,11200,4100,13400,2900,7800,22500]
+const SPEED=[32.,29.,48.,23.,39.,26.,35.,27.,52.,31.,62.,38.,41.,29.]
 const LAND=[Vector2(96,0),Vector2(192,-96),Vector2(0,-192),Vector2(-192,-96),Vector2(-96,0),Vector2.ZERO]
 const SEA=[Vector2(92,83),Vector2(218,210),Vector2(20,360),Vector2(-182,199),Vector2(-90,75),Vector2(0,37)]
 const TARGETS=[Vector2(25,-5),Vector2(93,-23),Vector2(-48,5),Vector2(4,-93),Vector2(184,-99),Vector2(-94,-112),Vector2(4,-202),Vector2(195,4),Vector2(284,-195),Vector2(-190,3)]
@@ -72,6 +72,23 @@ var driving_time=0.
 var wheel
 var parked=-1
 
+var free_rotation=false
+func configure_display():
+	if OS.get_name()=="Android":
+		DisplayServer.screen_set_orientation(DisplayServer.SCREEN_SENSOR if free_rotation else DisplayServer.SCREEN_LANDSCAPE)
+	adapt_view()
+func adapt_view():
+	var ratio=get_viewport().get_visible_rect().size.aspect()
+	cam.keep_aspect=Camera3D.KEEP_WIDTH if ratio<1. else Camera3D.KEEP_HEIGHT
+	if hud:
+		hud.bindings.clear()
+		hud.fire=false
+		hud.brake=false
+		hud.joy=Vector2.ZERO
+		hud.buttons.clear()
+		hud.queue_redraw()
+	if flight and flight.tilt:flight.zero=flight.gravity()
+var beach
 var flight
 func _ready():
 	test="--test" in OS.get_cmdline_user_args() or "--network-test" in OS.get_cmdline_user_args()
@@ -160,6 +177,7 @@ func _ready():
 	add_child(lights)
 	lights.hide()
 	settings.load("user://options.cfg")
+	beach=preload("res://beach.gd").new(self)
 	flight=preload("res://expedition.gd").new(self)
 	radio=preload("res://radio.gd").new(self)
 	night=settings.get_value("user","night",false)
@@ -173,6 +191,9 @@ func _ready():
 	hud.g=self
 	add_child(hud)
 	hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	free_rotation=settings.get_value("user","rotation",false)
+	get_viewport().size_changed.connect(adapt_view)
+	configure_display()
 	if OS.get_name()=="Android":print("SCM_CITY_READY")
 	if "--test" in OS.get_cmdline_user_args():self_test()
 	if "--network-test" in OS.get_cmdline_user_args():network_test()
@@ -353,7 +374,7 @@ func ride(k):
 		else:pos.y=14
 		facing=0.
 	if is_boat(k) and absf(pos.x+58)<4.4 and pos.y<38:pos=Vector2(-53.,33.)
-	if k==5:pos.y=maxf(33,pos.y)
+	if k in [5,13]:pos.y=maxf(33,pos.y)
 	if is_boat(k) and absf(pos.x-119)<16 and pos.y<62:pos.x=101
 	if k>=0 and not is_boat(k) and (v<0 or is_boat(v)) and flight.metric(pos)>1. and pos.y>=-766:
 		var line=pos.snapped(Vector2(96,96))
@@ -375,8 +396,8 @@ func legal(p):
 	if not is_boat(v) and p.y< -766:return p.y>=-872 and (absf(p.x+288)<20 or absf(p.x-1536)<20)
 	if v<0 and blue.on_pier(p):return true
 	if is_boat(v) and absf(p.x+58)<4.4 and p.y<38:return false
-	if is_boat(v) and absf(p.x-119)<(15 if v==5 else 11) and absf(p.y-45)<(15 if v==5 else 11):return false
-	if is_boat(v):return p.y>=(32 if v==5 else 28) and max(abs(p.x),abs(p.y))<999990.
+	if is_boat(v) and absf(p.x-119)<(15 if v in [5,13] else 11) and absf(p.y-45)<(15 if v in [5,13] else 11):return false
+	if is_boat(v):return p.y>=(32 if v in [5,13] else 28) and max(abs(p.x),abs(p.y))<999990.
 	if 477.5<=p.x and p.x<=962.5:
 		return absf(p.y+96)<8.7 or absf(p.y+576)<8.7
 	if v<0:
@@ -414,12 +435,12 @@ func drive(dt,stick):
 	else:
 		var gas=-stick.y
 		var top=SPEED[v]
-		var accel=[12,10,19,8,14,6,16,10,20,13,24,21][v]
+		var accel=[12,10,19,8,14,6,16,10,20,13,24,21,15,7][v]
 		if hud.fire:gas=1.
 		if hud.brake:gas=-1.
 		if gas*speed<0:accel*=2.6
 		speed=move_toward(speed,top*gas*(.32 if gas<0 else 1.),(accel if abs(gas)>.05 else 5)*dt)
-		var steering=[1.93,1.7,2.1,1.35,1.6,.79,1.5,1.56,1.22,1.91,2.14,2.58][v]
+		var steering=[1.93,1.7,2.1,1.35,1.6,.79,1.5,1.56,1.22,1.91,2.14,2.58,1.34,.72][v]
 		facing+=rudder*dt*steering*clampf(speed*.25,-1,1)
 		dir=forward(facing)
 		if auto_camera<0:yaw=lerp_angle(yaw,facing,minf(1,dt*4.8))
@@ -558,6 +579,7 @@ func animate(dt):
 		traffic[i].visible=point.distance_squared_to(pos)<215*215
 		traffic[i].position=ground(traffic_points[i],.01)
 		traffic[i].rotation.y=-atan2(along.x,-along.y)
+	beach.frame(dt)
 	patrol.tick(dt)
 	if is_boat(v) and blue.frame(dt):return
 	if on_wheel:
@@ -565,8 +587,8 @@ func animate(dt):
 		return
 	var zoom=v<0 and (aiming or shot>-.18) and not inside
 	cam.fov=lerpf(cam.fov,48. if zoom else (62.+absf(speed)*.135 if v in CARS else 65.),minf(1,dt*11))
-	var dist=(1.68 if zoom else (2.45 if house>=0 else 4.4)) if v<0 else (19. if v==5 else (7.2 if v in CARS else (12. if v==8 else (5.55 if v==11 else 9.5))))
-	var focus=ground(pos,1.62+jump if v<0 else (3.4 if v==5 else 1.65))
+	var dist=(1.68 if zoom else (2.45 if house>=0 else 4.4)) if v<0 else (23. if v==13 else 19. if v==5 else (7.2 if v in CARS else (12. if v in [8,12] else (5.55 if v==11 else 9.5))))
+	var focus=ground(pos,1.62+jump if v<0 else (3.4 if v in [5,13] else 1.65))
 	var right=ground(forward(yaw+PI/2))
 	var view=ground(forward(yaw))*cos(pitch)-Vector3.UP*sin(pitch)
 	if v<0:focus+=right*.58
@@ -1101,6 +1123,7 @@ func release():
 	cause=""
 	save_game()
 func home():
+	beach.start(-1)
 	if online:return
 	if on_wheel:disembark()
 	inside=false
@@ -1200,7 +1223,7 @@ func read_profile(code):
 		for j in 4:
 			if not data[7].has(j*4+data[8][j]) or not data[7].has(j*4):return []
 	if data.size()>=14:
-		if not data[9] is Array or not data[13] is Array or data[13].size() not in [6,11,TITLES.size()] or data[9].size()>3:return []
+		if not data[9] is Array or not data[13] is Array or data[13].size() not in [6,11,12,TITLES.size()] or data[9].size()>3:return []
 		for i in data[9].size():
 			if not profile_number(data[9][i],2):return []
 			data[9][i]=int(data[9][i])
@@ -1232,7 +1255,7 @@ func read_profile(code):
 	if data.size()==19:
 		if not data[18] is Array or data[18].size()!=3:return []
 		for i in 3:
-			if not profile_number(data[18][i],[3,4,7][i]):return []
+			if not profile_number(data[18][i],[3,portrait.HAIR.size()-1,7][i]):return []
 			data[18][i]=int(data[18][i])
 	else:data.append([0,0,0])
 	return data
@@ -1329,7 +1352,7 @@ func show_model(dt):
 	if drag_pause<=0:spin+=dt*.42
 	model.rotation.y=spin
 	art.turntable.rotation.y=spin
-	var platform=[1.11,1.45,2.77,1.95,1.39,.91][selection] if gallery_tab==1 else 1.
+	var platform=[1.11,1.45,2.77,1.95,1.39,1.95,3.2,.91][selection] if gallery_tab==1 else 1.
 	art.showroom_shell.scale=Vector3.ONE*platform
 	art.turntable.scale=Vector3.ONE*platform
 	var distance=8.9 if gallery_tab==0 and selection==3 else 7.92
@@ -1348,9 +1371,9 @@ func show_model(dt):
 		lift=1.28
 		h=1.04
 	elif gallery_tab==1:
-		distance=[8.9,11.4,23.,15.,11.,6.4][selection]
+		distance=[8.9,11.4,23.,15.,11.,16.,28.,6.4][selection]
 		lift=distance*.35
-		h=3.82 if selection==2 else 1.36
+		h=3.82 if selection in [2,6] else 1.94 if selection==5 else 1.36
 	var aspect=get_viewport().get_visible_rect().size.aspect()
 	cam.fov=36.
 	cam.position=art.STUDIO+Vector3(0,lift,distance*maxf(1.,1.61/aspect))
@@ -1479,7 +1502,7 @@ func roll(car,meters,r,steer=0.):
 const STORES=["Автосалон","Лодочный салон","Одежда","Оружейный","Снаряжение","Рыболовный"]
 const DOORS=[ENTRY,Vector2(-76,16),Vector2(-32,-15),Vector2(128,-111),Vector2(-160,-111),Vector2(-104,16)]
 const STATIONS=[Vector2(144,-5),Vector2(-240,-197),Vector2(240,-485),Vector2(-144,-677),Vector2(-76,34),Vector2(1200,-5),Vector2(1680,-485),Vector2(1250,34)]
-const REACH=[5300.,4700.,4200.,6500.,5600.,5000.,7400.,4500.,4000.,5900.,3900.,3250.]
+const REACH=[5300.,4700.,4200.,6500.,5600.,5000.,7400.,4500.,4000.,5900.,3900.,3250.,6300.,8800.]
 const GEAR=[["Пистолет P9","Карабин R4","Автомат M6"],["Аптечка","Бронежилет","Канистра"]]
 const EFFECT=[["3 попадания по дрону","2 попадания по дрону","Повышенная скорострельность"],["Восстановить здоровье до 100","Защита от пяти попаданий","Запас топлива на 25% бака"]]
 const PRICES=[[0,1800,2700],[65,250,90]]
@@ -1562,9 +1585,9 @@ func service(key):
 	save_game()
 
 const CARS=[0,1,2,6,7,10]
-const BOATS=[3,4,5,8,9,11]
+const BOATS=[3,4,5,8,9,12,13,11]
 const LISTS=[CARS,BOATS,[0,1,2,3],[0,1,2]]
-const FULL=[100.,100.,100.,100.,100.,100.,100.,100.,100.,100.,100.,100.]
+const FULL=[100.,100.,100.,100.,100.,100.,100.,100.,100.,100.,100.,100.,100.,100.]
 const AVATARS=[0,4,5,6,1,2,3,7]
 const HEROES=["Иван","Мия","Карлос","Анна","Эмма","Андре","Лев","Джеймс"]
 const PLOTS=[64,-128,1024,1216,1408,1696]
@@ -1594,8 +1617,8 @@ func motor(id):
 	wav.loop_end=22050
 	var data=PackedByteArray()
 	data.resize(44100)
-	var freq=[68,47,114,92,104,39,168,41,131,84,150,123][id]
-	var timbre=[.56,.31,.81,.62,.7,.21,.08,.28,.8,.42,.91,.68][id]
+	var freq=[68,47,114,92,104,39,168,41,131,84,150,123,88,36][id]
+	var timbre=[.56,.31,.81,.62,.7,.21,.08,.28,.8,.42,.91,.68,.66,.28][id]
 	for j in 22050:
 		var t=TAU*j/22050.
 		var a=t*freq+.14*sin(t*(id+4))

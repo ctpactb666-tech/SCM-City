@@ -74,7 +74,7 @@ func run():
 	var legacy=g.read_profile(g.profile_code()).slice(0,14)
 	legacy[13]=legacy[13].slice(0,6)
 	var imported=g.read_profile("SCM1-"+Marshalls.utf8_to_base64(JSON.stringify(legacy)))
-	assert(imported[13].size()==12 and imported[15]==[0])
+	assert(imported[13].size()==g.TITLES.size() and imported[15]==[0])
 	g.traffic_points.clear()
 	g.intercity()
 	for point in g.TOUR:
@@ -95,7 +95,7 @@ func run():
 	g.change_hero()
 	g.hud.panel("")
 	g.cash=100000
-	for k in [6,7,10,8,9,11]:
+	for k in [6,7,10,8,9,11,12,13]:
 		g.home()
 		g.ride(k)
 		assert(g.v==k and g.legal(g.pos))

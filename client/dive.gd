@@ -43,6 +43,8 @@ func start(index):
 	if index==2 and g.v==11:
 		g.note("Для перевозки нужен катер или яхта")
 		return
+	for item in g.blue.deck.get_children():
+		if item.has_meta("salvaged"):item.queue_free()
 	carrying=false
 	transfer=0.
 	fins.clear()
@@ -360,6 +362,7 @@ func frame(dt):
 			obj.position=origin.lerp(root.to_local(dest),smoothstep(0.,1.,transfer))+Vector3.UP*sin(PI*transfer)*1.6
 			obj.quaternion=obj.quaternion.slerp(g.blue.deck.global_basis.get_rotation_quaternion(),transfer)
 			if transfer>=1.:
+				obj.set_meta("salvaged",true)
 				obj.reparent(g.blue.deck)
 				transfer=0.
 				carrying=false

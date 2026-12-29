@@ -12,6 +12,7 @@ var g
 var world
 var body
 var jet
+var floatplane
 var sky=MeshInstance3D.new()
 var phase=CITY
 var t=0.
@@ -32,7 +33,7 @@ func _init(game):
 	g=game
 	world=preload("res://coast_air.gd").new(g)
 	body=preload("res://airframe.gd").new(g)
-	jet=body.jet
+	floatplane=preload("res://bushplane.gd").new(game)
 	park()
 	sky.mesh=QuadMesh.new()
 	sky.mesh.size=Vector2(2,2)
@@ -50,6 +51,8 @@ func _init(game):
 func metric(p):
 	return ((p-PORT)/Vector2(213,103)).length()
 func park():
+	floatplane.model.hide()
+	jet=body.jet
 	jet.position=g.ground(PAD,2.42)
 	jet.rotation=Vector3(0,-PI/2,0)
 	jet.show()
@@ -95,6 +98,9 @@ func cmd(key):
 			g.art.sun.rotation_degrees=Vector3(-26,-55,0)
 			g.art.sun.light_color=Color("ffd8b3")
 			phase=FLY
+			if jet!=body.jet:jet.hide()
+			jet=body.jet
+			jet.show()
 			speed=49.
 			yaw=0.
 			jet.position=world.CENTER+Vector3(0,509,830)
@@ -109,6 +115,13 @@ func cmd(key):
 		finish(PAD+Vector2(-10,-12))
 		return
 	if key=="view":side=not side
+	if key=="aircraft" and phase==FLY:
+		var pose=jet.transform
+		jet.hide()
+		jet=body.jet if jet==floatplane.model else floatplane.model
+		jet.transform=pose
+		jet.show()
+		speed=minf(speed,64.) if jet==floatplane.model else speed
 	if key=="tilt":tilt=not tilt
 	if key in ["tilt","calibrate"]:zero=gravity()
 	if phase==SPACE:
@@ -125,7 +138,7 @@ func cmd(key):
 			phase=FALL
 			fall_speed=3.
 			t=0.
-		if key=="gas":speed=minf(99.,speed+10.)
+		if key=="gas":speed=minf(64. if jet==floatplane.model else 99.,speed+10.)
 		if key=="slow":speed=maxf(28.,speed-10.)
 	elif phase==FALL and key=="open":
 		phase=GLIDE
@@ -251,9 +264,11 @@ func tick(dt):
 					speed=0.
 			var focus=pilot.position+Vector3.UP*(2.5 if phase==GLIDE else .9)
 			c.position=focus+Basis(Vector3.UP,yaw)*Vector3(8 if side else 0,4,10)
+			c.position.y=maxf(c.position.y,world.height(c.position.x-world.CENTER.x,c.position.z-world.CENTER.z)+2.5)
 			c.look_at(focus)
 	if phase in [CLIMB,RETURN]:altitude=jet.position.y
-	body.animate(t,stick.x,stick.y,burn)
+	if jet==floatplane.model:floatplane.frame(dt,stick,speed)
+	else:body.animate(t,stick.x,stick.y,burn)
 func draw(h):
 	var w=h.size.x
 	var y=h.size.y
@@ -269,7 +284,7 @@ func draw(h):
 		for i in 3:
 			var phi=angle+LON[i]
 			if cos(phi)>.05:
-				var p=h.size*.5+.402*y*Vector2(sin(phi)*cos(LAT[i]),-sin(LAT[i]))
+				var p=h.size*.5+.402*minf(w,y)*Vector2(sin(phi)*cos(LAT[i]),-sin(LAT[i]))
 				h.ring(p,16.,h.WARM,3.)
 				h.draw_circle(p,7,h.MINT if i==target else h.WARM)
 				h.buttons["point"+str(i)]=Rect2(p-Vector2.ONE*30,Vector2.ONE*60)
@@ -292,6 +307,7 @@ func draw(h):
 		h.button("tilt",25,135,222,58,"Наклон включён" if tilt else "Включить наклон")
 		if tilt:h.button("calibrate",25,205,222,58,"Калибровать")
 	if phase==FLY:
+		h.button("aircraft",w-284,104,256,61,"На космоплан" if jet==floatplane.model else "На гидросамолёт",h.INK,h.MINT)
 		h.button("gas",w-166,y-273,138,70,"Газ +")
 		h.button("slow",w-166,y-187,138,70,"Тормоз")
 		h.button("jumpout",w-246,y-101,218,73,"Прыжок",h.WARM,h.INK)

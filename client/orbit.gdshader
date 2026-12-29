@@ -12,6 +12,7 @@ float star(vec2 v){
 void vertex(){ POSITION=vec4(VERTEX.xy,CLIP_SPACE_FAR,1.); }
 void fragment(){
  vec2 screen=(SCREEN_UV-.5)*vec2(VIEWPORT_SIZE.x/VIEWPORT_SIZE.y,1.);
+ screen/=min(1.,VIEWPORT_SIZE.x/VIEWPORT_SIZE.y);
  vec2 p=screen/.402;
  float r=length(p);
  vec3 sun=normalize(vec3(-.84,.46,.32));

@@ -6,7 +6,7 @@ var editing=false
 const MEN=[0,2,5,6,7]
 const WOMEN=[1,3,4]
 const FACES=["Исходная","Широкая","Узкая","Округлая"]
-const HAIR=["Своя","Короткие","Каре","Длинные","Хвост"]
+const HAIR=["Своя","Короткие","Каре","Длинные","Хвост","Высокий пучок","Волнистые","Две косы"]
 const COLORS=["191722","553128","ab643a","e3bc75","d4d2cc","932642","363489","cc5992"]
 func _init(game):
 	g=game
@@ -71,7 +71,7 @@ func make(index,outfit,style,fitting=true):
 	var base=Vector3(0,top-.128,z)
 	var low=outfit[3]!=3
 	var dark=color.darkened(.29)
-	var length=[0.,.042,.212,.415,.059][cut]
+	var length=[0.,.042,.212,.415,.059,.046,.314,.078][cut]
 	# Continuous scalp with a recessed hairline and layered, tapered locks.
 	var last=[]
 	for j in 17:
@@ -90,7 +90,8 @@ func make(index,outfit,style,fitting=true):
 	for j in 79:
 		var t=1.08+4.123*j/78.
 		var r=Vector3(sin(t),0,cos(t))
-		var delta=length*(1.+.041*cos(j*51.))
+		var delta=length*(1.+.084*cos(j*51.))
+		if cut in [5,7]:delta*=.33+.25*sin(j*.36)
 		var start=Vector3(r.x*width*.37,.137,r.z*.066)
 		var prev=start
 		var tint=color.lerp(dark,.46+.45*sin(j*17.))
@@ -98,10 +99,38 @@ func make(index,outfit,style,fitting=true):
 			var f=k/7.
 			var wide=.37+.76*sin(minf(1.,f*2.35)*PI*.5)
 			var q=Vector3(r.x*width*wide,.137-(.163+delta)*pow(f,1.53),r.z*.135*wide-.031*f*f)
-			if cut==1 or cut==4:q.x*=1.-.224*f*f
+			if cut in [1,4,5,7]:q.x*=1.-.224*f*f
+			if cut in [5,7]:
+				q.x*=1.-.49*f*f
+				q.z=lerpf(q.z,-.113,f*f)
+				q.y+=.045*f*f
+			if cut==6:
+				q.x+=.022*f*sin(15.*f+t*2.)+.011*f*sin(j*.337+f*10.)
+				q.z+=.015*f*cos(13.*f+t)
 			if cut==3:q.x+=.014*sin(f*6.+t)
 			a.link(prev,q,.0076*(1.16-.62*f),tint,6)
 			prev=q
+	if cut==5:
+		a.blob(Vector3(0,.145,-.079),Vector3(.081,.071,.089),dark,16)
+		for j in 17:
+			var t=TAU*j/17.
+			var p=Vector3(0,.107,-.075)
+			for step in 9:
+				var u=step/8.
+				var q=Vector3(.078*sin(t+u)*sin(u*PI),.105+.116*u,-.077+.081*cos(t+u)*sin(u*PI))
+				a.link(p,q,.012,color.lerp(dark,.5+.48*sin(j*23)),6)
+				p=q
+	if cut==7:
+		for side in [-1,1]:
+			for j in 3:
+				var p=Vector3(side*.089,.015,-.088)
+				for k in 32:
+					var f=k/31.
+					var angle=f*38+TAU*j/3.
+					var q=Vector3(side*(.091+.046*f)+.018*sin(angle),.016-.352*f,-.095-.079*sin(f*1.73)+.01*cos(angle))
+					a.link(p,q,.014-.007*f,color.lerp(dark,j*.26),9)
+					p=q
+			a.tube(Vector3(side*.137,-.325,-.173),.026,.018,Color("d9a95a"))
 	if cut==4:
 		a.blob(Vector3(0,.068,-.15),Vector3(.056,.067,.067),dark)
 		for j in 15:

@@ -46,6 +46,7 @@ func board():
 	deck=Node3D.new()
 	boat.add_child(deck)
 	seat=Vector3(.48*h[1],h[2]-.51,.165*h[0]) if g.v!=5 else Vector3(.58,h[2]+2.69,.84)
+	if g.v in [12,13]:seat=Vector3(.48*h[1],.93*h[2]-.51+(2.15 if g.v==13 else 0.),1.38 if g.v==13 else .11*h[0])
 	if g.v==11:seat=Vector3(0,-.093,.27)
 	var hub=seat+Vector3(0,1.39,-.52)
 	var steel=Color("abb9bf")

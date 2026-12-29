@@ -1,0 +1,119 @@
+extends RefCounted
+
+# Section-built open express cruiser and a longer pilothouse yacht.
+const FOAM=Color("f4eee1")
+const SEAL=Color("102434")
+const CHROME=Color("b8ced7")
+const TEAK=Color("ae754a")
+const SKY=Color("20495c")
+const BRASS=Color("c89b5e")
+const AX=Basis(Vector3.RIGHT,PI/2)
+func build(a,k):
+	var big=k==13
+	var boat=Node3D.new()
+	boat.name="Yacht" if big else "Boat"
+	var l=a.HULL[k][0]
+	var w=a.HULL[k][1]
+	var h=a.HULL[k][2]
+	var lacquer=Color("152f46" if big else "16777b")
+	var prev=[]
+	var edge={}
+	for j in 57:
+		var t=j/56.
+		var z=(t-.5)*l
+		var b=w*pow(maxf(.0001,1.-pow(1.-t,4.4)),.71)*(1.-.112*pow(t,6.))
+		var y=h*(1.+.32*pow(1.-t,5.))
+		var row=[]
+		for step in [[0,-.54],[.71,-.09],[.89,.084],[.976,.47],[.989,.49],[1.,.88],[1.016,.93],[1.,.97],[.94,1.],[.84,1.],[.84,.93],[0,.93]]:
+			row.append(Vector3(b*step[0],y*step[1],z+.38*(1.-step[1])*pow(1.-t,8.)))
+		if j:
+			for s in [-1,1]:
+				var r=Vector3(s,1,1)
+				for m in 11:
+					var v=row[m]*r
+					var p=prev[m]*r
+					var q=prev[m+1]*r
+					var n=(p-v).cross(q-p).normalized()*s
+					a.quad(v,p,q,row[m+1]*r,[SEAL,SEAL,lacquer,CHROME,lacquer,FOAM,SEAL,FOAM,FOAM,CHROME,TEAK][m],n)
+					if j==56:
+						a.quad(v,row[m+1]*r,Vector3(0,row[m+1].y,z),Vector3(0,v.y,z),FOAM,Vector3.BACK)
+				var pt=row[8]*r
+				var post=pt+Vector3.UP*(.61 if big else .37)
+				if j<25 or big:
+					if edge.has(s):
+						a.link(edge[s],post,.027,CHROME)
+						a.link(edge[s]-Vector3.UP*.19,post-Vector3.UP*.19,.012,CHROME)
+					if j%4==1:a.link(pt,post,.024,CHROME)
+					edge[s]=post
+				if j in [17,22,27,32,37,42]:
+					var glass=row[4]*r+Vector3.UP*y*.197
+					a.blob(glass,Vector3(.048,h*.126,l*.036),CHROME,12)
+					a.blob(glass+Vector3.RIGHT*s*.018,Vector3(.049,h*.108,l*.034),SEAL,12)
+		prev=row
+	var shell=a.part(boat)
+	shell.name="Hull"
+	var finish=a.paint.duplicate()
+	finish.metallic=.23
+	finish.roughness=.21
+	shell.material_override=finish
+	var deck=Vector3.UP*.93*h
+	for i in range(-10,11):
+		var x=w*i*.068
+		a.link(deck+Vector3(x,.007,l*(-.41+.014*abs(i))),deck+Vector3(x,.007,l*.497),.008,Color("543727"),4)
+	for j in 3:
+		a.loft(deck+Vector3(0,-.19*j,l*.485+.255*j),[[-.15,w*.78,.54,0],[-.045,w*.79,.53,0],[0,w*.765,.51,0],[.008,.01,.01,0]],FOAM,24)
+	for s in [-1,1]:
+		for i in 4:
+			var p=deck+Vector3(s*.36*w,.15,.318*l+.223*i)
+			a.loft(p,[[-.14,.29*w,.114,0],[.055,.305*w,.12,0],[.106,.299*w,.116,0],[.137,.25*w,.11,0],[.151,0.,0.,0]],FOAM,18)
+		for j in range(2):
+			var p=deck+Vector3(s*(.29+j*.25)*w,.12,-l*.295)
+			a.blob(p,Vector3(.122*w,.127,l*.093),FOAM,16)
+			a.blob(p+Vector3(0,.091,l*.074),Vector3(.121*w,.086,.128),Color("e2d5c3"),16)
+		for sign_z in [-1,1]:
+			var p=deck+Vector3(.812*w*s,.146,sign_z*l*.247)
+			a.link(p-Vector3.BACK*.14,p+Vector3.BACK*.14,.028,CHROME)
+			a.link(p,p-Vector3.UP*.137,.034,CHROME)
+	if big:
+		a.loft(deck,[[0,2.1,4.28,.6],[.49,2.16,4.26,.62],[.57,2.17,4.25,.62]],FOAM,48)
+		a.loft(deck,[[.57,2.17,4.25,.62],[1.92,1.96,3.54,1.08]],SKY,48)
+		for i in 14:
+			var t=TAU*i/14.
+			a.link(deck+Vector3(sin(t)*2.166,.558,.62+cos(t)*4.25),deck+Vector3(sin(t)*1.964,1.94,1.08+cos(t)*3.54),.063,SEAL)
+		a.loft(deck,[[1.92,2.23,4.05,1.21],[2.12,2.24,4.13,1.22],[2.16,.01,.01,1.22]],FOAM,48)
+		for i in 9:
+			a.box(deck+Vector3(-1.83,.24*i,5.84-.246*i),Vector3(.77,.097,.264),TEAK)
+		a.link(deck+Vector3(-2.18,.73,5.84),deck+Vector3(-2.18,2.65,3.87),.033,CHROME)
+	var helm=deck+Vector3.UP*(2.15 if big else 0.)
+	var dz=1.38 if big else l*.11
+	var last=[]
+	for i in 37:
+		var phi=(i-18)*.098
+		var p=helm+Vector3(sin(phi)*w*.73,.36,dz-.66-1.6*cos(phi))
+		var q=p+Vector3(-.25*sin(phi),.78,.681*cos(phi))
+		if i:
+			a.quad(last[0],p,q,last[1],SKY,Vector3(sin(phi),.5,-cos(phi)).normalized())
+			a.link(last[1],q,.025,CHROME)
+			a.link(last[0],p,.072,FOAM)
+		if i%9==0:a.link(p,q,.038,SEAL)
+		last=[p,q]
+	for s in [-1,1]:
+		var p=helm+Vector3(.48*w*s,0,dz)
+		a.tube(p+Vector3.UP*.25,.089,.51,CHROME)
+		a.blob(p+Vector3.UP*.43,Vector3(.394,.13,.359),FOAM,16)
+		a.loft(p+Vector3.BACK*.31,[[.34,.32,.11,0],[.63,.37,.11,.056],[.94,.26,.085,.117],[.99,.01,.01,.117]],FOAM,18)
+		a.link(helm+Vector3(s*w*.71,0,dz+.86),helm+Vector3(s*w*.55,2.13,dz+.21),.085,SEAL)
+		if big:a.link(helm+Vector3(s*w*.66,.86,dz-1.24),helm+Vector3(s*w*.53,2.15,dz-.92),.054,CHROME)
+	a.loft(helm,[[2.09,w*.67,1.88,dz],[2.17,w*.71,1.91,dz],[2.24,w*.62,1.73,dz],[2.25,.01,.01,dz]],FOAM if big else SEAL,36)
+	a.tube(helm+Vector3(0,2.44,dz+.47),.088,.45,CHROME)
+	a.tube(helm+Vector3(0,2.73,dz+.47),.37,.19,FOAM,Basis.IDENTITY,24)
+	a.link(helm+Vector3(.42,2.24,dz),helm+Vector3(.42,3.62,dz+.35),.017,CHROME)
+	a.part(boat).name="Deck"
+	for j in 4:
+		var r=Basis(Vector3.BACK,j*PI/2)
+		a.box(r*Vector3.UP*.157,Vector3(.162,.24,.048),BRASS,r*Basis(Vector3.UP,.51),.47)
+	a.tube(Vector3.ZERO,.088,.36,CHROME,AX,16)
+	var screw=a.part(boat,Vector3(0,-.43,l*.495))
+	screw.name="Propeller"
+	boat.set_meta("screw",screw)
+	return boat

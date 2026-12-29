@@ -29,6 +29,8 @@ func run():
 			f.tick(.05)
 		assert(not f.phase and g.pos.distance_to(f.FIELD[j])<9 and g.legal(g.pos))
 	h.trigger("alps")
+	h.trigger("aircraft")
+	assert(f.jet==f.floatplane.model)
 	h.joy=Vector2(.6,-.41)
 	for i in 20:f.tick(.05)
 	assert(f.yaw<0)
@@ -66,5 +68,29 @@ func run():
 	assert(g.cash==money+4600)
 	h.trigger("climb")
 	assert(not d.active)
+	h.trigger("beach")
+	assert(g.legal(g.pos))
+	for j in 6:
+		h.trigger("gesture")
+		h.trigger("emote"+str(j))
+		for i in 15:
+			g.clock+=.05
+			g.animate(.05)
+		assert(g.beach.action==j and g.beach.invited)
+	h.trigger("stopmove")
+	g.home()
+	var person=g.patrol.people[0]
+	g.pos=person.point+Vector2.RIGHT
+	g.beach.start(0)
+	assert(g.beach.partner>=0)
+	g.beach.start(-1)
+	for i in [5,6,7]:
+		g.face=[1,i,4]
+		g.change_clothes()
+		assert(g.read_profile(g.profile_code())[18][1]==i)
+	for k in ["sail","angling","scuba"]:
+		h.trigger(k)
+		assert(g.v==3)
+	assert(h.page=="dive")
 	print("EXPEDITION_OK")
 	quit()

@@ -87,11 +87,17 @@ func winter():
 func coast():
 	var sand=Color("eac795")
 	var white=Color("fcf4df")
-	a.tube(Vector3.ZERO,1.,1.,sand,Basis.IDENTITY,96,.985)
-	a.part(g,Vector3(600,-.5,370)).scale=Vector3(213,1,103)
+	for i in 96:
+		var r=Vector3(213,0,103)
+		var u=Vector3(sin(TAU*i/96.),0,cos(TAU*i/96.))*r
+		var v=Vector3(sin(TAU*(i+1)/96.),0,cos(TAU*(i+1)/96.))*r
+		a.tri(Vector3.ZERO,v*.965,u*.965,sand,Vector3.UP)
+		a.quad(u*.965,v*.965,v-Vector3.UP*.71,u-Vector3.UP*.71,sand.darkened(.074),Vector3.UP)
+	a.part(g,Vector3(600,0,370))
 	for i in 46:
 		var t=TAU*i/46.
 		var p=Vector3(600+177*cos(t),-1.,370+83*sin(t))
+		if p.z>425 and absf(p.x-604)<39:continue
 		if absf(p.z-370)<25 or p.z<310 and p.x>538 and p.x<669:continue
 		a.blob(p,Vector3(18+5*sin(i),3.7+1.3*sin(i*3),10),sand.lightened(.033*(i%4)),12)
 		if i%6==0:a.palm(p,9.)
@@ -172,7 +178,11 @@ func terrain():
 				for j in count+1:
 					var x=x0+i*500./count
 					var z=z0+j*500./count
-					var p=Vector3(x,height(x,z),z)
+					var y=height(x,z)
+					var stride=500./count
+					if count==44 and ((i%2 and absf(z)==1000.) or (j%2 and absf(x)==1000.)):
+						y=(height(x-stride,z)+height(x+stride,z))*.5 if i%2 else (height(x,z-stride)+height(x,z+stride))*.5
+					var p=Vector3(x,y,z)
 					var n=Vector3(height(x-8,z)-height(x+8,z),16.,height(x,z-8)-height(x,z+8)).normalized()
 					if i and j:
 						for v in [prev[j-1],prev[j],[p,n],prev[j-1],[p,n],row[j-1]]:

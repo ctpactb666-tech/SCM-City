@@ -183,6 +183,7 @@ func world():
 	part(scene)
 	mountains()
 func vehicle(k,road=false):
+	if k in [12,13]:return preload("res://cruiser.gd").new().build(self,k)
 	if k==11:return jetski()
 	if k in [0,1,2,6,7,10]:return auto_model(k,road)
 	var parent=Node3D.new()
@@ -400,10 +401,13 @@ void fragment(){
  float a=noise21(u*vec2(.65,1.2)+vec2(.3*t,.57*t));
  float b=noise21(u*vec2(1.7,3.4)+vec2(.72*t,-.86*t)+a);
  float c=noise21(u*vec2(5.,9.)+.8*t+b);
- float slope=a*.24+b*.13+c*.052;
+ float near_factor=1.-smoothstep(14.,93.,d);
+ float slope=a*.119+b*.056*near_factor+c*.022*near_factor*near_factor;
  vec3 n=normalize(cross(dFdx(pos+vec3(0.,slope,0.)),dFdy(pos+vec3(0.,slope,0.))));
  if(n.y<0.)n=-n;
  n=normalize(mix(n,vec3(0.,1.,0.),.65*smoothstep(28.,175.,d)));
+ n.xz+=vec2(.061*cos(u.x*.74+.31*t+sin(u.y*.21)),.097*cos(u.y*.73+1.63*t)+.024*cos(u.x*1.46+u.y*1.2-t));
+ n=normalize(n);
  vec3 r=reflect(-view,n);
  float fres=pow(1.-clamp(dot(view,n),0.,1.),3.);
  vec3 sky=mix(evening?vec3(.94,.52,.36):vec3(.83,.91,.94),evening?vec3(.19,.16,.34):vec3(.17,.5,.78),smoothstep(.0,.57,r.y));
@@ -421,9 +425,12 @@ void fragment(){
  water=mix(water,vec3(.04,.67,.67)*(.75+.25*b),.68*(1.-smoothstep(0.,25.,island)));
  foam+=1.-smoothstep(.6,3.1,island+a+sin(t*.72+u.x*.3));
  water=mix(water,vec3(.87,.98,1.),clamp(foam*(.45+b*.61+c*.39),0.,.94));
+ float surf=max(0.,island)+a*.92;
+ float breaker=sin(.94*surf+t*1.6+sin(u.x*.52)+.62*b);
+ water=mix(water,vec3(.85,.96,.96),.69*smoothstep(.6,.95,breaker)*(1.-smoothstep(1.,16.,surf))*b);
  float swell=sin(.59*u.x+.24*u.y+t*.87)+.47*sin(.74*u.y-t*.81);
  water+=vec3(.09,.23,.22)*smoothstep(.48,1.32,swell)*(.25+.75*a);
- water+=vec3(.46,.51,.51)*smoothstep(1.23,1.49,swell)*smoothstep(.41,.9,b+c*.2);
+ water+=vec3(.46,.51,.51)*smoothstep(1.23,1.49,swell)*smoothstep(.41,.9,b+c*.2)*near_factor;
  if(submerged){water=mix(vec3(.015,.20,.26),vec3(.35,.91,.89),clamp(.24+a*.38+.45*max(0.,-view.y)+.08*swell,0.,1.));}
  ALBEDO=mix(water,sky,smoothstep(240.,780.,d))*(night?vec3(.11,.22,.38):vec3(1.));
 }"""
@@ -541,7 +548,7 @@ func showroom():
 		sign.modulate=mint
 		scene.add_child(sign)
 
-const HULL={3:[5.,1.11,.60],4:[7.,1.31,.79],5:[13.,2.13,1.36],8:[9.6,1.27,.68],9:[6.5,1.18,.55],11:[3.48,.65,.49]}
+const HULL={3:[5.,1.11,.60],4:[7.,1.31,.79],5:[13.,2.13,1.36],8:[9.6,1.27,.68],9:[6.5,1.18,.55],11:[3.48,.65,.49],12:[9.3,1.55,1.01],13:[17.2,2.57,1.72]}
 const RADIUS={0:.37,1:.41,2:.38,6:.45,7:.43,10:.38}
 const FINISH={"black":"151c25","grille":"090c11","chrome":"b3c1cd","tyre":"24252a","rim":"88909c","lens":"40546a","lamp":"daefff","rear":"e20a19","amber":"ff940f","glass":"081423"}
 var coat

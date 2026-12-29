@@ -79,6 +79,7 @@ func crowd(dt):
 				w.rotation.x=0.
 				p.point.x=p.home-395*p.dir
 			continue
+		if g.beach.respond(i,w,p,dt):continue
 		p.panic=maxf(0,p.panic-dt)
 		var walk=p.pace*(2.76 if p.panic>0 else 1.)
 		p.point.x+=dt*walk*p.dir

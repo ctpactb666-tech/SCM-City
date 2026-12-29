@@ -43,6 +43,28 @@ func input_axis():
 	keys+=Vector2(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)),int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W)))
 	return (keys+joy).limit_length()
 func trigger(key):
+	if key=="orientation":
+		g.free_rotation=not g.free_rotation
+		g.settings.set_value("user","rotation",g.free_rotation)
+		g.settings.save("user://options.cfg")
+		g.configure_display()
+		return
+	if key=="beach":
+		g.home()
+		g.pos=g.beach.SPOT
+		g.facing=PI
+		g.yaw=PI
+		g.pitch=.19
+		g.msg_time=0.
+		g.save_game()
+		return
+	if key=="gesture":
+		panel("gesture")
+		return
+	if key=="stopmove" or key.begins_with("emote"):
+		panel("")
+		g.beach.start(-1 if key=="stopmove" else int(key.right(1)))
+		return
 	if key in ["sail","angling","scuba"]:
 		if g.online:return
 		g.home()
@@ -288,6 +310,19 @@ func radar(full):
 	var area=Rect2(x+6,y+6,w-12,h-12)
 	rect(x-3,y-3,w+6,h+6,INK,20,Color("ffffff66"))
 	rect(x,y,w,h,Color("166b7d"),17)
+	if not full and g.flight.metric(g.pos)<1.9:
+		for i in 72:
+			var z=area.position.y+2.+i*1.84
+			var delta=(z-mid.y-370*scale_m)/(103.*scale_m)
+			if absf(delta)>1.:continue
+			var width=213.*scale_m*sqrt(maxf(0.,1.-delta*delta))
+			var row=Rect2(mid.x+600.*scale_m-width,z,width*2.,2.05).intersection(area)
+			if row.has_area():draw_rect(row,Color("968262"))
+		var strip=Rect2(mid+Vector2(447,348)*scale_m,Vector2(306,44)*scale_m).intersection(area)
+		if strip.has_area():draw_rect(strip,Color("40485b"))
+		for dest_pt in [g.flight.PAD,g.beach.SPOT]:
+			var pin=mid+dest_pt*scale_m
+			if area.has_point(pin):draw_circle(pin,5,MINT)
 	for shift in [0,1440]:
 		var land=Rect2(mid+Vector2(shift-480,-768)*scale_m,Vector2(960,787)*scale_m).intersection(area)
 		if land.has_area():
@@ -341,9 +376,8 @@ func radar(full):
 	if full:
 		label(x+22,y+41,"SCM  /  CITY",23)
 		label(x+22,y+89,"Два моста  ·  +6 900 Е",17,WARM)
-		label(x+22,y+120,"Дроны",19,RED)
-		label(x+22,y+151,"АЗС",19,WARM)
 		if not g.online:
+			button("beach",x+16,y+117,178,57,"Пляж",INK,MINT)
 			button("alps",x+16,y+190,178,57,"Полёт в горах",MINT,INK,18)
 			button("island",x+16,y+261,178,57,"Космодром",WARM,INK,19)
 		button("stores",x+16,y+332,178,57,"Магазины")
@@ -459,6 +493,8 @@ func play():
 		if g.pos.distance_to(g.DOCK)<6:button("board",w/2-124,h-160,248,65,"В кабину  ·  5 мин",MINT,INK)
 		var plot=g.nearest_plot()
 		if plot>=0:button("house"+str(plot),w/2-148,h-157,296,64,g.HOMES[plot],WARM,INK)
+		if not g.online:
+			button("gesture" if g.beach.action<0 else "stopmove",w-188,176,153,57,"Жесты" if g.beach.action<0 else "Стоп",INK,MINT)
 		button("aim",w-188,h-337,153,57,"Опустить" if g.aiming else "Прицел",MINT if g.aiming else INK,INK if g.aiming else ICE)
 		var shop_id=g.nearby(g.DOORS)
 		if shop_id>=0:button("store"+str(shop_id),w/2-122,h-157,244,64,g.STORES[shop_id],MINT,INK)
@@ -551,6 +587,12 @@ func dialog():
 			label(x,y+380,"Стрелка укажет цель. Всплывай за воздухом.",18)
 
 
+		"gesture":
+			label(x,y+24,"Жесты и танцы",25)
+			label(x,y+65,"Подойди к прохожему на 5 м или выйди на пляжную площадку.",18,SOFT)
+			for i in 6:
+				button("emote"+str(i),x+(i%3)*232,y+99+100*floori(i/3.),220,86,g.beach.ACTIONS[i],Color("24435b"),MINT if i>=3 else ICE)
+			button("beach",x,y+331,690,68,"На пляж • остров",WARM,INK)
 		"homes":
 			label(x,y+26,"Недвижимость   /   %d E"%g.cash,22,WARM)
 			button("return",x+497,y-11,192,50,"Домой",MINT,INK)
@@ -628,7 +670,8 @@ func dialog():
 		"help":
 			for i in 8:
 				label(x,y+25+i*45,["Веди джойстик до края, чтобы бежать. Свайпом меняй обзор.","Зажми прицел для огня. Красная рамка отмечает цель.","За сбитый дрон получишь 700 E. Держи дистанцию.","Жёлтые метки ведут по маршруту. За круг получишь 4500 E.","Управляй рулём слева. Газ и тормоз находятся справа.","Выбирай товар в магазине. Покупку подтверди вторым тапом.","Подойди к морю. Для высадки вернись к набережной.","Одиночная игра сохраняется на телефоне каждые 3 секунды."][i],18,ICE)
-			button("menu",x,y+367,690,58,"Назад",MINT,INK)
+			button("menu",x,y+367,264,58,"Назад",MINT,INK)
+			button("orientation",x+279,y+367,411,58,"Экран • авто" if g.free_rotation else "Экран • горизонтально",INK,MINT)
 
 func gallery():
 	if g.portrait.editing:
@@ -660,7 +703,7 @@ func gallery():
 	button("next",w-124,h*.5-34,74,74,"›",INK,ICE,41)
 	rect(0,h-133,w,133,Color("081522f5"),0)
 	label(39,h-77,title,30)
-	var sub=g.EFFECT[0][k] if t==3 else g.CLOTHES[g.part_id] if wear else ["Городское купе","Внедорожник","Спорткупе","Прогулочная лодка","Скоростной катер","Моторная яхта","Пикап","Вездеход","Гоночный катер","Экспедиционный RIB","Трековый суперкар","Гидроцикл • 2 места"][item]+"    /    %d км/ч"%int(g.SPEED[item]*3.6)
+	var sub=g.EFFECT[0][k] if t==3 else g.CLOTHES[g.part_id] if wear else ["Городское купе","Внедорожник","Спорткупе","Прогулочная лодка","Скоростной катер","Моторная яхта","Пикап","Вездеход","Гоночный катер","Экспедиционный RIB","Трековый суперкар","Гидроцикл • 2 места","Круизный катер","Яхта с флайбриджем"][item]+"    /    %d км/ч"%int(g.SPEED[item]*3.6)
 	label(40,h-39,sub,18,SOFT)
 	if wear:
 		for i in 4:
