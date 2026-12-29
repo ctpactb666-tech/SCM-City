@@ -553,7 +553,7 @@ const RADIUS={0:.37,1:.41,2:.38,6:.45,7:.43,10:.38}
 const FINISH={"black":"151c25","grille":"090c11","chrome":"b3c1cd","tyre":"24252a","rim":"88909c","lens":"40546a","lamp":"daefff","rear":"e20a19","amber":"ff940f","glass":"081423"}
 var coat
 func auto_model(k,road):
-	var key={0:"coupe",1:"sport",2:"gt",6:"truck",7:"defender",10:"gt"}[k]+("_road" if road else "")
+	var key={0:"coupe",1:"sport",2:"gt",6:"truck",7:"defender",10:"flare"}[k]+("_road" if road else "")
 	if not cache.has(key):cache[key]=load("res://models/"+key+".glb")
 	var car=cache[key].instantiate()
 	var wheels=[]
@@ -594,19 +594,11 @@ void fragment(){
 				cache[id]=m
 			q.set_surface_override_material(j,cache[id])
 	car.set_meta("wheels",wheels)
-	if k==10:
-		var carbon=Color("17212b")
-		for side in [-1,1]:
-			link(Vector3(side*.57,.91,1.7),Vector3(side*.57,1.31,1.93),.048,carbon)
-			box(Vector3(side*1.04,1.32,1.93),Vector3(.043,.21,.45),carbon)
-			box(Vector3(side*1.12,.13,0),Vector3(.12,.09,1.96),carbon)
-		box(Vector3(0,1.316,1.93),Vector3(2.12,.058,.34),carbon,Basis(Vector3.RIGHT,-.21))
-		box(Vector3(0,.14,-2.16),Vector3(1.69,.062,.27),carbon)
-		part(car)
-	var length={0:2.26,1:2.29,2:2.06,6:2.63,7:2.17,10:2.06}[k]
-	var high={0:.86,1:1.04,2:.95,6:.96,7:1.15,10:.95}[k]
+	var length={0:2.26,1:2.29,2:2.06,6:2.63,7:2.17,10:2.12}[k]
+	var high={0:.86,1:1.04,2:.95,6:.96,7:1.15,10:.73}[k]
 	for side in [-1,1]:
-		box(Vector3(.57*side,high,length),Vector3(.44,.063,.078),Color("ff3930"))
+		if k==10:tube(Vector3(.69*side,high,length),.084,.03,Color("ff3930"),Basis(Vector3.RIGHT,PI/2),16)
+		else:box(Vector3(.57*side,high,length),Vector3(.44,.063,.078),Color("ff3930"))
 		var tail_led=part(car)
 		tail_led.material_override=bulb_material("ff3024")
 		tail_led.visible=false

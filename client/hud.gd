@@ -8,6 +8,7 @@ var joy=Vector2.ZERO
 var bindings={}
 var buttons={}
 var fonts=ThemeDB.fallback_font
+var homes_tab=0
 var confirm=-1
 var tab=0
 var pending=[]
@@ -22,6 +23,7 @@ func panel(p):
 	if g.on_wheel and p not in ["","menu"]:return
 	if page=="radio":g.radio.remember()
 	if page=="shop":g.close_gallery()
+	if p=="homes":homes_tab=0
 	page=p
 	if p=="shop":g.open_gallery()
 	pending=[]
@@ -43,6 +45,9 @@ func input_axis():
 	keys+=Vector2(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)),int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W)))
 	return (keys+joy).limit_length()
 func trigger(key):
+	if key in ["phone","deliver_car","pickup","stash","find_car","car_page"] or key.begins_with("my_car"):
+		g.phone.cmd(key)
+		return
 	if key=="orientation":
 		g.free_rotation=not g.free_rotation
 		g.settings.set_value("user","rotation",g.free_rotation)
@@ -149,6 +154,11 @@ func trigger(key):
 			g.club.style=move_id if move_id!=g.club.style else -1
 			g.club.look=g.yaw+PI
 		"hero":g.change_hero()
+		"facade":
+			g.ridge.preview=not g.ridge.preview
+			g.ridge.arc=0.
+			confirm=-1
+		"district":homes_tab=(homes_tab+1)%3
 		"settle":g.live_here()
 		"return":g.inspect_house(g.residence)
 		"tour":g.intercity()
@@ -204,13 +214,17 @@ func trigger(key):
 			g.settings.save("user://options.cfg")
 		"jump":action="jump"
 		"exit":g.ride(-1)
-		"quick":g.ride(3 if g.pos.y>=10 and g.flight.metric(g.pos)>1. else g.last_car)
+		"quick":
+			if g.phone.close_enough():g.phone.enter()
+			elif g.pos.y>=10 and g.flight.metric(g.pos)>1.:g.ride(3)
+			elif g.parked>=0:g.phone.open()
+			else:g.ride(g.last_car)
 		"choose":g.select_item()
 		"prev","next":
 			g.browse(g.gallery_tab,posmod(g.selection+(-1 if key=="prev" else 1),g.LISTS[g.gallery_tab].size()))
 		_:
 			var i=int(key.right(1))
-			if key.begins_with("house"):g.inspect_house(i)
+			if key.begins_with("house"):g.inspect_house(int(key.trim_prefix("house")))
 			elif key.begins_with("store"):g.shop_at(i)
 			elif key.begins_with("buy"):g.purchase(int(page=="gear"),i)
 			elif key.begins_with("slot"):
@@ -273,6 +287,10 @@ func _input(e):
 		if g.flight.phase:
 			if e.keycode==KEY_ESCAPE:trigger("pause")
 			if e.keycode==KEY_SPACE:trigger("jumpout" if g.flight.phase==g.flight.FLY else "open")
+			return
+		if e.keycode==KEY_P and page in ["","phone"]:
+			if page=="phone":panel("")
+			else:trigger("phone")
 			return
 		if e.keycode==KEY_ESCAPE:panel("menu" if page=="" else "")
 		elif page=="":
@@ -339,8 +357,14 @@ func radar(full):
 	if full:
 		for i in range(1,g.TOUR.size()):
 			draw_line(mid+g.TOUR[i-1]*scale_m,mid+g.TOUR[i]*scale_m,WARM,3.,true)
+	for strip in [Rect2(1040,-1020,816,60),Rect2(1236,-976,24,210)]:
+		var b=Rect2(mid+strip.position*scale_m,strip.size*scale_m).intersection(area)
+		if b.has_area():draw_rect(b,Color("527063"))
+	if full:
+		var hill=mid+Vector2(1040,-1020)*scale_m
+		label(hill.x,hill.y-12,"ВЫСОТЫ",16,WARM,218)
 	for i in g.PLOTS.size():
-		var a=mid+Vector2(g.PLOTS[i],-15)*scale_m
+		var a=mid+g.entrance(i)*scale_m
 		if area.has_point(a):
 			var c=MINT if i in g.properties else ICE
 			draw_rect(Rect2(a-Vector2(5,3),Vector2(10,9)),c)
@@ -371,6 +395,11 @@ func radar(full):
 	dest=dest.clamp(area.position+Vector2(6,6),area.end-Vector2(6,6))
 	draw_circle(dest,6,WARM)
 	ring(dest,9,WARM)
+	if g.parked>=0:
+		var car_pin=mid+g.phone.point()*scale_m
+		if area.has_point(car_pin):
+			draw_circle(car_pin,10,MINT)
+			label(car_pin.x-9,car_pin.y+5,"P",14,INK,18)
 	var point=(mid+(g.ENTRY if g.inside and g.house<0 else g.pos)*scale_m).clamp(area.position,area.end)
 	draw_colored_polygon(PackedVector2Array([point+g.forward(g.yaw)*13,point+g.forward(g.yaw+2.42)*10,point+g.forward(g.yaw-2.42)*10]),ICE)
 	if full:
@@ -461,7 +490,10 @@ func play():
 	label(w-370,52,"В СЕТИ   %d"%(g.peers.size()+1) if g.online else "ОДИНОЧНАЯ",15,SOFT)
 	label(w-370,80,"%d E"%g.cash,23,MINT)
 	button("stores",w-182,26,150,66,"Магазины",MINT,INK,20)
-	if g.v<0 and not g.inside:button("shop",w-264,106,135,54,"Гараж",INK,ICE,18)
+	if g.phone.eligible():
+		button("phone",w-422,106,145,54,"Телефон",Color("174658"),MINT,19)
+		g.phone.marker(self)
+	if g.v<0 and not g.inside:button("shop",w-264,106,135,54,"Автосалон",INK,ICE,18)
 	button("menu",w-118,106,86,54,"Меню",INK,ICE,18)
 	var joypos=joystick()
 	draw_circle(joypos,92.,Color("09182e87"))
@@ -478,10 +510,11 @@ func play():
 	if g.inside:
 		button("visit",w-211,h-110,179,73,"На улицу")
 		if g.house>=0:
+			if g.house>=6:button("facade",w-211,h-198,179,73,"Внутрь" if g.ridge.preview else "Фасад",INK,MINT)
 			var price=g.VALUES[g.house]
 			var title="Здесь мой дом" if g.residence==g.house else "Сделать домом"
-			if g.house not in g.properties:title=("Подтвердить  " if confirm==g.house else "Купить  ")+"%d E"%price
-			button("settle",w*.5-167,h-111,334,70,title,WARM,INK)
+			if g.house not in g.properties:title=("Подтвердить  " if confirm==g.house else "Купить  ")+("50 000 000 E" if g.house>=6 else "%d E"%price)
+			button("settle",w*.5-176,h-111,352,70,title,WARM,INK,18)
 		if g.display_car()>=0:button("view",w-211,h-204,179,74,"Осмотр",MINT,INK)
 		return
 	if g.v<0:
@@ -509,7 +542,11 @@ func play():
 				rect(cross.x-25+j*17,cross.y-38,15,5,RED if j<g.hp_list[g.target] else INK,2)
 		draw_circle(cross,3,ICE)
 		ring(cross,12.,ICE,1.7)
-		if not g.blue.on_pier(g.pos):button("quick",w-345,h-100,157,63,"В лодку" if g.pos.y>=10 and g.flight.metric(g.pos)>1. else "В машину")
+		if g.phone.close_enough():
+			button("pickup",w-345,h-100,157,63,"За руль",MINT,INK)
+		elif not g.blue.on_pier(g.pos):
+			var water=g.pos.y>=10 and g.flight.metric(g.pos)>1.
+			button("quick",w-345,h-100,157,63,"В лодку" if water else "Вызвать" if g.parked>=0 else "В машину")
 		button("jump",w-173,h-100,141,63,"Прыжок")
 		p=Vector2(w-113,h-202)
 		buttons["fire"]=Rect2(p-Vector2(71,71),Vector2(142,142))
@@ -555,6 +592,7 @@ func _draw():
 		g.flight.draw(self)
 		return
 	if page=="":play()
+	elif page=="phone":g.phone.draw(self)
 	elif page=="shop":gallery()
 	elif page=="radio":g.radio.draw(self)
 	else:
@@ -596,12 +634,14 @@ func dialog():
 		"homes":
 			label(x,y+26,"Недвижимость   /   %d E"%g.cash,22,WARM)
 			button("return",x+497,y-11,192,50,"Домой",MINT,INK)
-			for i in 6:
-				var sy=y+51+i*64
-				button("house"+str(i),x,sy,690,57,"",Color("19364f"))
+			var offset=[0,6,11][homes_tab]
+			button("district",x,y+47,690,51,["Марина и Лазурный    /    К виллам на Высотах  ›","Высоты   •   01 – 05    /    Следующие виллы  ›","Высоты   •   06 – 10    /    К обычному жилью  ›"][homes_tab],Color("364152"),WARM,19)
+			for i in range(offset,offset+(6 if homes_tab==0 else 5)):
+				var sy=y+109+(i-offset)*54
+				button("house"+str(i),x,sy,690,50,"",Color("19364f"))
 				label(x+15,sy+36,g.HOMES[i],20)
-				label(x+283,sy+36,"Марина" if i<2 else "Лазурный",17,SOFT)
-				var val="Мой дом" if i==g.residence else ("Куплено" if i in g.properties else "%d E"%g.VALUES[i])
+				label(x+283,sy+36,"Марина" if i<2 else ("Лазурный" if i<6 else "Вилла %02d"%(i-5)),17,SOFT)
+				var val="Мой дом" if i==g.residence else ("Куплено" if i in g.properties else ("50 000 000 E" if i>=6 else "%d E"%g.VALUES[i]))
 				label(x+418,sy+36,val,17,MINT if i in g.properties else WARM)
 				label(x+572,sy+36,"Осмотр  ›",17)
 		"stores":
@@ -631,7 +671,7 @@ func dialog():
 				button("leave",x,y+210,690,68,"На пирс")
 				return
 			label(x,y+27,"Одиночная игра",28)
-			button("homes",x+353,y-7,337,66,"Жильё   /   %d из 6"%g.properties.size(),Color("295268"),MINT)
+			button("homes",x+353,y-7,337,66,"Жильё   /   %d из 16"%g.properties.size(),Color("295268"),MINT)
 			button("jobs",x,y+100,337,68,"Задания",MINT,INK,23)
 			button("sky",x+353,y+100,337,68,"Включить день" if g.night else ("Включить ночь" if g.evening else "Включить закат"),Color("233c54"))
 			button("map",x,y+182,337,64,"Карта",Color("233c54"))

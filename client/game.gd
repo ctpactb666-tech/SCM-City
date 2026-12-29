@@ -88,6 +88,9 @@ func adapt_view():
 		hud.buttons.clear()
 		hud.queue_redraw()
 	if flight and flight.tilt:flight.zero=flight.gravity()
+var powertrain
+var ridge
+var phone
 var beach
 var flight
 func _ready():
@@ -98,7 +101,8 @@ func _ready():
 	sea=art.setup()
 	art.world()
 	for j in 2:art.facility(ground(SERVICES[j]),j)
-	art.archipelago(PLOTS,HOMES)
+	art.archipelago(PLOTS.slice(0,6),HOMES)
+	ridge=preload("res://heights.gd").new(self)
 	art.night_lamps()
 	art.intersections()
 	art.env.fog_density=.00185
@@ -168,7 +172,8 @@ func _ready():
 	make_sound(sound,0)
 	make_sound(reward,1)
 	add_child(engine)
-	for k in TITLES.size():motor_sounds.append(motor(k))
+	powertrain=preload("res://powertrain.gd").new(self)
+	for k in TITLES.size():motor_sounds.append(motor(k) if is_boat(k) else null)
 	lights=SpotLight3D.new()
 	lights.light_color=Color("f7f6d9")
 	lights.spot_angle=32
@@ -177,6 +182,7 @@ func _ready():
 	add_child(lights)
 	lights.hide()
 	settings.load("user://options.cfg")
+	phone=preload("res://phone.gd").new(self)
 	beach=preload("res://beach.gd").new(self)
 	flight=preload("res://expedition.gd").new(self)
 	radio=preload("res://radio.gd").new(self)
@@ -220,13 +226,13 @@ func make_sound(node,kind):
 	node.stream=wav
 
 func ground(pt,h=0.):
-	return Vector3(pt.x,h,pt.y)
+	return Vector3(pt.x,h+(ridge.level(pt) if ridge and pt.y< -766 else 0.),pt.y)
 func forward(a):
 	return Vector2(sin(a),-cos(a))
 func mode():
 	return int(is_boat(v))
 func goal():
-	if house>=0:return Vector2(PLOTS[house],-26)
+	if house>=0:return room_center(house)+Vector2(0,6)
 	if inside:return ROOM+Vector2(0,9)
 	if tour>=0:return TOUR[tour]
 	if mission():
@@ -241,6 +247,7 @@ func save_game():
 	var cfg=ConfigFile.new()
 	for k in ["pos","facing","yaw","cash","own","step","laps","v","last_car","hp","job","stage","timer","records","completed","kills","inside","closet","outfit","guns","weapon","armor","cans","tanks","avatar","house","residence","properties","tour","kit","intake","penalty","cause","face"]:
 		cfg.set_value("city",k,get(k))
+	phone.store(cfg)
 	var path=progress_file()
 	if cfg.save(path+".tmp")!=OK or DirAccess.rename_absolute(path+".tmp",path)!=OK:
 		note("Не удалось сохранить игру. Проверь свободное место")
@@ -289,6 +296,7 @@ func restore():
 	parked=-1
 	v=-1
 	set_vehicle(cfg.get_value("city","v",-1))
+	phone.load_state(cfg)
 	yaw=cfg.get_value("city","yaw",facing)
 	hp_list.fill(3)
 	cooldown.fill(0.)
@@ -304,6 +312,7 @@ func _notification(what):
 		return
 	if what==NOTIFICATION_APPLICATION_RESUMED and radio:radio.reconnect_audio()
 	if what==NOTIFICATION_APPLICATION_PAUSED or what==NOTIFICATION_WM_CLOSE_REQUEST:
+		if powertrain:powertrain.stop()
 		if radio:radio.disconnect_audio()
 		if hud and hud.page=="" and not online:hud.panel("resume" if club.active or blue.sea.active else "menu")
 		save_game()
@@ -311,6 +320,9 @@ func _notification(what):
 		hud.panel(("resume" if club.active or blue.sea.active else "menu") if hud.page=="" else "")
 
 func set_vehicle(k):
+	ridge.preview=false
+	powertrain.stop()
+	engine.stop()
 	if k<0 and radio:radio.stop()
 	if club.active:club.exit()
 	blue.reset()
@@ -328,6 +340,7 @@ func set_vehicle(k):
 		skipper.queue_free()
 		skipper=null
 	if v>=0:
+		phone.tracked=false
 		engine.stream=motor_sounds[v]
 		parked=-1
 		if is_boat(v):
@@ -393,6 +406,7 @@ func legal(p):
 		return true
 	if is_boat(v) and flight.metric(p)<1.056:return false
 	if not is_boat(v) and p.y>200:return flight.metric(p)<.955
+	if not online and p.y< -766 and not is_boat(v) and ridge.valid(p,v<0):return true
 	if not is_boat(v) and p.y< -766:return p.y>=-872 and (absf(p.x+288)<20 or absf(p.x-1536)<20)
 	if v<0 and blue.on_pier(p):return true
 	if is_boat(v) and absf(p.x+58)<4.4 and p.y<38:return false
@@ -415,6 +429,7 @@ func clear_path(a,b):
 	return true
 
 func drive(dt,stick):
+	if stick.length()>.02:ridge.preview=false
 	if intake>=0:return
 	if blue.seated:
 		speed=0.
@@ -518,16 +533,20 @@ func animate(dt):
 			var load_ratio=clampf(absf(speed)/24.,0.,1.)
 			fleet[v].rotation.z=-.064*rudder*load_ratio
 			fleet[v].rotation.x=.009*sin(driving_time*1.35)*load_ratio
+			if pos.y< -766:
+				var edge=forward(facing)
+				fleet[v].rotation.x+=atan((ridge.level(pos+edge)-ridge.level(pos-edge))*.5)
 			driving_time+=absf(speed)*dt
 		if is_boat(v):
 			if fleet[v].has_meta("screw"):fleet[v].get_meta("screw").rotate_z(dt*(1.9+speed*2.7))
 			fleet[v].rotation.z=-rudder*clampf(speed*.006,-.08,.21)+.032*sin(clock*1.7+pos.x*.42)
 			fleet[v].rotation.x=.023*sin(clock*1.9+pos.y*.45)+speed*.0015
-	if not test and v>=0 and not blue.seated and not engine.playing:engine.play()
+	if not test and v in CARS:powertrain.tick(v,dt)
+	if not test and is_boat(v) and not blue.seated and not engine.playing:engine.play()
 	if (v<0 or blue.seated) and engine.playing:engine.stop()
-	if v>=0:
+	if is_boat(v):
 		var load_factor=clampf(absf(speed)/SPEED[v],0.,1.)
-		var rpm=load_factor if is_boat(v) or v==6 else .53*load_factor+.47*fposmod(load_factor*4.99,1.)
+		var rpm=load_factor
 		engine.pitch_scale=lerpf(engine.pitch_scale,.81+1.79*rpm,clampf(dt*9.,0.,1.))
 		engine.volume_db=-5.+load_factor*4.-(14. if radio.duck else 0.)
 	lights.visible=night and v in CARS
@@ -538,7 +557,7 @@ func animate(dt):
 	sea.material_override.set_shader_parameter("wake_center",pos)
 	sea.material_override.set_shader_parameter("heading",forward(facing))
 	sea.material_override.set_shader_parameter("thrust",clampf(speed*.083,0.,1.) if is_boat(v) else 0.)
-	sea.position=ground(pos.snapped(Vector2(1,1)),-.43)
+	sea.position=Vector3(roundf(pos.x),-.43,roundf(pos.y))
 	marker.position=ground(goal(),3.2+sin(clock*3)*.35)
 	marker.visible=not inside and intake<0
 	cargo.visible=mission() and job==2 and stage in [1,2,3]
@@ -569,6 +588,7 @@ func animate(dt):
 			if absf(ahead.x-1440)>464:ahead.x=1440-463*walk_dir
 		elif absf(ahead.x)>464:ahead.x=-463*walk_dir
 		var blocked=ahead.distance_to(pos)<(5. if v>=0 else 3.) and ahead.distance_squared_to(pos)<point.distance_squared_to(pos)
+		if parked>=0 and ahead.distance_squared_to(phone.point())<20. and ahead.distance_squared_to(phone.point())<point.distance_squared_to(phone.point()):blocked=true
 		for j in traffic_points.size():
 			if i==j:continue
 			var d=traffic_points[j]-point
@@ -585,6 +605,9 @@ func animate(dt):
 	if on_wheel:
 		wheel_camera()
 		return
+	if ridge.preview and house>=6:
+		ridge.facade(dt)
+		return
 	var zoom=v<0 and (aiming or shot>-.18) and not inside
 	cam.fov=lerpf(cam.fov,48. if zoom else (62.+absf(speed)*.135 if v in CARS else 65.),minf(1,dt*11))
 	var dist=(1.68 if zoom else (2.45 if house>=0 else 4.4)) if v<0 else (23. if v==13 else 19. if v==5 else (7.2 if v in CARS else (12. if v in [8,12] else (5.55 if v==11 else 9.5))))
@@ -597,7 +620,7 @@ func animate(dt):
 		if intake>=0:break
 		var check=focus+offset*(float(i)/12)
 		if house>=0:
-			if absf(check.x-PLOTS[house])>WIDTH[house]-.36 or absf(check.z+32)>6.63:
+			if absf(check.x-PLOTS[house])>WIDTH[house]-.36 or check.z-room_center(house).y>(13.8 if house>=6 else 6.63) or check.z-room_center(house).y< -6.63:
 				offset*=maxf(.08,float(i-1)/12)
 				break
 			continue
@@ -768,10 +791,12 @@ func _process(delta):
 		if hud.page=="":club.tick(dt)
 		hud.queue_redraw()
 		return
+	if hud.page=="phone":phone.opened+=dt
 	if hud.page=="shop":
 		show_model(delta)
 		if gallery_tab==2:model.get_meta("ap").advance(delta)
 	if hud.page!="" and not online and not ws:
+		powertrain.stop()
 		if engine.playing:engine.stop()
 		hud.queue_redraw()
 		return
@@ -1140,7 +1165,7 @@ func home():
 func visit(entering):
 	if online or v!=-1:return
 	if house>=0:
-		pos=Vector2(PLOTS[house],-15)
+		pos=entrance(house)
 		house=-1
 		inside=false
 		facing=PI
@@ -1590,10 +1615,10 @@ const LISTS=[CARS,BOATS,[0,1,2,3],[0,1,2]]
 const FULL=[100.,100.,100.,100.,100.,100.,100.,100.,100.,100.,100.,100.,100.,100.]
 const AVATARS=[0,4,5,6,1,2,3,7]
 const HEROES=["Иван","Мия","Карлос","Анна","Эмма","Андре","Лев","Джеймс"]
-const PLOTS=[64,-128,1024,1216,1408,1696]
-const HOMES=["Общежитие","Квартира • Марина","Дача «Янтарь»","Вилла «Волна»","Шале «Сосны»","Вилла «Маяк»"]
-const VALUES=[0,3200,5900,9800,7600,14500]
-const WIDTH=[5.,7.,8.,9.,8.,10.]
+const PLOTS=[64,-128,1024,1216,1408,1696,1088, 1168, 1248, 1328, 1408, 1488, 1568, 1648, 1728, 1808]
+const HOMES=["Общежитие","Квартира • Марина","Дача «Янтарь»","Вилла «Волна»","Шале «Сосны»","Вилла «Маяк»","Скайлайн", "Монте", "Атриум", "Ривьера", "Санторини", "Оникс", "Солярис", "Верона", "Горизонт", "Альта"]
+const VALUES=[0,3200,5900,9800,7600,14500,50000000, 50000000, 50000000, 50000000, 50000000, 50000000, 50000000, 50000000, 50000000, 50000000]
+const WIDTH=[5.,7.,8.,9.,8.,10.,10.0, 11.0, 12.0, 11.0, 10.0, 10.0, 11.0, 12.0, 11.0, 10.0]
 const TOUR=[Vector2(0,-96),Vector2(480,-96),Vector2(960,-96),Vector2(1248,-96),Vector2(1248,-576),Vector2(960,-576),Vector2(480,-576),Vector2(0,-576),Vector2.ZERO]
 var house=-1
 var residence=0
@@ -1625,31 +1650,38 @@ func motor(id):
 		var y=.112*sin(a)+.082*sin(a*2)+timbre*(.09*sin(3*a)+.043*sin(6*a)+.026*sin(9*a))
 		y*=.83+.14*sin((12+id)*t)+.03*sin(t*3)
 		if is_boat(id):y+=.044*sin(2*t*freq+2.*sin(t*12))+.027*randf_range(-1,1)
-		if id==6:y=.06*sin(a)+.021*sin(a*3)+.011*sin(a*5)
 		data.encode_s16(j*2,int(30200*y))
 	wav.data=data
 	return wav
 func room_ok(p):
 	var a=absf(p.x-PLOTS[house])
-	var z=p.y+32
+	var z=p.y-room_center(house).y
+	if house>=6 and z>6.38:
+		if z<7.6:return a<1.46
+		return a<4.4 and z<13.45 and (z<12.5 or a<2.8)
 	var w=WIDTH[house]
 	if a>w-.44 or absf(z)>6.38:return false
 	if z<-2.15 and a>w-3.27:return false
 	if house>0 and z>-2.37 and z<4.3:
 		if p.x>PLOTS[house]+w-3.51 or p.x<PLOTS[house]-w+2.36:return false
 	return true
+func room_center(i):
+	return Vector2(PLOTS[i],-32. if i<6 else ridge.CENTRE)
+func entrance(i):
+	return room_center(i)+Vector2(0,17.)
 func nearest_plot():
 	for i in PLOTS.size():
-		if pos.distance_to(Vector2(PLOTS[i],-15))<5:return i
+		if pos.distance_to(entrance(i))<5:return i
 	return -1
 func inspect_house(i):
-	if online or on_wheel:return
+	if online or on_wheel or i<0 or i>=HOMES.size():return
+	beach.start(-1)
 	hud.panel("")
 	parked=-1
 	v=-1
 	house=i
 	inside=true
-	pos=Vector2(PLOTS[i],-34)
+	pos=room_center(i)+Vector2(0,-2)
 	facing=PI
 	set_vehicle(-1)
 	animate(0.)

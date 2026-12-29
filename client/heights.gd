@@ -1,0 +1,216 @@
+extends RefCounted
+# Northern ridge of Lazurny. Keep plot IDs 0..5 compatible with SCM1.
+const ROAD=-976.
+const CENTRE=-1001.
+const RAMP=1248.
+const HEIGHT=52.
+const STONE=Color("eae4d7")
+const METAL=Color("253443")
+const BRASS=Color("dbab66")
+var preview=false
+var arc=0.
+var g
+var a
+var water=ShaderMaterial.new()
+var glass=StandardMaterial3D.new()
+var lamps=StandardMaterial3D.new()
+func _init(game):
+	g=game
+	a=g.art
+	lamps.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	lamps.albedo_color=Color("ffe5ad")
+	glass.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+	glass.albedo_color=Color("569ead54")
+	glass.roughness=.09
+	glass.metallic=.48
+	glass.cull_mode=BaseMaterial3D.CULL_DISABLED
+	water.shader=Shader.new()
+	water.shader.code="""shader_type spatial;
+ render_mode cull_disabled;
+ void fragment(){
+ vec2 p=VERTEX.xy;
+ vec3 q=(INV_VIEW_MATRIX*vec4(VERTEX,1.)).xyz;
+ float t=TIME;
+ float a=sin(9.*q.x+sin(7.*q.z+t)+t)+cos(11.*q.z+.65*t+cos(q.x*6.-t));
+ float line=pow(max(0.,1.-abs(a)*.52),6.);
+ float f=pow(1.-abs(dot(NORMAL,VIEW)),4.);
+ ALBEDO=mix(vec3(.015,.42,.49),vec3(.39,.89,.92),f+.29*line);
+ ROUGHNESS=.14;
+ NORMAL=normalize(NORMAL+.065*vec3(sin(14.*q.x+t),a,cos(q.z*9.+t)));
+ }"""
+	landscape()
+	for i in range(6,g.PLOTS.size()):build(i)
+func facade(dt):
+	arc+=dt
+	var target=g.ground(g.room_center(g.house),2.85)
+	var angle=.67*sin(arc*.47-.86)
+	g.cam.position=target+Vector3(sin(angle)*29.,6.+2.*cos(arc*.6),cos(angle)*29.)
+	g.cam.look_at(target)
+func level(pt):
+	if pt.x<1030. or pt.x>1866. or pt.y> -766.:return 0.
+	return HEIGHT*smoothstep(766.,962.,-pt.y)
+func valid(p,foot):
+	var m=10.4 if foot else 7.6
+	return (absf(p.x-RAMP)<=m and p.y>=ROAD) or (p.x>=1050 and p.x<=1846 and absf(p.y-ROAD)<=m)
+func terrain_pt(x,z):
+	var h=level(Vector2(x,z))
+	var d=minf(absf(x-RAMP),absf(z-ROAD))
+	if z<=-965. and z>=-1021.:return Vector3(x,HEIGHT-.32,z)
+	var w=smoothstep(12.,61.,d)
+	return Vector3(x,h-.41+w*(6.*sin(x*.057)+5.*sin(x*.12+z*.089)+3.*cos(z*.112)-9.+maxf(0.,-z-1022.)*.55),z)
+func landscape():
+	var green=Color("588054")
+	for i in range(1032,1864,8):
+		for z in range(-1190,-766,8):
+			var p=terrain_pt(i,z)
+			var b=terrain_pt(i+8,z)
+			var c=terrain_pt(i,z+8)
+			var n=(c-p).cross(b-p).normalized()
+			a.quad(p,b,terrain_pt(i+8,z+8),c,green.lerp(Color("8b8475"),1.-n.y),n)
+	a.part(g)
+	for j in 52:
+		var x=1040.+j*16.
+		for z in [-1050.-21.*sin(x*.09),-932.+18.*cos(x*.08),-871.+11.*sin(x*.07)]:
+			if absf(x-RAMP)>21:a.tree(terrain_pt(x,z))
+	a.part(g).visibility_range_end=460.
+	var asphalt=Color("38414b")
+	for j in 105:
+		var z=-766.-j*2.
+		var p=Vector3(RAMP,level(Vector2(RAMP,z)),z)
+		var q=Vector3(RAMP,level(Vector2(RAMP,z-2)),z-2)
+		var rot=Basis(Vector3.RIGHT,atan2(q.y-p.y,2.))
+		var mid=(p+q)*.5
+		var length=p.distance_to(q)+.02
+		a.box(mid-Vector3.UP*.15,Vector3(22,.3,length),asphalt,rot)
+		if j<99:
+			if j%4<2:a.box(mid+Vector3.UP*.014,Vector3(.18,.018,length),STONE,rot)
+			for s in [-1,1]:
+				a.box(mid+Vector3(s*8.6,.02,0),Vector3(.11,.025,length),STONE,rot)
+				a.box(mid+Vector3(s*10.8,.37,0),Vector3(.24,.74,length),STONE,rot)
+				a.box(mid+Vector3(s*10.8,.78,0),Vector3(.28,.11,length),METAL,rot)
+	a.box(Vector3(1448,HEIGHT-.13,ROAD),Vector3(820,.26,22),asphalt)
+	for x in range(1040,1856,8):
+		a.box(Vector3(x,HEIGHT+.016,ROAD),Vector3(4,.016,.14),STONE)
+		for s in [-1,1]:
+			if s==1 and absf(x-RAMP)<16:continue
+			a.box(Vector3(x,HEIGHT+.016,ROAD+s*8.6),Vector3(8,.022,.1),STONE)
+			a.box(Vector3(x,HEIGHT+.022,ROAD+s*10),Vector3(8,.058,2.5),Color("b8b8b5"))
+	a.part(g)
+	a.box(Vector3(RAMP+11.,2.6,-779),Vector3(.17,5.2,.17),METAL)
+	a.box(Vector3(RAMP+11.,5,-779),Vector3(12,2.7,.3),METAL)
+	a.signboard(Vector3(RAMP+11.,5,-778.8),"ВЫСОТЫ   ↑",BRASS)
+	for x in range(1056,1850,32):
+		if absf(x-RAMP)<16:continue
+		var base=Vector3(x,HEIGHT,ROAD+10.75)
+		a.tube(base+Vector3.UP*2.7,.095,5.4,METAL)
+		a.box(base+Vector3(0,5.4,-.78),Vector3(.36,.14,1.8),METAL)
+	a.part(g)
+	for x in range(1056,1850,32):
+		if absf(x-RAMP)>=16:a.box(Vector3(x,HEIGHT+5.31,ROAD+9.55),Vector3(.3,.055,.85),STONE)
+	a.part(g).material_override=lamps
+func build(i):
+	var p=Vector3(g.PLOTS[i],HEIGHT,CENTRE)
+	var j=i-6
+	var w=g.WIDTH[i]
+	var sign=-1. if j%2 else 1.
+	var wood=Color(["9d5a35","764e38","b37650","664534","b3815b"][j%5])
+	var stucco=Color(["faf3e6","c9d0d5","dfd6cc","b9b8ad","fff1d9"][j%5])
+	var node=Node3D.new()
+	node.name="Residence_%02d"%(j+1)
+	g.add_child(node)
+	node.position=p
+	a.box(Vector3(0,-.17,0),Vector3(79.99,.32,37),Color("66965d"))
+	a.box(Vector3(0,.1,3.8),Vector3(2*w+12,.3,21),stucco)
+	a.box(Vector3(0,.255,0),Vector3(w*2,.055,14),wood)
+	for n in 30:a.box(Vector3(0,.286,n*.46-6.73),Vector3(w*2,.005,.014),wood.darkened(.31))
+	a.box(Vector3(0,2.31,-7),Vector3(w*2,4.14,.28),stucco)
+	for s in [-1,1]:
+		a.box(Vector3(w*s,2.31,0),Vector3(.26,4.14,14),stucco)
+		for x in [1.75,4.6,7.4,w]:a.box(Vector3(x*s,2.24,7),Vector3(.096,4.,.14),METAL)
+		# Bed and headboard
+		var at=Vector3(s*(w-1.7),0,-4.58)
+		a.box(at+Vector3.UP*.63,Vector3(2.6,.69,3.8),METAL)
+		a.box(at+Vector3.UP*.99,Vector3(2.56,.29,3.74),STONE)
+		a.box(at+Vector3(0,1.15,.42),Vector3(2.58,.14,2.77),Color("708e8a"))
+		a.blob(at+Vector3(0,1.24,-1.23),Vector3(.92,.17,.46),STONE)
+		for n in 6:a.box(Vector3(s*(w-2.95+n*.52),1.42,-6.8),Vector3(.495,2.16,.19),wood)
+		if s<0:continue
+		for n in 3:
+			var seat=Vector3(-w+1.23,0,n*1.25)
+			a.box(seat+Vector3.UP*.63,Vector3(1.38,.67,1.23),Color("e6d3bc"))
+			a.blob(seat+Vector3(-.54,1.09,0),Vector3(.29,.64,.65),STONE)
+			a.box(Vector3(w-1.6,.87,n*1.43),Vector3(2,1.2,1.44),wood)
+		a.box(Vector3(w-1.6,1.5,1.44),Vector3(2.14,.11,4.44),STONE)
+		a.palm(Vector3(23*s,0,9),6.2+j*.24)
+		a.palm(Vector3(28*s,0,4),8.9-j*.17)
+	a.box(Vector3(0,2.15,-6.82),Vector3(5.2,2.7,.16),METAL)
+	a.box(Vector3(0,2.15,-6.71),Vector3(5.,2.5,.04),Color("101c28"))
+	a.box(Vector3(0,.3,1),Vector3(6,.03,4),Color("ccbaa3"))
+	for n in 4:
+		a.link(Vector3(-2+n*1.3,4,0),Vector3(-2+n*1.3,3.1-.24*sin(n),0),.017,METAL)
+		a.tube(Vector3(-2+n*1.3,3.-.24*sin(n),0),.25,.27,BRASS,Basis.IDENTITY,16,.14)
+	var u=Vector3(sign*(2+j%3),0,-.6)
+	var length=6.9+j%4
+	a.box(Vector3(0,4.25,.5),Vector3(w*2+3.6,.42,17.4),stucco)
+	a.box(Vector3(0,4.48,.5),Vector3(w*2+3.62,.08,17.42),METAL)
+	a.box(u+Vector3.UP*6.37,Vector3(length*2,3.84,11),wood)
+	a.box(u+Vector3(0,6.42,5.52),Vector3(length*2-.25,3.36,.1),Color("274960"))
+	for n in 9:a.box(u+Vector3((n-4)*length*.24,6.39,5.61),Vector3(.08,3.53,.1),METAL)
+	a.box(u+Vector3(0,8.4,.4),Vector3(length*2+1.7,.36,13.66),stucco)
+	a.box(u+Vector3(0,8.62,.4),Vector3(length*2+1.74,.11,13.7),METAL)
+	for n in 9:
+		a.box(u+Vector3(sign*(length-2.8+n*.36),6.4,5.92),Vector3(.14,3.89,.51),wood)
+		a.box(Vector3((n-4)*w*.25,5.01,8.76),Vector3(.044,1.04,.05),METAL)
+	a.box(Vector3(0,5.54,8.76),Vector3(w*2,.075,.08),METAL)
+	for n in 18:
+		a.box(Vector3(sign*(w+1.9),4.77,-4.+n*.68),Vector3(4.5,.17,.32),wood)
+	for n in [-4,7]:a.box(Vector3(sign*(w+3.9),2.49,n),Vector3(.21,4.55,.21),METAL)
+	# Private lane and pool on opposite sides, so the entrance is always accessible.
+	# Vary the exposed wing and roof profile along the ridge.
+	var wing=-sign*(w-1.42)
+	if j%3!=1:
+		a.box(Vector3(wing,5.25,-2.8),Vector3(3.14,10.5,4.81),METAL)
+		for r in 31:
+			a.box(Vector3(wing, .17+r*.331,-.36),Vector3(3.1,.303,.14),wood if j%3==2 else stucco)
+		a.box(Vector3(wing,10.54,-2.8),Vector3(3.41,.2,5.),stucco)
+	if j%3==1:
+		for end in [-1,1]:
+			a.box(u+Vector3(end*(length+.32),6.34,1.53),Vector3(.58,4.,10.82),stucco)
+		for r in 24:
+			a.box(Vector3(-w+1+r*.22,2.18,7.44),Vector3(.09,3.98,.49),wood)
+	if j%2==0:
+		for n in 4:
+			a.box(Vector3(wing+sign*(n*.51-1),2.13,8.48),Vector3(.21,4.09,.96),wood)
+	for n in 18:
+		a.box(Vector3(-w-5.9+n*1.86,.252,10.79),Vector3(.018,.006,6.3),Color("b8ad9b"))
+	for n in 6:
+		a.box(Vector3(0,.252,8+n*1.1),Vector3(w*2+12,.006,.02),Color("b8ad9b"))
+	for side in [-1,1]:
+		var place=Vector3(side*(w-1.25),4.52,7.56)
+		a.box(place+Vector3.UP*.31,Vector3(1.76,.66,1.14),stucco)
+		for n in 4:a.blob(place+Vector3(.4*n-.6,.89,.02),Vector3(.38,.47+.14*cos(n),.46),Color("43764b"),6)
+	var pool=Vector3(-sign*7.7,.285,10.84)
+	a.box(pool,Vector3(10.23,.09,5.5),STONE)
+	for n in 2:
+		var deck=Vector3(sign*(6.4+2.1*n),0,10.7)
+		a.box(deck+Vector3.UP*.55,Vector3(1.27,.28,3.1),wood)
+		a.box(deck+Vector3.UP*.75,Vector3(1.21,.17,3.01),STONE)
+		a.box(deck+Vector3(0,1.07,-1.12),Vector3(1.23,.21,1.2),STONE,Basis(Vector3.RIGHT,.58))
+	for n in 8:a.box(Vector3(0,.031,14.4+n*.39),Vector3(3.21,.09,.34),STONE)
+	a.box(Vector3(3.71,1.1,14.16),Vector3(4.27,2.18,.27),METAL)
+	for n in range(-16,17):
+		if abs(n)<3 or (n>0 and n<7):continue
+		a.blob(Vector3(n*2,.53,14.1),Vector3(1.55,1.04,1.27),Color("326049").lightened(.073*(n%3)),6)
+	a.part(node).visibility_range_end=350
+	for n in 12:
+		a.box(u+Vector3((n-5.5)*length*.16,6.4,5.64),Vector3(.038,3.41,.039),STONE)
+	a.part(node).material_override=glass
+	a.box(pool+Vector3.UP*.074,Vector3(9.86,.075,5.15),STONE)
+	a.part(node).material_override=water
+	a.box(Vector3(0,5.,8.75),Vector3(2*w,.92,.026),STONE)
+	for s in [-1,1]:a.box(Vector3((w+1.75)*s*.5,2.17,7),Vector3(w-1.75,3.74,.026),STONE)
+	a.part(node).material_override=glass
+	for y in [4.1,8.31]:
+		a.box(Vector3(0,y,9.21) if y<5 else u+Vector3(0,y,7.24),Vector3(w*2+3 if y<5 else length*2+1,.044,.04),BRASS)
+	a.part(node).material_override=lamps
+	a.signboard(p+Vector3(3.71,1.1,14.32),"%02d"%(j+1),BRASS)

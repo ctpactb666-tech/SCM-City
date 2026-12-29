@@ -17,6 +17,10 @@ void fragment(){
  float cover=0.;
  if(season==0){
   cover=smoothstep(.32,.92,up)*smoothstep(.04,.1,world.y);
+  if(world.z < -766. && world.x>1030. && up>.85){
+   float lane=min(abs(world.x-1248.),abs(world.z+976.));
+   if(lane<10. && world.z>=-986.) cover=.04+.37*smoothstep(6.,9.,lane);
+  }
   if(world.y<.01 && up>.9 && world.y>-.11){
    float edge=abs(mod(world.z+48.,96.)-48.);
    float lane=min(edge,abs(mod(world.x+48.,96.)-48.));

@@ -151,6 +151,11 @@ jobs:
           fi
           adb logcat -d -s godot:V | grep TUNER_READY
           adb exec-out screencap -p > street.png
+          adb shell input tap 929 130
+          sleep 3
+          adb exec-out screencap -p > phone.png
+          adb shell input tap 785 120
+          sleep 2
           adb shell input tap 1082 130
           sleep 5
           adb exec-out screencap -p > garage.png

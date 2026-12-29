@@ -9,6 +9,7 @@ out=root/"client/models"
 out.mkdir(exist_ok=True)
 src.mkdir(exist_ok=True)
 sources={
+    'flare': ('https://media.githubusercontent.com/media/TencentYoutuResearch/Palm-Applications/main/palm-racer/web/public/models/ferrari_laferrari.glb','ef5f91ca4dc540744d22b297cd91bd71981498a80df6e36a9fad5b1827092553'),
     'carlos_casual': ('https://raw.githubusercontent.com/memoriesrohit/avatar-studio/main/models/carlos_casual.glb','bcead6bb0a809852d237194a561a4586de44eae186ba7f602ffda8b5c94dc99b'),
     'james_formal': ('https://raw.githubusercontent.com/memoriesrohit/avatar-studio/main/models/james_formal.glb','fd83451d515bec36c37d708bda48ef794e0bc31e47dfe5d2769837e0df29c30e'),
     'hannah_casual': ('https://raw.githubusercontent.com/memoriesrohit/avatar-studio/main/models/hannah_casual.glb','e3e12496b3f50a45d67e36e0e20e5f3c8891249381f2905f0b3e0582af39fa69'),
@@ -143,7 +144,7 @@ def car(name):
  allpos=np.vstack([q[4] for q in parts])
  mid=(allpos.min(0)+allpos.max(0))/2;mid[1]=allpos[:,1].min()
  axis=0 if name=='sport' else 2
- scale={'coupe':4.76,'sport':4.86,'gt':4.62,'truck':5.46,'defender':4.98}[name]/np.ptp(allpos[:,axis])
+ scale={'coupe':4.76,'sport':4.86,'gt':4.62,'truck':5.46,'defender':4.98,'flare':4.71}[name]/np.ptp(allpos[:,axis])
  groups={t:{} for t in ['Shell','WheelFL','WheelFR','WheelRL','WheelRR']}
  for i,parent,_,k,p,n,f in parts:
   if name=='truck':
@@ -153,11 +154,11 @@ def car(name):
    wheel=i in (15,17,18,19,96,98,111,112,114,115,117,118)
    mat={0:'rear',3:'chrome',4:'rim',6:'lamp',7:'tyre',9:'paint',11:'glass',12:'rim',13:'amber'}.get(k,'black')
   if name=='coupe':
-   if k in [8,20,22]:continue
+   if k in [8,20]:continue
    wheel=i in [28,29]
-   mat={1:'grille',3:'chrome',7:'lens',10:'chrome',11:'rear',14:'lens',17:'paint',19:'glass',21:'lamp',23:'rear',25:'rear',26:'rim',27:'tyre'}.get(k,'black')
+   mat={1:'grille',3:'chrome',7:'lens',10:'chrome',11:'rear',14:'lens',17:'paint',19:'glass',21:'lamp',22:'paint',23:'rear',25:'rear',26:'rim',27:'tyre'}.get(k,'black')
   if name=='sport':
-   if k==13:continue
+   # Retain lamp covers and glazing as opaque tinted material
    if i in (3,8,14,12):
     x,y,z=p[f].mean(1).T
     # Delete modeled lettering, trim badges and grille emblem
@@ -165,14 +166,20 @@ def car(name):
     if i==14:f=f[~((x>2.26)&(y>.85))]
     if i==3:f=f[~((x<-2.29)&(y>1.08)&(z>.09)&(z<.17)&(y<1.14))]
    wheel=i in (0,18,19,20)
-   mat=['tyre','paint','black','glass','rear','chrome','grille','chrome','amber','grille','lamp','rear','rear'][k]
+   mat=['tyre','paint','black','glass','rear','chrome','grille','chrome','amber','grille','lamp','rear','rear','glass'][k]
   if name=='gt':
    if k==9 or i==22:continue
    wheel=k in (18,19,20,21)
    mat={1:'glass',5:'chrome',10:'paint',11:'paint',12:'amber',13:'rear',14:'lamp',15:'chrome',16:'rear',17:'rim',18:'tyre',19:'tyre',20:'chrome',21:'rim'}.get(k,'black')
+  if name=='flare':
+   if k in [5,14,40,46] or 41<=k<=44 or 47<=k<=52:continue
+   wheel=i>=57
+   if wheel:mat=['tyre','rim','chrome','rim','rim','black','rim'][(i-57)%7]
+   elif 53<=i<=56:mat='rear'
+   else:mat={2:'paint',3:'chrome',4:'rear',15:'lens',16:'rear',19:'rear',20:'chrome',24:'glass',25:'glass',27:'rear',28:'rear',29:'rear',36:'lamp',38:'chrome',45:'paint'}.get(k,'black')
   p=(p-mid)*scale
   if axis==0:p,n=p[:,[2,1,0]]*[1,1,-1],n[:,[2,1,0]]*[1,1,-1]
-  else:p,n=p*[-1,1,-1],n*[-1,1,-1]
+  elif name!='flare':p,n=p*[-1,1,-1],n*[-1,1,-1]
   if not len(f):continue
   if not wheel:groups['Shell'].setdefault(mat,[]).append((p,n,f));continue
   c=p[f].mean(1)
@@ -214,11 +221,11 @@ def car(name):
      F.append(f.astype('uint32')+off);off+=len(p);P.append(p);N.append(n)
     v=np.ascontiguousarray(np.vstack(P)-center,dtype='float32')
     f=np.vstack(F).flatten();ns=np.vstack(N)
-    count=int(len(f)*(.049 if lod else (.38 if name=='sport' else .74)))//3*3
+    count=int(len(f)*(.081 if lod else (.38 if name in ['sport','flare'] else .74)))//3*3
     if count>96:
      dst=np.empty_like(f)
      fn=mo.simplify_sloppy if lod else mo.simplify
-     num=fn(dst,f,v,target_index_count=count,target_error=.085 if lod else .002)
+     num=fn(dst,f,v,target_index_count=count,target_error=.024 if lod else .002)
      if num>0:f=dst[:num]
     used,ix=np.unique(f,return_inverse=True)
     tag=dict(name=m)
@@ -229,7 +236,7 @@ def car(name):
 if __name__=='__main__':
  with concurrent.futures.ThreadPoolExecutor(4) as pool:list(pool.map(fetch,sources))
  for name in sources:
-  if name in ['coupe','sport','gt','defender','truck']:car(name)
+  if name in ['coupe','sport','gt','defender','truck','flare']:car(name)
   else:actor(name,True)
 
 # Frozen photographic maps. Runtime never requires network access.
@@ -247,3 +254,34 @@ def globe():
   if hashlib.sha256(path.read_bytes()).hexdigest()!=digest:raise ValueError(name)
   Image.open(path).resize((1024,512),Image.Resampling.LANCZOS).save(out/name,quality=95)
 if __name__=='__main__':globe()
+
+
+# Racing car engine loops (CC0). Shape the spectrum for phone speakers.
+def engines():
+ from scipy.io import wavfile
+ import subprocess
+ samples={'loop_0.wav': '69d74b106509037ce547429e4c3f9ae906b0fffe88d0bb8b3b5a8b0cfc239048', 'loop_1_0.wav': '0bc6bf7e1ad33d347ed805b4f2b55d1f79e38f892006f98acbe85a3177ff77a2', 'loop_2_0.wav': 'e26bef6f1804670aba02b6b9a8c5485cf05a6a1e902a5a50c098230ace49967f', 'loop_3_0.wav': '015aee5cd2dec394b28ff0994360c780cfbe29c3cddfb16dba8df81b4a68eea2', 'loop_4_0.wav': 'fadf4420104d9273e6cc0a1c4583d863937af382382866251fc2b8dc005f9369', 'loop_5_0.wav': 'e0c65476764931770e46308dec744a196d8ecf996f8c7675f125805d28609b34'}
+ for i,(name,digest) in enumerate(samples.items()):
+  path=src/name
+  if not path.exists():
+   subprocess.run(['curl','-fsSL','--retry','3','https://raw.githubusercontent.com/yashimosh/border-run/main/public/sfx/engine/'+name,'-o',str(path)],check=True)
+  if hashlib.sha256(path.read_bytes()).hexdigest()!=digest:raise ValueError(name)
+  rate,x=wavfile.read(path)
+  x=x.astype(float)/32768.
+  freq=np.fft.rfftfreq(len(x),1/rate)
+  eq=np.interp(freq,[0,20,45,95,160,370,750,1150,2650,5700,8700],[0,0,.24,.71,2.1,5,8,11,12,4,0])
+  audio=np.fft.irfft(np.fft.rfft(x)*eq,n=len(x))
+  audio=np.tanh(audio*(.25/np.std(audio)))
+  seam=round(rate*.009)
+  u=np.linspace(0,1,seam)
+  audio[seam:2*seam]=audio[seam:2*seam]*u+audio[-seam:]*(1-u)
+  audio=audio[seam:-seam]
+  wavfile.write(out/('rpm%d.wav'%i),rate,(audio*30000).astype('<i2'))
+ # EV: periodic tire wash, two motor harmonics and inverter sidebands.
+ t=np.arange(rate*2)/rate
+ spectrum=np.fft.rfft(np.random.default_rng(128).normal(size=len(t)))
+ f=np.fft.rfftfreq(len(t),1/rate)
+ wash=np.fft.irfft(spectrum*np.interp(f,[0,60,150,540,1250,3500],[0,.3,1,.28,.1,0]))
+ ev=wash*.43+.046*np.sin(2*np.pi*226*t)+.026*np.sin(2*np.pi*453*t)+.01*np.sin(2*np.pi*906*t)
+ wavfile.write(out/'rpm6.wav',rate,(np.tanh(ev)*30000).astype('<i2'))
+if __name__=='__main__':engines()
