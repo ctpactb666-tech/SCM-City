@@ -72,6 +72,7 @@ var driving_time=0.
 var wheel
 var parked=-1
 
+var flight
 func _ready():
 	test="--test" in OS.get_cmdline_user_args() or "--network-test" in OS.get_cmdline_user_args()
 	Engine.max_fps=60
@@ -159,6 +160,7 @@ func _ready():
 	add_child(lights)
 	lights.hide()
 	settings.load("user://options.cfg")
+	flight=preload("res://expedition.gd").new(self)
 	radio=preload("res://radio.gd").new(self)
 	night=settings.get_value("user","night",false)
 	evening=settings.get_value("user","evening",false)
@@ -272,6 +274,13 @@ func restore():
 func _exit_tree():
 	if radio:radio.stop()
 func _notification(what):
+	if flight and flight.phase and what in [NOTIFICATION_WM_GO_BACK_REQUEST,NOTIFICATION_APPLICATION_PAUSED]:
+		if what==NOTIFICATION_APPLICATION_PAUSED:
+			flight.suspended=true
+			hud.panel("")
+			radio.disconnect_audio()
+		else:flight.cmd("pause")
+		return
 	if what==NOTIFICATION_APPLICATION_RESUMED and radio:radio.reconnect_audio()
 	if what==NOTIFICATION_APPLICATION_PAUSED or what==NOTIFICATION_WM_CLOSE_REQUEST:
 		if radio:radio.disconnect_audio()
@@ -312,7 +321,7 @@ func set_vehicle(k):
 func ride(k):
 	if on_wheel:return
 	if house>=0:return
-	if inside and is_boat(k):
+	if (inside or flight.metric(pos)<1.) and is_boat(k):
 		note("Лодки доступны на набережной")
 		return
 	if is_boat(k) and not is_boat(v) and (pos.y<10. or not on_land(pos.x)):
@@ -346,7 +355,7 @@ func ride(k):
 	if is_boat(k) and absf(pos.x+58)<4.4 and pos.y<38:pos=Vector2(-53.,33.)
 	if k==5:pos.y=maxf(33,pos.y)
 	if is_boat(k) and absf(pos.x-119)<16 and pos.y<62:pos.x=101
-	if k>=0 and not is_boat(k) and (v<0 or is_boat(v)):
+	if k>=0 and not is_boat(k) and (v<0 or is_boat(v)) and flight.metric(pos)>1. and pos.y>=-766:
 		var line=pos.snapped(Vector2(96,96))
 		if absf(pos.y-line.y)<absf(pos.x-line.x) or pos.y>9:
 			pos.y=clampf(line.y,-761,6)
@@ -361,6 +370,9 @@ func legal(p):
 		for i in 3:
 			if p.distance_to(ROOM+Vector2((i-1)*7,-2))<2.86:return false
 		return true
+	if is_boat(v) and flight.metric(p)<1.056:return false
+	if not is_boat(v) and p.y>200:return flight.metric(p)<.955
+	if not is_boat(v) and p.y< -766:return p.y>=-872 and (absf(p.x+288)<20 or absf(p.x-1536)<20)
 	if v<0 and blue.on_pier(p):return true
 	if is_boat(v) and absf(p.x+58)<4.4 and p.y<38:return false
 	if is_boat(v) and absf(p.x-119)<(15 if v==5 else 11) and absf(p.y-45)<(15 if v==5 else 11):return false
@@ -470,6 +482,7 @@ func pose(body,angle,walk,aim=false,dt=.016):
 				sk.set_bone_global_pose(j,pose0)
 			gun.position=sk.get_parent().get_parent().transform*sk.get_bone_global_pose(sk.find_bone("mixamorig_RightHand")).origin+Vector3(0,0,-.084)
 func animate(dt):
+	flight.world.frame(clock)
 	if hp<=0 and intake<0:admit(false,"Травма")
 	blue.pier_tick()
 	if v<0:
@@ -486,6 +499,7 @@ func animate(dt):
 			fleet[v].rotation.x=.009*sin(driving_time*1.35)*load_ratio
 			driving_time+=absf(speed)*dt
 		if is_boat(v):
+			if fleet[v].has_meta("screw"):fleet[v].get_meta("screw").rotate_z(dt*(1.9+speed*2.7))
 			fleet[v].rotation.z=-rudder*clampf(speed*.006,-.08,.21)+.032*sin(clock*1.7+pos.x*.42)
 			fleet[v].rotation.x=.023*sin(clock*1.9+pos.y*.45)+speed*.0015
 	if not test and v>=0 and not blue.seated and not engine.playing:engine.play()
@@ -721,6 +735,10 @@ func network():
 
 func _process(delta):
 	radio.tick(delta)
+	if flight.phase:
+		flight.tick(minf(delta,.05))
+		hud.queue_redraw()
+		return
 	var dt=minf(delta,.05)
 	msg_time-=delta
 	if club.active:
@@ -1311,6 +1329,9 @@ func show_model(dt):
 	if drag_pause<=0:spin+=dt*.42
 	model.rotation.y=spin
 	art.turntable.rotation.y=spin
+	var platform=[1.11,1.45,2.77,1.95,1.39,.91][selection] if gallery_tab==1 else 1.
+	art.showroom_shell.scale=Vector3.ONE*platform
+	art.turntable.scale=Vector3.ONE*platform
 	var distance=8.9 if gallery_tab==0 and selection==3 else 7.92
 	var lift=2.11
 	var h=.86
@@ -1327,9 +1348,9 @@ func show_model(dt):
 		lift=1.28
 		h=1.04
 	elif gallery_tab==1:
-		distance=[8.9,11.4,21.,15.,11.,6.4][selection]
+		distance=[8.9,11.4,23.,15.,11.,6.4][selection]
 		lift=distance*.35
-		h=2.66 if selection==2 else 1.36
+		h=3.82 if selection==2 else 1.36
 	var aspect=get_viewport().get_visible_rect().size.aspect()
 	cam.fov=36.
 	cam.position=art.STUDIO+Vector3(0,lift,distance*maxf(1.,1.61/aspect))
@@ -1431,7 +1452,7 @@ func wheel_tick(dt):
 	for i in ships.size():
 		var ship=ships[i]
 		var s=1 if i%2==0 else -1
-		ship.position=Vector3(fposmod(828+108*i+s*(3.+i*.72)*clock,1440)-720,-.27+.11*sin(clock+i),111+i*56)
+		ship.position=Vector3(fposmod(828+108*i+s*(3.+i*.72)*clock,1440)-720,-.27+.11*sin(clock+i),[103,161,218,527,607][i])
 		ship.rotation=Vector3(.006*sin(clock+i),-s*PI/2,.016*cos(clock+i))
 func wheel_camera():
 	var center=art.cabins[seat].global_position

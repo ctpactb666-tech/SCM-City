@@ -25,7 +25,7 @@ func panel(p):
 	page=p
 	if p=="shop":g.open_gallery()
 	pending=[]
-	tab=int(g.is_boat(g.v) or g.pos.y>=10)
+	tab=int(g.is_boat(g.v) or (g.pos.y>=10 and g.flight.metric(g.pos)>1.))
 	confirm=-1
 	buttons.clear()
 	bindings.clear()
@@ -43,6 +43,20 @@ func input_axis():
 	keys+=Vector2(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)),int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W)))
 	return (keys+joy).limit_length()
 func trigger(key):
+	if key in ["sail","angling","scuba"]:
+		if g.online:return
+		g.home()
+		g.pos=Vector2(12,86)
+		g.facing=PI
+		g.set_vehicle(3)
+		g.msg_time=0.
+		if key!="sail":
+			g.blue.swap()
+			if key=="scuba":panel("dive")
+		return
+	if g.flight.phase or key in ["island","boardplane","alps","season"]:
+		g.flight.cmd(key)
+		return
 	var m=g.blue
 	var d=m.sea
 	if key=="radio":
@@ -90,10 +104,14 @@ func trigger(key):
 		"bait":
 			g.kit[2]=(g.kit[2]+1)%3
 			g.save_game()
-		"dive0","dive1":d.start(int(key.right(1)))
+		"dive0","dive1","dive2":d.start(int(key.right(1)))
 		"climb":
-			if d.at.length()<6.7 and d.at.y> -1.35:d.stop()
+			if d.carrying:g.note("Сначала передай ящик")
+			elif d.alongside():d.stop()
 			else:g.note("Всплыви рядом с судном")
+		"deliver":d.deliver()
+		"dcam":d.close_cam=not d.close_cam
+		"releasefish":m.finish("Рыба отпущена")
 		"collect":d.collect()
 		"harpoon":d.fire()
 		"surrender":
@@ -164,7 +182,7 @@ func trigger(key):
 			g.settings.save("user://options.cfg")
 		"jump":action="jump"
 		"exit":g.ride(-1)
-		"quick":g.ride(3 if g.pos.y>=10 else g.last_car)
+		"quick":g.ride(3 if g.pos.y>=10 and g.flight.metric(g.pos)>1. else g.last_car)
 		"choose":g.select_item()
 		"prev","next":
 			g.browse(g.gallery_tab,posmod(g.selection+(-1 if key=="prev" else 1),g.LISTS[g.gallery_tab].size()))
@@ -230,6 +248,10 @@ func _input(e):
 	elif e is InputEventMouseButton and e.device!=-1 and e.button_index==1:press(-2,e.position,e.pressed)
 	elif e is InputEventMouseMotion and e.device!=-1:drag(-2,e.position,e.relative)
 	elif e is InputEventKey and e.pressed and not e.echo:
+		if g.flight.phase:
+			if e.keycode==KEY_ESCAPE:trigger("pause")
+			if e.keycode==KEY_SPACE:trigger("jumpout" if g.flight.phase==g.flight.FLY else "open")
+			return
 		if e.keycode==KEY_ESCAPE:panel("menu" if page=="" else "")
 		elif page=="":
 			match e.keycode:
@@ -321,9 +343,16 @@ func radar(full):
 		label(x+22,y+89,"Два моста  ·  +6 900 Е",17,WARM)
 		label(x+22,y+120,"Дроны",19,RED)
 		label(x+22,y+151,"АЗС",19,WARM)
+		if not g.online:
+			button("alps",x+16,y+190,178,57,"Полёт в горах",MINT,INK,18)
+			button("island",x+16,y+261,178,57,"Космодром",WARM,INK,19)
 		button("stores",x+16,y+332,178,57,"Магазины")
 		button("homes",x+16,y+403,178,57,"Жильё",INK,MINT)
 		button("tour",x+261,y+405,380,58,"Снять маршрут" if g.tour>=0 else ("Сменить задание?" if confirm==95 else "Два моста    •    В путь"),WARM,INK)
+		if not g.online:
+			button("sail",x+w-210,y+108,193,58,"Катер",INK,MINT)
+			button("angling",x+w-210,y+181,193,58,"Рыбалка",INK,MINT)
+			button("scuba",x+w-210,y+254,193,58,"Погружение",INK,MINT)
 		button("dock",x+w-210,y+h-222,193,58,"К колесу",INK,WARM)
 		button("home",x+w-210,y+h-80,193,58,"К набережной",MINT,INK)
 		button("jobs",x+w-210,y+h-151,193,58,"Задания")
@@ -422,6 +451,7 @@ func play():
 		if g.display_car()>=0:button("view",w-211,h-204,179,74,"Осмотр",MINT,INK)
 		return
 	if g.v<0:
+		if not g.online and g.pos.distance_to(g.flight.PAD)<18:button("boardplane",w*.5-157,h-165,314,72,"На орбиту",WARM,INK,23)
 		if g.pos.distance_to(g.club.DOOR)<5.:button("pulse",w/2-130,h-157,260,64,"Войти в PULSE",MINT,INK)
 		if g.blue.on_pier(g.pos):
 			button("summon",w/2-132,h-230,264,60,"Сменить судно")
@@ -443,7 +473,7 @@ func play():
 				rect(cross.x-25+j*17,cross.y-38,15,5,RED if j<g.hp_list[g.target] else INK,2)
 		draw_circle(cross,3,ICE)
 		ring(cross,12.,ICE,1.7)
-		if not g.blue.on_pier(g.pos):button("quick",w-345,h-100,157,63,"В лодку" if g.pos.y>=10 else "В машину")
+		if not g.blue.on_pier(g.pos):button("quick",w-345,h-100,157,63,"В лодку" if g.pos.y>=10 and g.flight.metric(g.pos)>1. else "В машину")
 		button("jump",w-173,h-100,141,63,"Прыжок")
 		p=Vector2(w-113,h-202)
 		buttons["fire"]=Rect2(p-Vector2(71,71),Vector2(142,142))
@@ -464,6 +494,7 @@ func play():
 		elif tank<15 and g.pos.distance_to(g.STATIONS[g.station()])<11:label(w*.5-130,h-135,"Остановись на АЗС",20,WARM,260)
 		if g.cans>0 and tank<=75:button("can",32,305,184,52,"Канистра ×%d"%g.cans,INK,MINT,17)
 		if g.is_boat(g.v):
+			label(w*.5-108,h-116,"Курс %03d°"%posmod(roundi(rad_to_deg(g.facing)),360),18,ICE,216)
 			button("helm",w-192,182,160,56,"Общий вид" if g.blue.helm else "У руля",INK,MINT)
 			if absf(g.speed)<.61:
 				button("seat",w-218,h-342,186,58,"Пересесть",MINT,INK)
@@ -484,6 +515,9 @@ func _draw():
 	buttons.clear()
 	var w=size.x
 	var h=size.y
+	if g.flight.phase:
+		g.flight.draw(self)
+		return
 	if page=="":play()
 	elif page=="shop":gallery()
 	elif page=="radio":g.radio.draw(self)
@@ -512,11 +546,11 @@ func dialog():
 		"dive":
 			label(x,y+24,"Погружение   /   запас воздуха %d с"%g.blue.sea.limit(),23,MINT)
 			label(x,y+74,"У берега мелко. Отойди на 50 м от дороги.",18)
-			for i in 2:
+			for i in 3:
 				button("dive"+str(i),x,y+100+i*86,690,74,g.blue.sea.NAMES[i]+"    •    +%d E"%g.blue.sea.BONUS[i],Color("23475f"),ICE,23)
-			label(x,y+309,"Собери три находки. Стрелка показывает направление.",19)
-			label(x,y+350,"Всплывай за воздухом. Для посадки подплыви к борту.",19)
-			label(x,y+393,"Раненые акулы и косатки атакуют.",20,WARM)
+			label(x,y+380,"Стрелка укажет цель. Всплывай за воздухом.",18)
+
+
 		"homes":
 			label(x,y+26,"Недвижимость   /   %d E"%g.cash,22,WARM)
 			button("return",x+497,y-11,192,50,"Домой",MINT,INK)
@@ -563,7 +597,7 @@ func dialog():
 			button("help",x,y+262,337,64,"Как играть",Color("233c54"))
 			button("audio",x+353,y+262,337,64,"Включить звук" if g.muted else "Выключить звук",Color("233c54"))
 			button("backup",x,y+355,337,62,"Перенос прогресса",Color("314d62"))
-			button("",x+353,y+355,337,62,"Продолжить",Color("314d62"))
+			button("season",x+353,y+355,337,62,("Авто • " if g.flight.world.setting<0 else "Сезон • ")+g.flight.world.SEASONS[g.flight.world.season]+"  ›",Color("314d62"))
 		"backup":
 			label(x,y+29,"Перенос прогресса",26)
 			label(x,y+71,"Код хранит деньги, транспорт, рекорды и точки заездов.",19,SOFT)
@@ -684,7 +718,8 @@ func fishing():
 		rect(w/2-205,h-83,410,14,Color("38475b"),5)
 		rect(w/2-205,h-83,410*m.tension,14,RED if m.tension>.72 else WARM,5)
 		rect(w/2-205,h-56,410*m.pull,12,MINT,5)
-		button("fire",w-259,h-136,230,108,"Тянуть",WARM,INK)
+		button("fire",w-259,h-136,230,108,"Крутить",WARM,INK)
+		button("releasefish",29,h-103,236,69,"Отпустить")
 	else:
 		button("cast",w-259,h-103,230,70,["Забросить","Смотать","Подсечь!"][m.phase],WARM if m.phase==2 else MINT,INK)
 		if m.phase:
@@ -695,7 +730,7 @@ func underwater():
 	var w=size.x
 	var h=size.y
 	var p=size*.5
-	var goal=d.spots[d.step].position if d.step<3 else Vector3.ZERO
+	var goal=d.goal()
 	var dist=goal.distance_to(d.at)
 	rect(26,22,384,146,INK)
 	label(46,57,d.NAMES[d.quest]+"  •  %d/3"%d.step,21,MINT)
@@ -703,12 +738,12 @@ func underwater():
 	rect(46,102,340*d.breath/d.limit(),9,RED if d.breath<10 else MINT,4)
 	label(46,145,"Здоровье %d    /    Судно %d м"%[g.hp,ceili(d.at.length())],18)
 	rect(w*.5-156,22,312,71,INK)
-	label(w*.5-139,65,("Находка" if d.step<3 else "К судну")+"  •  %d м  "%ceili(dist)+("↓" if goal.y<d.at.y-1 else ("↑" if goal.y>d.at.y+1 else "")),19,WARM)
+	label(w*.5-139,65,("Находка" if d.step<3 and not d.carrying else "К судну")+"  •  %d м  "%ceili(dist)+("↓" if goal.y<d.at.y-1 else ("↑" if goal.y>d.at.y+1 else "")),19,WARM)
 	var dir=goal-d.at
 	var az=atan2(dir.x,-dir.z)-g.yaw
 	var center=Vector2(w*.5+116,58)
 	draw_colored_polygon(PackedVector2Array([center+g.forward(az)*17,center+g.forward(az+2.52)*13,center+g.forward(az-2.52)*13]),WARM)
-	if d.step<3 and not g.cam.is_position_behind(d.root.position+goal):
+	if d.step<3 and not d.carrying and not g.cam.is_position_behind(d.root.position+goal):
 		ring(g.cam.unproject_position(d.root.position+goal),18,WARM,3)
 	button("climb",w-235,23,206,66,"На борт",MINT if d.at.length()<6.7 and d.at.y> -1.35 else INK,INK if d.at.length()<6.7 and d.at.y> -1.35 else ICE)
 	draw_circle(joystick(),90,INK)
@@ -718,11 +753,14 @@ func underwater():
 	button("down",w-170,h-122,140,83,"Вниз")
 	ring(p,14,RED if d.target>=0 else ICE)
 	draw_circle(p,3,ICE)
-	if g.kit[7]:button("harpoon",w-373,h-151,187,110,"Гарпун",WARM,INK)
+	button("dcam",w-182,104,153,62,"Камера")
+	if g.kit[7] and not d.carrying:button("harpoon",w-373,h-151,187,110,"Гарпун",WARM,INK)
 	if d.target>=0:
 		var f=d.creatures[d.target]
 		label(p.x-110,p.y-48,g.blue.FISH[f.kind],20,ICE,220)
-	if d.step<3 and dist<2.6:button("collect",p.x-112,h-119,224,86,"Поднять",MINT,INK)
+	if d.carrying and d.alongside() and not d.transfer:button("deliver",p.x-145,h-119,290,86,"Передать в катер",WARM,INK)
+	elif d.step<3 and not d.carrying and dist<2.6:button("collect",p.x-112,h-119,224,86,"Взять ящик" if d.quest==2 else "Поднять",MINT,INK)
+	if d.step==3 and d.quest==2:label(p.x-160,139,"Миссия выполнена",23,MINT,320)
 	if d.hurt>1.04:draw_rect(Rect2(Vector2.ZERO,size),Color("ef243790"),false,35)
 
 func nightclub():

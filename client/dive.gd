@@ -23,8 +23,15 @@ var rng=RandomNumberGenerator.new()
 var original_far
 var dead=false
 const SCALE=[.39,.65,.71,.83,.76,1.35,1.8,3.55,5.6]
-const NAMES=["Жемчужный риф","Затонувший груз"]
-const BONUS=[1800,2750]
+const LOCATIONS=[Vector2(1,10),Vector2(-15,19),Vector2(17,16)]
+var carrying=false
+var transfer=0.
+var origin=Vector3.ZERO
+var gun
+var close_cam=false
+var fins=[]
+const NAMES=["Жемчужный риф","Затонувший груз","Груз на борт"]
+const BONUS=[1800,2750,4600]
 func _init(game):
 	g=game
 	a=g.art
@@ -33,6 +40,13 @@ func start(index):
 	if g.pos.y<50:
 		g.note("Отойди от берега на глубину • ещё %d м"%ceili(50.-g.pos.y))
 		return
+	if index==2 and g.v==11:
+		g.note("Для перевозки нужен катер или яхта")
+		return
+	carrying=false
+	transfer=0.
+	fins.clear()
+	gun=null
 	quest=index
 	step=0
 	active=true
@@ -67,16 +81,29 @@ func start(index):
 		creatures.append({"kind":kind,"node":obj,"center":home,"health":(5 if j==7 else 8 if j==8 else 1),"rage":false,"phase":j*1.72,"time":0.})
 	for i in 3:
 		var pt=at+forward*[7.,16.,10.][i]+right*[0.,6.,-9.][i]
+		if quest==2:pt=forward*LOCATIONS[i].y+right*LOCATIONS[i].x
 		pt.y=-11.63
 		if quest==0:
 			a.blob(Vector3.ZERO,Vector3(.51,.17,.42),Color("815486"))
 			a.blob(Vector3.UP*.21,Vector3.ONE*.2,Color("ffffdf"))
 		else:
-			a.box(Vector3.ZERO,Vector3(1.48,.78,.9),Color("cc7c23"))
-			for s in [-1,1]:a.box(Vector3(.5*s,0,0),Vector3(.13,.82,.95),Color("17344c"))
-		a.tube(Vector3.UP*.8,.045,1.13,Color("fff0ab"))
-		a.blob(Vector3.UP*1.35,Vector3.ONE*.13,Color("ffc230"))
+			var metal=Color("314450")
+			for j in 8:
+				a.box(Vector3(-.385+j*.11,0,0),Vector3(.106,.56,.58),Color("cb8843").darkened((j%3)*.07))
+			for s in [-1,1]:
+				a.box(Vector3(.32*s,0,0),Vector3(.068,.589,.61),metal)
+				a.link(Vector3(.455*s,0,-.106),Vector3(.455*s,0,.106),.023,metal)
+				for v in [-1,1]:
+					a.box(Vector3(0,.247*v,.301*s),Vector3(.9,.066,.032),Color("e5a84e"))
+					a.blob(Vector3(.32*s,.204*v,.313),Vector3.ONE*.021,Color("bed1d1"),6)
+				a.box(Vector3(0,0,.298*s),Vector3(.282,.198,.016),Color("ead8ae"))
+				for k in 6:a.box(Vector3(-.087+k*.031,0,.309*s),Vector3(.011+.006*(k%2),.124,.01),metal)
+		if quest!=2:
+			a.tube(Vector3.UP*.8,.045,1.13,Color("fff0ab"))
+			a.blob(Vector3.UP*1.35,Vector3.ONE*.13,Color("ffc230"))
 		var obj=a.part(root,pt)
+		if quest:obj.name="Crate_%02d"%(i+1)
+		obj.visibility_range_end=48.
 		spots.append(obj)
 	for j in 17:
 		a.blob(Vector3(rng.randf_range(-.52,.52),rng.randf_range(-.38,.38),rng.randf_range(-.4,.4)),Vector3.ONE*rng.randf_range(.04,.19),Color("a30c28"))
@@ -143,6 +170,21 @@ void fragment(){
 			a.link(b,c,.051,kelp,5)
 			if j%5>1:a.link(b.lerp(c,.63),c+Vector3(.23,.18,.18),.043,kelp,5)
 	a.part(root)
+	for i in 6:
+		a.blob(Vector3.ZERO,Vector3(.122,.063,.149),Color(["77878a","abb198","6d8381"][i%3]),6)
+		var pebble=a.part(root)
+		var mm=MultiMesh.new()
+		mm.transform_format=MultiMesh.TRANSFORM_3D
+		mm.mesh=pebble.mesh
+		mm.instance_count=144
+		for j in 144:
+			var pt=Vector3(rng.randf_range(-27,27),-12.084,rng.randf_range(-27,27))
+			mm.set_instance_transform(j,Transform3D(Basis(Vector3.UP,j).scaled(Vector3.ONE*rng.randf_range(.43,1.94)),pt))
+		var group=MultiMeshInstance3D.new()
+		group.multimesh=mm
+		group.material_override=a.paint
+		root.add_child(group)
+		pebble.queue_free()
 	for j in 60:
 		a.blob(Vector3(rng.randf_range(-13,13),rng.randf_range(-6.,6.),rng.randf_range(-13,13)),Vector3.ONE*.018,Color("a6e3df"),5)
 	bubbles.append(a.part(root))
@@ -160,18 +202,35 @@ func swimmer():
 		for y in [.12,.51]:a.tube(Vector3(0,y,.244),.15,.084,Color("19394c"))
 		a.link(Vector3(0,.65,.24),Vector3(.17,.79,-.08),.028,Color("1c3038"))
 	a.box(Vector3(0,.71,-.123),Vector3(.23,.101,.082),Color("0d3148"))
-	a.part(diver)
+	var rubber=Color("122837")
+	a.blob(Vector3(0,.25,.056),Vector3(.262,.405,.197),rubber)
+	a.tube(Vector3(0,.015,0),.202,.089,Color("242e31"),Basis.IDENTITY,16)
+	a.tube(Vector3(.151,.797,-.044),.018,.45,rubber)
+	a.link(Vector3(.151,.58,-.044),Vector3(0,.602,-.144),.022,rubber)
+	for s in [-1,1]:
+		a.blob(Vector3(.064*s,.707,-.161),Vector3(.069,.052,.041),Color("25b7c5"))
+		a.box(Vector3(.115*s,.017,-.167),Vector3(.084,.093,.041),Color("a0a9a9"))
+	a.part(diver).name="Tank"
+	diver.name="Diver"
+	rig.name="Body"
+	for i in 2:
+		a.loft(Vector3.ZERO,[[-.38,.118,.024,.12],[-.32,.128,.021,.11],[0,.077,.034,0],[.09,.061,.061,0]],Color("12334a"))
+		a.link(Vector3(0,-.37,.095),Vector3(0,0,-.035),.014,Color("ffc542"))
+		fins.append(a.part(diver))
 	if g.kit[7]:
 		a.link(Vector3(.28,.44,-.45),Vector3(.28,1.54,-.45),.035,Color("283d48"))
 		a.link(Vector3(.28,1.11,-.45),Vector3(.28,1.94,-.45),.013,Color("e5f2ee"))
 		a.tube(Vector3(.28,1.94,-.45),.052,.15,Color("eaa338"),Basis.IDENTITY,8,.001)
-		a.part(diver)
+		a.link(Vector3(.28,.62,-.45),Vector3(.28,.51,-.31),.034,Color("101c28"))
+		for s in [-1,1]:a.link(Vector3(.28,.61,-.45),Vector3(.28+.043*s,1.46,-.45),.013,Color("f8a237"))
+		gun=a.part(diver)
+		gun.name="Harpoon"
 	a.link(Vector3.ZERO,Vector3.FORWARD*.94,.022,Color("efab41"))
 	spear=a.part(root)
 	spear.hide()
-func animal(k):
+func animal(k,parent=null):
 	var node=Node3D.new()
-	root.add_child(node)
+	(root if parent==null else parent).add_child(node)
 	var c=Color(["876844","99b6be","e68147","9ebec5","dcd598","42629a","284b89","426175","14202b"][k])
 	var pale=Color("e2eeec")
 	var fin=c.darkened(.24)
@@ -198,7 +257,29 @@ func animal(k):
 	node.set_meta("tail",tail)
 	node.scale=Vector3.ONE*SCALE[k]
 	return node
+func goal():
+	if step>=3 or carrying:return Vector3.ZERO
+	if quest==2:
+		for i in range(step+1,3):
+			if at.distance_squared_to(spots[i].position)<at.distance_squared_to(spots[step].position):
+				var tmp=spots[i]
+				spots[i]=spots[step]
+				spots[step]=tmp
+	return spots[step].position
+func alongside():
+	return at.length()<6.7 and at.y> -1.35
+func deliver():
+	if carrying and alongside() and transfer==0.:
+		transfer=.01
+		origin=spots[step].position
+func grip():
+	if step>=3 or carrying or goal().distance_to(at)>2.6:return
+	carrying=true
+	g.note("К судну • всплыви и передай груз")
 func collect():
+	if quest==2:
+		grip()
+		return
 	if step==3 or at.distance_to(spots[step].position)>2.6:return
 	spots[step].hide()
 	step+=1
@@ -208,7 +289,7 @@ func collect():
 		g.note(NAMES[quest]+"  •  +%d E"%BONUS[quest])
 	else:g.note("Найдено %d из 3"%step)
 func fire():
-	if cooldown>0 or not g.kit[7]:return
+	if carrying or cooldown>0 or not g.kit[7]:return
 	cooldown=.72
 	if not g.test:g.sound.play()
 	var ray=-g.cam.global_basis.z
@@ -256,9 +337,45 @@ func frame(dt):
 		a.turn_bone(sk,s+"UpLeg",Vector3.RIGHT,.32*sin(shift+g.clock*5.2))
 		a.turn_bone(sk,s+"Leg",Vector3.RIGHT,.28+.26*cos(shift+g.clock*5.2))
 		a.turn_bone(sk,s+"Arm",Vector3.RIGHT,-2.62 if s=="Right" and g.kit[7] else -1.32-.97*sin(shift+g.clock*2.9))
+		var j=0 if s=="Left" else 1
+		var fin=fins[j]
+		fin.global_position=sk.to_global(sk.get_bone_global_pose(sk.find_bone("mixamorig_"+s+"Foot")).origin)
+		fin.rotation.x=.37*sin(shift+g.clock*5.2)
+		if carrying or gun:
+			var hand=Vector3((j-.5)*.88,.75,-.43) if carrying else Vector3(.28,.54 if j else .833,-.4)
+			var inv=sk.global_transform.affine_inverse()
+			g.blue.point_bone(sk,s+"Arm",s+"ForeArm",inv*diver.to_global(Vector3((j-.5)*.67,.448,-.294)))
+			g.blue.point_bone(sk,s+"ForeArm",s+"Hand",inv*diver.to_global(hand))
+	if gun:
+		gun.visible=not carrying
+		gun.rotation.x=clampf(-g.pitch+.126,-.72,.72)
+		gun.position=Vector3(0,.56,-.44)-gun.basis*Vector3(0,.56,-.44)
+	if carrying:
+		var obj=spots[step]
+		if transfer>0:
+			transfer=minf(1.,transfer+dt*1.24)
+			var h=a.HULL[g.v]
+			var dest=g.blue.deck.to_global(Vector3((step-1)*.92,h[2]+.32,h[0]*.373))
+			if h[1]<1.4:dest=g.blue.deck.to_global(Vector3(-.23,h[2]+.32+.61*step,h[0]*.37))
+			obj.position=origin.lerp(root.to_local(dest),smoothstep(0.,1.,transfer))+Vector3.UP*sin(PI*transfer)*1.6
+			obj.quaternion=obj.quaternion.slerp(g.blue.deck.global_basis.get_rotation_quaternion(),transfer)
+			if transfer>=1.:
+				obj.reparent(g.blue.deck)
+				transfer=0.
+				carrying=false
+				step+=1
+				if step==3:
+					g.kit[9]+=1
+					g.earn(BONUS[2])
+					g.save_game()
+					g.note("Миссия выполнена • +4 600 E")
+				else:g.note("На борту %d из 3 • ныряй за следующим"%step)
+		else:
+			obj.position=diver.transform*Vector3(0,.75,-.43)
+			obj.rotation=diver.rotation
 	var cam=g.cam
 	cam.fov=65.
-	cam.position=root.position+at-view*3.1+right*.69+Vector3.UP*.43
+	cam.position=root.position+at-view*(1.71 if close_cam else 3.1)+right*.69+Vector3.UP*.43
 	cam.position.y=clampf(cam.position.y,-11.73,-1.03) if water else maxf(cam.position.y,1.14)
 	cam.look_at(root.position+at+view*5.2)
 	bubbles[0].position=at
@@ -278,6 +395,9 @@ func frame(dt):
 		f.time+=dt*(.24 if f.kind>=7 else .47)
 		var t=f.time+f.phase
 		var radius=5.8 if f.kind>=7 else 2.45
+		if f.kind<7 and node.position.distance_to(at)<3.2:
+			f.center=(f.center+(node.position-at).normalized()*dt*4.).limit_length(29.)
+			f.center.y=clampf(f.center.y,-10.,-2.)
 		var next=f.center+Vector3(cos(t)*radius,sin(t*1.3)*.51,sin(t)*radius)
 		if f.rage:
 			next=node.position.move_toward(at,dt*(6.6 if f.kind==7 else 7.7))

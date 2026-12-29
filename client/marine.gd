@@ -8,6 +8,9 @@ var boat
 var deck
 var wheel
 var rod
+var spool
+var sections=[]
+var cast_time=0.
 var float_tip
 var string_line
 var seat
@@ -130,7 +133,7 @@ func catch_fish(id):
 	var gain=PAY[id]
 	g.kit[8]+=1
 	g.earn(gain)
-	g.note(FISH[id]+"  •  +%d E"%gain)
+	g.note(FISH[id]+"  •  %.2f кг  •  +%d E"%[randf_range(.27,.58)*pow(1.86,id),gain])
 	g.save_game()
 func cast():
 	if not seated or sea.active:return
@@ -154,18 +157,27 @@ func cast():
 	if rod:rod.queue_free();string_line.queue_free();float_tip.queue_free()
 	var base=g.skipper.position+Vector3(-.29,1.13,-.04)
 	art.link(Vector3(0,0,.25),Vector3(0,0,-.43),.036,Color("ad7944"))
-	for j in 9:
-		var a=Vector3(0,-.004*j*j,-.4-.26*j)
-		var b=Vector3(0,-.004*(j+1)*(j+1),-.66-.26*j)
-		art.link(a,b,.021-.0017*j,Color(["1c2b43","ef5d38","ffc14c"][e[1]]))
-		art.link(a,a+Vector3.UP*.045,.011,Color("dedede"))
 	art.tube(Vector3(0,-.093,-.14),.089,.091,Color("476178"),Basis(Vector3.BACK,PI/2),18)
 	rod=art.part(deck,base)
+	rod.name="Rod"
+	art.link(Vector3.ZERO,Vector3.UP*.113,.012,Color("d4ae62"))
+	art.link(Vector3.UP*.113,Vector3(.064,.113,0),.016,Color("0c1c26"))
+	spool=art.part(rod,Vector3(.053,-.093,-.14))
+	spool.name="Reel"
+	cast_time=0.
+	sections.clear()
+	var last=rod
+	for j in 9:
+		art.link(Vector3.ZERO,Vector3.FORWARD*.267,.021-.0017*j,Color(["1c2b43","ef5d38","ffc14c"][e[1]]))
+		art.link(Vector3.ZERO,Vector3.UP*.045,.011,Color("dedede"))
+		last=art.part(last,Vector3.FORWARD*(.26 if j else .4))
+		sections.append(last)
 	art.blob(Vector3.ZERO,Vector3(.077,.16,.077),Color("ff4923"))
 	art.tube(Vector3.UP*.15,.029,.22,Color("fff5c3"))
 	float_tip=art.part(deck)
 	art.link(Vector3.ZERO,Vector3.UP,.006,Color("e7f2eb"))
 	string_line=art.part(deck)
+	string_line.name="Line"
 func finish(msg):
 	phase=0
 	rod.hide()
@@ -190,10 +202,16 @@ func fish_tick(dt):
 			catch_fish(specie)
 			finish("")
 	if not phase:return
-	rod.rotation=Vector3(.32+(.18*sin(g.clock*8.) if phase==2 else (.32*tension if phase==3 else 0.)),1.42,0)
+	cast_time+=dt
+	var cast_arc=sin(PI*minf(1.,cast_time/.77))
+	if phase==3 and g.hud.fire:spool.rotation.x+=dt*16.
+	for segment in sections:segment.rotation.x=-.014-(.092*tension if phase==3 else .03*cast_arc)
+	rod.rotation=Vector3(.32+.81*cast_arc+(.18*sin(g.clock*8.) if phase==2 else (.32*tension if phase==3 else 0.)),1.42,0)
 	float_tip.position=Vector3(-8.2+3.75*(pull if phase==3 else 0.),-.05+.11*sin(g.clock*4.)-(.22 if phase==2 else 0.),-1.2)
-	var a=rod.position+rod.basis*Vector3(0,-.324,-2.74)
+	var a=deck.to_local(sections[-1].to_global(Vector3.FORWARD*.26))
+	float_tip.position=a.lerp(float_tip.position,smoothstep(.15,.94,cast_time))+Vector3.UP*cast_arc*1.6
 	var d=float_tip.position-a
+	if d.length()<.001:d=Vector3.DOWN*.001
 	string_line.transform=Transform3D(Basis(Quaternion(Vector3.UP,d.normalized())).scaled_local(Vector3(1,d.length(),1)),a)
 func frame(dt):
 	if sea.active:

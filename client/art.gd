@@ -304,7 +304,33 @@ func vehicle(k,road=false):
 				var motor=Vector3(side*.4,.26,l*.515)
 				loft(motor,[[-.62,.12,.17,0],[.13,.14,.18,0],[.19,.25,.34,0],[.64,.24,.31,-.04],[.7,.02,.02,-.05]],dark,16)
 				tube(motor+Vector3.UP*.43,.26,.043,col)
-	part(parent,Vector3.ZERO,key)
+		for s in [-1,1]:
+			for i in 4:
+				var p=Vector3(s*w*.43,height+.076,l*(.28+i*.035))
+				blob(p,Vector3(w*.32,.126,l*.023),Color("ebdbb8"),9)
+			for i in 5:
+				link(Vector3(s*w*.136*i,height+.009,.27*l),Vector3(s*w*.136*i,height+.009,.46*l),.009,Color("715035"),5)
+		if k==5:
+			for s in [-1,1]:
+				link(Vector3(s*.97,6.32,2.78),Vector3(s*.84,7.16,3.04),.073,white)
+			tube(Vector3(0,7.22,3.04),.58,.26,white,Basis.IDENTITY,24)
+			tube(Vector3(0,7.19,3.04),.59,.055,navy,Basis.IDENTITY,24)
+			link(Vector3(0,7.32,3.04),Vector3(0,8.48,3.04),.035,metal)
+	var hull=part(parent,Vector3.ZERO,key)
+	hull.name="Hull"
+	parent.name="Yacht" if k==5 else "Boat"
+	var lacquer=paint.duplicate()
+	lacquer.roughness=.29
+	lacquer.metallic=.16
+	hull.material_override=lacquer
+	var axis=Basis(Vector3.RIGHT,PI/2)
+	tube(Vector3.ZERO,.073,.39,dark,axis,14)
+	for i in 3:
+		var rot=Basis(Vector3.BACK,TAU*i/3.)
+		box(rot*Vector3.UP*.147,Vector3(.126,.237,.033),Color("ac9871"),rot*Basis(Vector3.UP,.51),.52)
+	var screw=part(parent,Vector3(0,-.17,HULL[k][0]*.532))
+	screw.name="Propeller"
+	parent.set_meta("screw",screw)
 	return parent
 var sun
 var env
@@ -391,6 +417,9 @@ void fragment(){
  float rail=abs(x-.78-max(back,0.)*.29);
  float foam=thrust*smoothstep(-1.,3.,back)*(1.-smoothstep(5.,26.,back))*(1.-smoothstep(.03,1.8,rail)+.58*(1.-smoothstep(1.,3.,x)));
  foam+=(1.-smoothstep(18.9,21.7,u.y+a+sin(t+u.x)*.5))*(1.-smoothstep(480.,483.,min(abs(u.x),abs(u.x-1440.))));
+ float island=(length((u-vec2(600.,370.))/vec2(213.,103.))-1.)*135.;
+ water=mix(water,vec3(.04,.67,.67)*(.75+.25*b),.68*(1.-smoothstep(0.,25.,island)));
+ foam+=1.-smoothstep(.6,3.1,island+a+sin(t*.72+u.x*.3));
  water=mix(water,vec3(.87,.98,1.),clamp(foam*(.45+b*.61+c*.39),0.,.94));
  float swell=sin(.59*u.x+.24*u.y+t*.87)+.47*sin(.74*u.y-t*.81);
  water+=vec3(.09,.23,.22)*smoothstep(.48,1.32,swell)*(.25+.75*a);
@@ -684,6 +713,7 @@ func turn_bone(sk,bone,x,angle):
 	sk.set_bone_global_pose(i,t)
 
 var exhibits=[]
+var showroom_shell
 var stage_root
 var turntable
 const STUDIO=Vector3(0,0,-3000)
@@ -716,7 +746,7 @@ func studio():
 	for i in 36:
 		var rot=Basis(Vector3.UP,i*TAU/36.)
 		box(rot*Vector3(0,4.78,-5),Vector3(.89,.06,.12),white,rot)
-	part(stage_root)
+	showroom_shell=part(stage_root)
 	for i in 48:
 		var r=Basis(Vector3.UP,i*TAU/48.)
 		box(r*Vector3(0,.035,2.925),Vector3(.024,.009,.083),white,r)

@@ -231,3 +231,19 @@ if __name__=='__main__':
  for name in sources:
   if name in ['coupe','sport','gt','defender','truck']:car(name)
   else:actor(name,True)
+
+# Frozen photographic maps. Runtime never requires network access.
+def globe():
+ maps={
+ 'earth-blue-marble.jpg': '228deba2e4b600146bdcb6cfa359b8ead6aacc2b1c13550a29cd82824cfa1c01',
+ 'earth-night.jpg': '355ab23dd1323315b393d7b91dd2d7ee223a1cbaaba2b48dc72ba90d371ced24',
+ 'clouds.png': '35c46d8b29651a99e482401f33ed752bf4625837435fb3a89bb0032f72b88a3a'}
+ import subprocess
+ from PIL import Image
+ for name,digest in maps.items():
+  url='https://raw.githubusercontent.com/'+('turban/webgl-earth/master/images/fair_clouds_4k.png' if name=='clouds.png' else 'vasturiano/three-globe/master/example/img/'+name)
+  path=src/name
+  if not path.exists():subprocess.run(['curl','-fsSL','--retry','3',url,'-o',str(path)],check=True)
+  if hashlib.sha256(path.read_bytes()).hexdigest()!=digest:raise ValueError(name)
+  Image.open(path).resize((1024,512),Image.Resampling.LANCZOS).save(out/name,quality=95)
+if __name__=='__main__':globe()

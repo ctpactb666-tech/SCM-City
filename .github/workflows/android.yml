@@ -9,7 +9,7 @@ permissions:
 jobs:
   apk:
     runs-on: ubuntu-24.04
-    timeout-minutes: 18
+    timeout-minutes: 26
     env:
       VERSION: 4.5.1
     steps:
@@ -20,7 +20,7 @@ jobs:
       - run: python -m unittest discover -s server
       - name: Prepare offline art
         run: |
-          CXX=g++ CC=gcc python -m pip install numpy scipy meshoptimizer==0.2.30a0
+          CXX=g++ CC=gcc python -m pip install pillow numpy scipy meshoptimizer==0.2.30a0
           python assets.py
       - name: Install Godot and Android templates
         run: |
@@ -63,7 +63,9 @@ jobs:
           grep -q TRAVEL_OK /tmp/travel.log
           godot --headless --quit-after 300 --script ../tests/coast.gd 2>&1 | tee /tmp/coast.log
           grep -q COAST_OK /tmp/coast.log
-          if grep -Eq 'SCRIPT ERROR:|Assertion failed' /tmp/{test,travel,coast}.log; then exit 1; fi
+          godot --headless --quit-after 300 --script ../tests/expedition.gd 2>&1 | tee /tmp/expedition.log
+          grep -q EXPEDITION_OK /tmp/expedition.log
+          if grep -Eq 'SCRIPT ERROR:|Assertion failed' /tmp/{test,travel,coast,expedition}.log; then exit 1; fi
           godot --headless --verbose --export-debug Android "$GITHUB_WORKSPACE/build/SCM-City.apk"
           tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           "$tools/apksigner" verify --verbose ../build/SCM-City.apk
@@ -74,7 +76,7 @@ jobs:
           path: build/SCM-City.apk
           if-no-files-found: error
       - name: Boot Android and test the signed APK
-        timeout-minutes: 9
+        timeout-minutes: 13
         run: |
           set -eu
           export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"

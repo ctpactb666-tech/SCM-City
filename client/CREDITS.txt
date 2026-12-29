@@ -71,3 +71,4 @@ CC BY 4.0 • https://creativecommons.org/licenses/by/4.0/ • remeshed, unbrand
 Land Rover Defender - Edition Grasmere Green — PROJECT CAR90 (https://sketchfab.com/samuelcarvalho)
 https://sketchfab.com/3d-models/land-rover-defender-edition-grasmere-green-b7596dc0abc749c3b076d1f830715a54
 CC BY 4.0 • https://creativecommons.org/licenses/by/4.0/ • remeshed, unbranded, materials replaced and wheels separated.
+Earth surface and night maps: NASA, via https://github.com/vasturiano/three-globe/tree/master/example/img . Clouds via Bjørn Sandvik, https://github.com/turban/webgl-earth . Resampled for mobile.

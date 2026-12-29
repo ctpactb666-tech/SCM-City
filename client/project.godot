@@ -21,3 +21,5 @@ textures/default_filters/use_nearest_mipmap_filter=false
 common/physics_ticks_per_second=60
 [input_devices]
 pointing/emulate_mouse_from_touch=false
+sensors/enable_gravity=true
+sensors/enable_accelerometer=true

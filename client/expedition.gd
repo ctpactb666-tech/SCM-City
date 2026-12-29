@@ -1,0 +1,301 @@
+extends RefCounted
+const PORT=Vector2(600,370)
+const PAD=Vector2(484,370)
+const FIELD=[Vector2(-288,-824),Vector2(1536,-824),Vector2(673,370)]
+const NAMES=["Марина","Восточный","Космодром"]
+const LON=[-1.6,-3.82,-5.75]
+const LAT=[.38,-.24,.08]
+const ORBIT=Vector3(0,6000,0)
+const RATE=TAU/54.
+enum {CITY,CLIMB,SPACE,RETURN,FLY,FALL,GLIDE,LANDED}
+var g
+var world
+var body
+var jet
+var sky=MeshInstance3D.new()
+var phase=CITY
+var t=0.
+var target=0
+var angle=0.
+var fast=false
+var altitude=0.
+var speed=0.
+var yaw=0.
+var side=false
+var suspended=false
+var tilt=false
+var zero=Vector2.ZERO
+var stick=Vector2.ZERO
+var fall_speed=0.
+var drift=0.
+func _init(game):
+	g=game
+	world=preload("res://coast_air.gd").new(g)
+	body=preload("res://airframe.gd").new(g)
+	jet=body.jet
+	park()
+	sky.mesh=QuadMesh.new()
+	sky.mesh.size=Vector2(2,2)
+	sky.custom_aabb=AABB(-Vector3.ONE*150,Vector3.ONE*300)
+	sky.cast_shadow=0
+	sky.position=ORBIT
+	var m=ShaderMaterial.new()
+	m.shader=preload("res://orbit.gdshader")
+	m.set_shader_parameter("day_tex",preload("res://models/earth-blue-marble.jpg"))
+	m.set_shader_parameter("night_tex",preload("res://models/earth-night.jpg"))
+	m.set_shader_parameter("vapour",preload("res://models/clouds.png"))
+	sky.material_override=m
+	g.add_child(sky)
+	sky.hide()
+func metric(p):
+	return ((p-PORT)/Vector2(213,103)).length()
+func park():
+	jet.position=g.ground(PAD,2.42)
+	jet.rotation=Vector3(0,-PI/2,0)
+	jet.show()
+	body.gear.show()
+	body.animate(0.,0.,0.,0.)
+func cmd(key):
+	if key=="season":
+		world.cycle()
+		return
+	if key=="island" or key=="alps":
+		if g.online:return
+		g.home()
+		g.pos=Vector2(474,358)
+		g.facing=2.42
+		g.yaw=g.facing
+		g.pitch=.135
+		g.msg_time=0.
+		g.save_game()
+		if key=="island":return
+	if key=="alps" or key=="boardplane":
+		if g.online or g.pos.distance_to(PAD)>18:return
+		g.hud.panel("")
+		g.player.hide()
+		g.lights.hide()
+		g.marker.hide()
+		g.engine.stop()
+		g.cam.far=1900.
+		suspended=false
+		side=false
+		t=0.
+		drift=0.
+		target=0
+		fast=false
+		angle=0.
+		stick=Vector2.ZERO
+		phase=CLIMB
+		if key=="alps":
+			world.terrain()
+			world.alps.show()
+			g.art.env.fog_density=.00144
+			g.art.env.fog_light_color=Color("c4d2e2")
+			g.art.sun.light_energy=.77
+			g.art.sun.rotation_degrees=Vector3(-26,-55,0)
+			g.art.sun.light_color=Color("ffd8b3")
+			phase=FLY
+			speed=49.
+			yaw=0.
+			jet.position=world.CENTER+Vector3(0,509,830)
+			jet.rotation=Vector3.ZERO
+			body.gear.hide()
+		return
+	if key=="pause":
+		suspended=not suspended
+		g.hud.panel("")
+		return
+	if key=="leave":
+		finish(PAD+Vector2(-10,-12))
+		return
+	if key=="view":side=not side
+	if key=="tilt":tilt=not tilt
+	if key in ["tilt","calibrate"]:zero=gravity()
+	if phase==SPACE:
+		if key.begins_with("pick") or key.begins_with("point"):target=int(key.right(1))
+		if key=="faster":fast=not fast
+		if key=="land" and ready():
+			space(false)
+			phase=RETURN
+			t=0.
+	elif phase==FLY:
+		if key=="jumpout":
+			g.player.show()
+			g.player.position=jet.position+jet.basis.x*2.
+			phase=FALL
+			fall_speed=3.
+			t=0.
+		if key=="gas":speed=minf(99.,speed+10.)
+		if key=="slow":speed=maxf(28.,speed-10.)
+	elif phase==FALL and key=="open":
+		phase=GLIDE
+		t=0.
+		body.canopy.show()
+	elif phase==LANDED and key=="again":cmd("alps")
+func gravity():
+	var v=Input.get_gravity()
+	if v.length()<.1:v=Input.get_accelerometer()
+	return Vector2(v.x,v.z)
+func ready():
+	return absf(wrapf(angle+LON[target],-PI,PI))<.29
+func space(on):
+	sky.visible=on
+	body.station.visible=on
+	g.art.env.fog_density=0. if on else .00185
+	if on:
+		phase=SPACE
+		t=0.
+		g.art.sun.light_energy=1.
+		g.cam.position=ORBIT
+		g.cam.rotation=Vector3.ZERO
+		jet.position=ORBIT+Vector3(43,8,-91)
+		jet.rotation=Vector3(.32,.68,-.46)
+		body.station.position=ORBIT+Vector3(57,24,-132)
+	else:g.evening_light()
+func finish(pt):
+	space(false)
+	world.alps.hide()
+	body.canopy.hide()
+	park()
+	g.cam.far=850.
+	g.player.rotation=Vector3.ZERO
+	g.pos=pt
+	g.facing=PI
+	g.set_vehicle(-1)
+	phase=CITY
+	g.hud.panel("")
+	g.save_game()
+	g.note("Посадка • "+NAMES[target] if pt.y<0 else "Космодром • остров")
+func tick(dt):
+	if suspended:return
+	t+=dt
+	var control=g.hud.input_axis()
+	if tilt:
+		var v=(gravity()-zero)*.27
+		control+=Vector2(sign(v.x)*maxf(0.,absf(v.x)-.075),sign(v.y)*maxf(0.,absf(v.y)-.075))
+	stick=stick.lerp(control.limit_length(),1.-exp(-dt*6.))
+	var c=g.cam
+	var burn=.0
+	if phase==CLIMB:
+		jet.position=g.ground(PAD,2.42)+Vector3(5.*t*t,6.3*pow(maxf(0.,t-3.5),2.),0)
+		jet.rotation=Vector3(.95*smoothstep(3.,10.5,t),-PI/2,0)
+		body.gear.visible=t<4.2
+		speed=10.*t
+		burn=1.2
+		c.position=jet.to_global(Vector3(21,5,9) if side else Vector3(5,7,24))
+		c.look_at(jet.position)
+		if t>=11:space(true)
+	elif phase==SPACE:
+		angle=fposmod(angle+dt*RATE*(4. if fast else 1.),TAU)
+		if ready():fast=false
+		sky.material_override.set_shader_parameter("angle",angle)
+		jet.position.y=ORBIT.y+6.+1.4*sin(t*.71)
+		jet.rotation.z=-.42+.083*sin(t)
+		body.station.rotation.z+=dt*.019
+	elif phase==RETURN:
+		var u=minf(t/20.,1.)
+		var lock=1.-smoothstep(.42,.93,u)
+		drift=clampf(drift+dt*stick.x*28.,-140.,140.)
+		var along=Vector2.RIGHT if target==2 else Vector2.UP
+		var pt=FIELD[target]-along*1050.*(1.-u)*(1.-u*.49)+along.rotated(PI/2)*drift*lock
+		jet.position=g.ground(pt,2.42+144.*pow(1.-smoothstep(.1,.94,u),.82))
+		jet.rotation=Vector3(-.14*sin(PI*u),-PI/2 if target==2 else 0.,-.43*stick.x*lock)
+		body.gear.visible=u>.72
+		speed=(1.49-.98*u)*52.
+		c.position=jet.to_global(Vector3(16 if side else 0,7.+9.*lock,27))
+		c.look_at(jet.position-Vector3.UP*lock*4.)
+		if u>=1.:
+			finish(FIELD[target]+Vector2(6,5))
+			return
+	else:
+		for n in world.cloud:n.position.x+=dt*2.
+		var pilot=g.player
+		if phase==FLY:
+			var offset=jet.position-world.CENTER
+			var turn=-stick.x*1.04
+			if Vector2(offset.x,offset.z).length()>1140.:turn=clampf(wrapf(atan2(offset.x,offset.z)-yaw,-PI,PI),-1.24,1.24)
+			yaw+=turn*dt
+			jet.rotation=Vector3(lerpf(jet.rotation.x,stick.y*.79,dt*4.),yaw,lerpf(jet.rotation.z,turn*.79,dt*4.))
+			jet.position-=jet.basis.z*speed*dt
+			var floor_y=world.height(jet.position.x-world.CENTER.x,jet.position.z-world.CENTER.z)
+			jet.position.y=clampf(jet.position.y,floor_y+31.,785.)
+			altitude=jet.position.y-floor_y
+			burn=speed*.009
+			var desired=jet.position+Basis(Vector3.UP,yaw)*Vector3(21 if side else 0,8,26)
+			c.position=c.position.lerp(desired,1. if t<=.06 else 1.-exp(-dt*9.))
+			c.look_at(jet.position)
+		else:
+			if phase!=LANDED:
+				jet.position-=jet.basis.z*dt*78.
+				yaw-=stick.x*dt*1.72
+				speed=(11.-stick.y*9.) if phase==GLIDE else 6.
+				fall_speed=move_toward(fall_speed,7. if phase==GLIDE else 53.,dt*(32. if phase==GLIDE else 12.))
+				var p=pilot.position-world.CENTER
+				p+=Basis(Vector3.UP,yaw)*Vector3(0,-fall_speed,-speed)*dt
+				p.x=clampf(p.x,-1580.,1580.)
+				p.z=clampf(p.z,-1580.,1580.)
+				var terrain=world.height(p.x,p.z)
+				altitude=maxf(0.,p.y-terrain)
+				p.y=maxf(terrain+.14,p.y)
+				pilot.position=world.CENTER+p
+				g.pose(pilot,-yaw,0.,false,dt)
+				for s in ["Left","Right"]:g.art.turn_bone(pilot.get_meta("sk"),s+"Arm",Vector3.RIGHT,-2.72)
+				body.canopy.position=pilot.position
+				body.canopy.rotation.y=yaw
+				body.canopy.scale=Vector3.ONE*maxf(.01,smoothstep(0.,.77,t))
+				if phase==FALL and altitude<71.:cmd("open")
+				if altitude<=.15:
+					phase=LANDED
+					body.canopy.hide()
+					g.pose(pilot,-yaw,0.)
+					speed=0.
+			var focus=pilot.position+Vector3.UP*(2.5 if phase==GLIDE else .9)
+			c.position=focus+Basis(Vector3.UP,yaw)*Vector3(8 if side else 0,4,10)
+			c.look_at(focus)
+	if phase in [CLIMB,RETURN]:altitude=jet.position.y
+	body.animate(t,stick.x,stick.y,burn)
+func draw(h):
+	var w=h.size.x
+	var y=h.size.y
+	if suspended:
+		h.rect(0,0,w,y,h.INK)
+		h.button("pause",w/2-160,y/2-86,320,70,"Продолжить",h.MINT,h.INK)
+		h.button("leave",w/2-160,y/2+8,320,70,"Вернуться на остров")
+		return
+	h.button("pause",w-162,24,139,62,"Пауза")
+	if phase==SPACE:
+		h.rect(24,22,289,72,h.INK)
+		h.label(42,66,"SCM    /    ОРБИТА   408 км",19,h.MINT)
+		for i in 3:
+			var phi=angle+LON[i]
+			if cos(phi)>.05:
+				var p=h.size*.5+.402*y*Vector2(sin(phi)*cos(LAT[i]),-sin(LAT[i]))
+				h.ring(p,16.,h.WARM,3.)
+				h.draw_circle(p,7,h.MINT if i==target else h.WARM)
+				h.buttons["point"+str(i)]=Rect2(p-Vector2.ONE*30,Vector2.ONE*60)
+				h.rect(p.x-71,p.y+22,142,36,h.INK)
+				h.label(p.x-71,p.y+47,NAMES[i],17,h.ICE,142)
+			h.button("pick"+str(i)+"",24,y-325+i*74,220,63,NAMES[i],h.MINT if i==target else h.INK,h.INK if i==target else h.ICE)
+		h.button("faster",24,y-97,220,66,"Время  ×4" if fast else "Ускорить  ×4")
+		var secs=ceili(fposmod(-angle-LON[target]-.29,TAU)/RATE)
+		h.button("land",w-356,y-97,330,66,"Спуск • "+NAMES[target] if ready() else "Окно посадки через %d с"%secs,h.WARM if ready() else h.INK,h.INK if ready() else h.ICE)
+		return
+	var title=["","Взлёт","Орбита","Заход • "+NAMES[target],"Горный полёт","Свободное падение","Под куполом","Посадка выполнена"][phase]
+	h.rect(24,22,378,98,h.INK)
+	h.label(45,60,title,23,h.MINT)
+	h.label(45,98,"%d м    /    %d км/ч"%[altitude,speed*3.6],21)
+	h.button("view",w-318,24,143,62,"Камера")
+	if phase in [FLY,FALL,GLIDE,RETURN]:
+		h.draw_circle(h.joystick(),90,h.INK)
+		h.ring(h.joystick(),86,h.SOFT)
+		h.draw_circle(h.joystick()+stick*62,33,h.MINT)
+		h.button("tilt",25,135,222,58,"Наклон включён" if tilt else "Включить наклон")
+		if tilt:h.button("calibrate",25,205,222,58,"Калибровать")
+	if phase==FLY:
+		h.button("gas",w-166,y-273,138,70,"Газ +")
+		h.button("slow",w-166,y-187,138,70,"Тормоз")
+		h.button("jumpout",w-246,y-101,218,73,"Прыжок",h.WARM,h.INK)
+	elif phase==FALL:h.button("open",w-342,y-107,316,78,"Раскрыть парашют",h.WARM,h.INK)
+	elif phase==LANDED:
+		h.button("again",w/2-251,y-103,238,72,"Ещё полёт",h.MINT,h.INK)
+		h.button("leave",w/2+13,y-103,238,72,"На остров")
