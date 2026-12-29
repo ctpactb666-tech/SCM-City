@@ -147,6 +147,7 @@ func world():
 		for x in range(-5,5):
 			var k=rng.randi_range(0,4) if z==-1 else rng.randi_range(5,11)
 			if z==-1 and x in [0,-2]:k=20
+			if z==-2 and x in [-3,2]:k=22
 			if (x==0 and z==-2) or (x==-4 and z==-5):k=12
 			var key="block"+str(k)
 			if not cache.has(key):block(k)
@@ -650,7 +651,7 @@ func person(k=0,look=[0,0,0,0],fitting=false):
 			anim.set_meta("fixed",true)
 	ap.play("Idle")
 	ap.advance(0)
-	if k in [0,4,5,6]:
+	if k in range(8):
 		for q in sk.get_children():
 			var nm=str(q.name)
 			if nm.ends_with("_tee"):q.visible=look[0]<2
@@ -1278,3 +1279,49 @@ func jetski():
 	tube(Vector3(0,.183,1.748),.118,.16,black,Basis(Vector3.RIGHT,PI/2),22)
 	part(parent)
 	return parent
+
+func facility(p,index):
+	var white=Color("f3f5ef")
+	var ink=Color("26344a")
+	var stripe=Color("175899") if index else Color("11a59f")
+	var wall=Color("aec3cd") if index else Color("ebf6f1")
+	var nameplate="ПОЛИЦИЯ   02" if index else "БОЛЬНИЦА"
+	box(p+Vector3.UP*.1,Vector3(24,.14,24),Color("8799a6"))
+	box(p+Vector3(0,2.4,-9),Vector3(22,4.8,.26),wall)
+	box(p+Vector3(0,2.34,-8.81),Vector3(22,1.58,.18),stripe)
+	box(p+Vector3(0,5.08,0),Vector3(22,.31,19.5),white)
+	box(p+Vector3(0,7.3,0),Vector3(21,4.5,18.3),wall)
+	box(p+Vector3(0,4.03,9.23),Vector3(22,1.94,.39),stripe)
+	signboard(p+Vector3(0,4.02,9.57),nameplate,white)
+	scene.get_child(-1).pixel_size=.016
+	signboard(p+Vector3(0,2.49,-8.64),nameplate,white)
+	scene.get_child(-1).pixel_size=.015
+	for j in range(-9,10,3):box(p+Vector3(j,7.28,9.19),Vector3(2.57,2.75,.12),Color("284469"))
+	for s in [-1,1]:
+		box(p+Vector3(s*10.86,2.52,0),Vector3(.32,5.,18.5),wall)
+		box(p+Vector3(s*6.51,1.65,9.05),Vector3(9.,3.3,.28),Color("456480"))
+		box(p+Vector3(s*6.,4.7,0),Vector3(1.,.11,14.),white)
+		for j in 4:
+			var b=p+Vector3(5.3*s,.18,-5.7+j*3.1)
+			if index:
+				box(b+Vector3.UP*.5,Vector3(1.47,1.,2.77),ink)
+				box(b+Vector3.UP*1.03,Vector3(1.65,.095,2.89),Color("a98667"))
+				box(b+Vector3.UP*1.46,Vector3(.24,.76,.93),ink)
+			else:
+				box(b+Vector3.UP*.49,Vector3(3.47,.73,1.55),stripe)
+				box(b+Vector3.UP*.91,Vector3(3.52,.23,1.59),white)
+				blob(b+Vector3(s*1.14,1.09,0),Vector3(.51,.21,.65),white)
+	box(p+Vector3(0,.71,-5.34),Vector3(5.26,1.21,.95),stripe)
+	box(p+Vector3(0,1.35,-5.34),Vector3(5.42,.09,1.13),white)
+	for s in [-1,1]:
+		var desk=p+Vector3(1.7*s,1.42,-5.31)
+		box(desk+Vector3.UP*.23,Vector3(.11,.5,.09),ink)
+		box(desk+Vector3.UP*.48,Vector3(.8,.49,.11),ink)
+	if not index:
+		box(p+Vector3(0,3.98,-8.64),Vector3(1.24,.39,.2),Color("e4434b"))
+		box(p+Vector3(0,3.98,-8.64),Vector3(.39,1.24,.2),Color("e4434b"))
+	part(scene).visibility_range_end=300.
+	var clerk=person(4 if not index else 5,[2 if not index else 1,3,2,3],true)
+	scene.add_child(clerk)
+	clerk.position=p+Vector3(0,.19,-6.43)
+	clerk.rotation.y=PI

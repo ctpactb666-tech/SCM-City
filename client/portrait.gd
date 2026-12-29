@@ -1,0 +1,146 @@
+extends RefCounted
+
+var g
+var draft=[]
+var editing=false
+const MEN=[0,2,5,6,7]
+const WOMEN=[1,3,4]
+const FACES=["Исходная","Широкая","Узкая","Округлая"]
+const HAIR=["Своя","Короткие","Каре","Длинные","Хвост"]
+const COLORS=["191722","553128","ab643a","e3bc75","d4d2cc","932642","363489","cc5992"]
+func _init(game):
+	g=game
+func start():
+	if g.hud.page!="shop":g.hud.panel("shop")
+	draft=[g.avatar]+g.face
+	editing=true
+	update()
+func change(key):
+	var pool=MEN if draft[0] in MEN else WOMEN
+	match key:
+		"male":draft[0]=MEN[0]
+		"female":draft[0]=WOMEN[0]
+		"prevface","nextface":draft[0]=pool[posmod(pool.find(draft[0])+(1 if key=="nextface" else -1),pool.size())]
+		"shape":draft[1]=(draft[1]+1)%FACES.size()
+		"cut":draft[2]=(draft[2]+1)%HAIR.size()
+		"applyface","discard":
+			if key=="applyface":
+				g.avatar=draft[0]
+				g.face=draft.slice(1)
+				g.outfit[3]=3
+				g.change_clothes()
+				g.save_game()
+			editing=false
+			g.part_id=0
+			g.browse(2,g.outfit[0])
+			return
+		_:
+			draft[3]=int(key.right(1))
+			if draft[2]==0:draft[2]=1
+	update()
+func update():
+	var outfit=g.outfit.duplicate()
+	outfit[3]=3
+	if g.model:g.model.queue_free()
+	g.model=make(draft[0],outfit,draft.slice(1),true)
+	g.art.stage_root.add_child(g.model)
+	g.gallery_tab=2
+	g.spin=PI
+	g.drag_pause=3600.
+	g.show_model(0.)
+func make(index,outfit,style,fitting=true):
+	var a=g.art
+	var body=a.person(g.AVATARS[index],outfit,fitting)
+	var sk=body.get_meta("sk")
+	var face=style[0]
+	var cut=style[1]
+	var color=Color(COLORS[style[2]])
+	var key=sk.find_bone("mixamorig_Head")
+	var rest=sk.get_bone_global_rest(key)
+	var scale3=[Vector3.ONE,Vector3(1.134,1.,1.02),Vector3(.902,1.05,1.),Vector3(1.103,.944,1.08)][face]
+	if face:sk.set_bone_pose_scale(key,scale3)
+	if not cut:return body
+	for mesh in sk.get_children():
+		if str(mesh.name)=="Hair":mesh.hide()
+	var attach=BoneAttachment3D.new()
+	sk.add_child(attach)
+	attach.bone_name="mixamorig_Head"
+	var z=[.019,-.041,.019,-.047,-.044,.02,.025,.02][index]
+	var top=[1.816,1.74,1.822,1.75,1.75,1.811,1.819,1.815][index]
+	var width=[.105,.101,.108,.103,.098,.091,.098,.111][index]
+	var base=Vector3(0,top-.128,z)
+	var low=outfit[3]!=3
+	var dark=color.darkened(.29)
+	var length=[0.,.042,.212,.415,.059][cut]
+	# Continuous scalp with a recessed hairline and layered, tapered locks.
+	var last=[]
+	for j in 17:
+		var row=[]
+		for i in 57:
+			var angle=TAU*i/56.
+			var f=j/16.
+			var front=smoothstep(.22,.88,cos(angle))
+			var phi=f*(2.08-.98*front+.046*cos(angle*8))
+			var wide=width*(1.025+.021*cos(18*angle))
+			var pos=Vector3(sin(angle)*sin(phi)*wide,cos(phi)*(.124 if low else .155),cos(angle)*sin(phi)*.143)
+			row.append(pos)
+			if i and j:
+				a.quad(last[i-1],row[i-1],row[i],last[i],color.lerp(dark,f*.68),pos.normalized())
+		last=row
+	for j in 79:
+		var t=1.08+4.123*j/78.
+		var r=Vector3(sin(t),0,cos(t))
+		var delta=length*(1.+.041*cos(j*51.))
+		var start=Vector3(r.x*width*.37,.137,r.z*.066)
+		var prev=start
+		var tint=color.lerp(dark,.46+.45*sin(j*17.))
+		for k in range(1,8):
+			var f=k/7.
+			var wide=.37+.76*sin(minf(1.,f*2.35)*PI*.5)
+			var q=Vector3(r.x*width*wide,.137-(.163+delta)*pow(f,1.53),r.z*.135*wide-.031*f*f)
+			if cut==1 or cut==4:q.x*=1.-.224*f*f
+			if cut==3:q.x+=.014*sin(f*6.+t)
+			a.link(prev,q,.0076*(1.16-.62*f),tint,6)
+			prev=q
+	if cut==4:
+		a.blob(Vector3(0,.068,-.15),Vector3(.056,.067,.067),dark)
+		for j in 15:
+			var t=TAU*j/15
+			var prev=Vector3(0,.083,-.145)
+			for k in range(1,9):
+				var u=k/8.
+				var q=Vector3(.042*sin(t)*sin(u*PI),.105-.402*u*u,-.15-.12*sin(2.6*u)+.033*cos(t))
+				a.link(prev,q,.021-.015*u,color.lerp(dark,absf(sin(t))),6)
+				prev=q
+	var wig=a.part(attach)
+	wig.transform=rest.affine_inverse()*Transform3D(Basis.IDENTITY,base)
+	return body
+func ui(h):
+	var w=h.size.x
+	var height=h.size.y
+	var x=36.
+	var y=height*.5-218
+	h.rect(x,y,318,436,Color("071522f5"))
+	h.label(x+23,y+38,"ВНЕШНОСТЬ",22,h.MINT)
+	var male=draft[0] in MEN
+	h.button("male",x+16,y+60,139,52,"Мужчина",h.MINT if male else h.INK,h.INK if male else h.ICE)
+	h.button("female",x+163,y+60,139,52,"Женщина",h.INK if male else h.MINT,h.ICE if male else h.INK)
+	h.button("prevface",x+16,y+128,57,51,"‹")
+	h.label(x+74,y+162,g.HEROES[draft[0]],23,h.ICE,171)
+	h.button("nextface",x+245,y+128,57,51,"›")
+	h.label(x+22,y+219,"Форма лица",18,h.SOFT)
+	h.button("shape",x+16,y+234,286,61,FACES[draft[1]]+"   ›")
+	h.label(x+22,y+339,"Причёска",18,h.SOFT)
+	h.button("cut",x+16,y+351,286,60,HAIR[draft[2]]+"   ›")
+	x=w-318.
+	h.rect(x,y,282,248,Color("071522f5"))
+	h.label(x+23,y+44,"ЦВЕТ ВОЛОС",20,h.MINT)
+	for i in 8:
+		var p=Vector2(x+45+64*(i%4),y+105+76*(i/4))
+		h.buttons["color"+str(i)]=Rect2(p-Vector2.ONE*31,Vector2.ONE*62)
+		h.draw_circle(p,24.,Color(COLORS[i]))
+		h.ring(p,28.,h.MINT if draft[2] and i==draft[3] else h.SOFT,3.)
+	h.button("discard",x,y+295,280,60,"Отмена")
+	h.button("applyface",x,y+369,280,67,"Сохранить",h.MINT,h.INK)
+	h.rect(w/2-195,height-82,390,56,h.INK)
+	h.label(w/2-195,height-47,"Проведи по модели для поворота",18,h.ICE,390)

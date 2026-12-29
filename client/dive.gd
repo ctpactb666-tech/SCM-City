@@ -152,7 +152,7 @@ void fragment(){
 func swimmer():
 	diver=Node3D.new()
 	root.add_child(diver)
-	rig=a.person(g.AVATARS[g.avatar],g.outfit,true)
+	rig=g.portrait.make(g.avatar,g.outfit,g.face)
 	diver.add_child(rig)
 	rig.position.y=-1.
 	if g.kit[6]:
@@ -282,13 +282,9 @@ func frame(dt):
 		if f.rage:
 			next=node.position.move_toward(at,dt*(6.6 if f.kind==7 else 7.7))
 			if next.distance_to(at)<SCALE[f.kind]*.43+.64 and hurt<=0:
-				g.hp-=34 if f.kind==7 else 51
 				hurt=1.38
-				if g.hp<=0:
-					stop()
-					g.home()
-					g.note("Нападение хищника • ты снова на берегу")
-					return
+				g.damage(34 if f.kind==7 else 51,g.blue.FISH[f.kind])
+				if not active:return
 		if node.position.distance_squared_to(next)>.000001:node.look_at(root.position+next)
 		node.position=next
 		node.get_meta("tail").rotation=Vector3(.47*sin(g.clock*5.) if f.kind==8 else 0.,.49*sin(g.clock*7.+i) if f.kind!=8 else 0.,0.)

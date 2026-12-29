@@ -54,6 +54,12 @@ var traffic=[]
 var sound=AudioStreamPlayer.new()
 var reward=AudioStreamPlayer.new()
 var blue
+var intake=-1
+var penalty=0
+var cause=""
+const SERVICES=[Vector2(-224,-128),Vector2(256,-128)]
+var portrait
+var face=[0,0,0]
 var club
 var patrol
 var rudder=0.
@@ -69,8 +75,10 @@ func _ready():
 	test="--test" in OS.get_cmdline_user_args() or "--network-test" in OS.get_cmdline_user_args()
 	Engine.max_fps=60
 	art=preload("res://art.gd").new(self)
+	portrait=preload("res://portrait.gd").new(self)
 	sea=art.setup()
 	art.world()
+	for j in 2:art.facility(ground(SERVICES[j]),j)
 	art.archipelago(PLOTS,HOMES)
 	art.night_lamps()
 	art.intersections()
@@ -205,7 +213,7 @@ func note(s):
 func save_game():
 	if online or ws!=null or (test and not testing_save) or "--capture" in OS.get_cmdline_user_args():return
 	var cfg=ConfigFile.new()
-	for k in ["pos","facing","yaw","cash","own","step","laps","v","last_car","hp","job","stage","timer","records","completed","kills","inside","closet","outfit","guns","weapon","armor","cans","tanks","avatar","house","residence","properties","tour","kit"]:
+	for k in ["pos","facing","yaw","cash","own","step","laps","v","last_car","hp","job","stage","timer","records","completed","kills","inside","closet","outfit","guns","weapon","armor","cans","tanks","avatar","house","residence","properties","tour","kit","intake","penalty","cause","face"]:
 		cfg.set_value("city",k,get(k))
 	var path=progress_file()
 	if cfg.save(path+".tmp")!=OK or DirAccess.rename_absolute(path+".tmp",path)!=OK:
@@ -216,7 +224,11 @@ func progress_file():
 func restore():
 	var cfg=ConfigFile.new()
 	if not test or testing_save:cfg.load(progress_file())
+	intake=cfg.get_value("city","intake",-1)
+	penalty=cfg.get_value("city","penalty",0)
+	cause=cfg.get_value("city","cause","")
 	kit=cfg.get_value("city","kit",EMPTY_KIT.duplicate())
+	face=cfg.get_value("city","face",[0,0,0])
 	avatar=cfg.get_value("city","avatar",0)
 	house=cfg.get_value("city","house",-1)
 	residence=cfg.get_value("city","residence",0)
@@ -281,7 +293,7 @@ func set_vehicle(k):
 		engine.stream=motor_sounds[v]
 		parked=-1
 		if is_boat(v):
-			skipper=art.person(AVATARS[avatar],outfit,true)
+			skipper=portrait.make(avatar,outfit,face)
 			fleet[v].add_child(skipper)
 			blue.board()
 	if v>=0 and not is_boat(v):last_car=v
@@ -362,6 +374,7 @@ func clear_path(a,b):
 	return true
 
 func drive(dt,stick):
+	if intake>=0:return
 	if blue.seated:
 		speed=0.
 		rudder=0.
@@ -449,6 +462,7 @@ func pose(body,angle,walk,aim=false,dt=.016):
 				sk.set_bone_global_pose(j,pose0)
 			gun.position=sk.get_parent().get_parent().transform*sk.get_bone_global_pose(sk.find_bone("mixamorig_RightHand")).origin+Vector3(0,0,-.084)
 func animate(dt):
+	if hp<=0 and intake<0:admit(false,"Травма")
 	blue.pier_tick()
 	if v<0:
 		player.position=ground(pos,(.295 if house>=0 else .11 if inside or pos.y>8 or (absf(pos.x-snappedf(pos.x,96))>8 and absf(pos.y-snappedf(pos.y,96))>8) else .013)+jump)
@@ -483,10 +497,10 @@ func animate(dt):
 	sea.material_override.set_shader_parameter("thrust",clampf(speed*.083,0.,1.) if is_boat(v) else 0.)
 	sea.position=ground(pos.snapped(Vector2(1,1)),-.43)
 	marker.position=ground(goal(),3.2+sin(clock*3)*.35)
-	marker.visible=not inside
+	marker.visible=not inside and intake<0
 	cargo.visible=mission() and job==2 and stage in [1,2,3]
 	if cargo.visible:cargo.position=ground(goal(),.4+sin(clock*2)*.15)
-	if not online and hurt<=-4 and hp<100:
+	if intake<0 and not online and hurt<=-4 and hp<100:
 		heal+=dt
 		if heal>=.5:
 			hp=mini(100,hp+2)
@@ -536,6 +550,7 @@ func animate(dt):
 	if v<0:focus+=right*.58
 	var offset=-view*dist
 	for i in range(1,13):
+		if intake>=0:break
 		var check=focus+offset*(float(i)/12)
 		if house>=0:
 			if absf(check.x-PLOTS[house])>WIDTH[house]-.36 or absf(check.z+32)>6.63:
@@ -555,7 +570,7 @@ func animate(dt):
 	cam.look_at(focus+view*1.5)
 	patrol.aim()
 func shoot():
-	if inside or on_wheel or club.active or v>=0 or shot>0:return
+	if intake>=0 or inside or on_wheel or club.active or v>=0 or shot>0:return
 	shot=.115 if weapon==2 else .24
 	flash=.077
 	if not test:sound.play()
@@ -838,7 +853,7 @@ func self_test():
 	assert(read_profile("not a save").is_empty())
 	assert(read_profile("SCM1-"+Marshalls.utf8_to_base64("[1,[],2]")).is_empty())
 	var profile=read_profile(code)
-	assert(profile.size()==18)
+	assert(profile.size()==19)
 	cash=0
 	own=[0,3]
 	load_profile(profile)
@@ -1017,6 +1032,47 @@ func advance():
 	stage=0
 	earn(PAY[k])
 	note(("Рекорд!" if faster else "Готово!")+"   %.1f с   + %d E"%[timer,PAY[k]])
+func admit(arrest,reason):
+	if intake>=0 or online:return
+	if on_wheel:disembark()
+	if club.active:club.exit()
+	if blue.sea.active:blue.sea.stop()
+	hud.panel("")
+	intake=1 if arrest else 0
+	penalty=mini(cash,clampi(patrol.level,1,3)*350) if arrest else 0
+	cash-=penalty
+	cause=reason
+	patrol.level=0
+	patrol.hold=0.
+	patrol.search=0.
+	inside=false
+	house=-1
+	parked=-1
+	v=-1
+	job=-1
+	tour=-1
+	pos=SERVICES[intake]
+	facing=0.
+	set_vehicle(-1)
+	shot=-1.
+	hurt=-5.
+	hp=100
+	msg_time=0.
+	player.position=ground(pos,.15)
+	save_game()
+func damage(points,reason):
+	if intake>=0 or online:return
+	hp=maxi(0,hp-points)
+	if hp==0:admit(false,reason)
+func release():
+	if intake<0:return
+	pos=SERVICES[intake]+Vector2(0,18)
+	intake=-1
+	facing=PI
+	yaw=PI
+	penalty=0
+	cause=""
+	save_game()
 func home():
 	if online:return
 	if on_wheel:disembark()
@@ -1081,13 +1137,13 @@ func evening_light():
 
 # A portable solo profile has no server credentials and stores no executable objects.
 func profile_code():
-	var data=[cash,own,step,laps,records,completed,kills,closet,outfit,guns,weapon,armor,cans,tanks,avatar,properties,residence,kit]
+	var data=[cash,own,step,laps,records,completed,kills,closet,outfit,guns,weapon,armor,cans,tanks,avatar,properties,residence,kit,face]
 	return "SCM1-"+Marshalls.utf8_to_base64(JSON.stringify(data))
 
 func read_profile(code):
 	if not code.begins_with("SCM1-") or code.length()>1024:return []
 	var data=JSON.parse_string(Marshalls.base64_to_utf8(code.substr(5)))
-	if not data is Array or data.size() not in [7,9,14,17,18]:return []
+	if not data is Array or data.size() not in [7,9,14,17,18,19]:return []
 	for i in [0,6]:
 		if not profile_number(data[i],2147483647):return []
 		data[i]=int(data[i])
@@ -1130,7 +1186,7 @@ func read_profile(code):
 	else:data.append_array([[0],0,0,0,[100.,100.,100.,100.,100.,100.]])
 	while data[13].size()<TITLES.size():data[13].append(100.)
 	if data.size()>=17:
-		if not profile_number(data[14],3) or not profile_number(data[16],HOMES.size()-1):return []
+		if not profile_number(data[14],AVATARS.size()-1) or not profile_number(data[16],HOMES.size()-1):return []
 		data[14]=int(data[14])
 		data[16]=int(data[16])
 		if not data[15] is Array or data[15].size()>HOMES.size():return []
@@ -1139,13 +1195,19 @@ func read_profile(code):
 			data[15][i]=int(data[15][i])
 		if 0 not in data[15] or data[16] not in data[15]:return []
 	else:data.append_array([0,[0],0])
-	if data.size()==18:
+	if data.size()>=18:
 		if not data[17] is Array or data[17].size()!=10:return []
 		for i in 10:
 			if not profile_number(data[17][i],[7,2,2,999,999,999,1,1,2147483647,2147483647][i]):return []
 			data[17][i]=int(data[17][i])
 		if data[17][0] and not (data[17][0]&(1<<data[17][1])):return []
 	else:data.append(EMPTY_KIT.duplicate())
+	if data.size()==19:
+		if not data[18] is Array or data[18].size()!=3:return []
+		for i in 3:
+			if not profile_number(data[18][i],[3,4,7][i]):return []
+			data[18][i]=int(data[18][i])
+	else:data.append([0,0,0])
 	return data
 
 func unique_count(a):
@@ -1175,6 +1237,8 @@ func load_profile(data):
 	properties=data[15]
 	residence=data[16]
 	kit=data[17]
+	face=data[18]
+	if blue.chosen not in own:blue.chosen=3
 	tour=-1
 	change_clothes()
 	last_car=0
@@ -1198,7 +1262,7 @@ var part_id=0
 var camera_memory
 func change_clothes():
 	if player:player.queue_free()
-	player=art.person(AVATARS[avatar],outfit)
+	player=portrait.make(avatar,outfit,face,false)
 	add_child(player)
 	player.visible=v<0 and not on_wheel
 	player.position=ground(pos,.11)
@@ -1213,7 +1277,7 @@ func browse(t,index):
 	if t==2:
 		var look=outfit.duplicate()
 		look[part_id]=index
-		model=art.person(AVATARS[avatar],look,true)
+		model=portrait.make(avatar,look,face)
 	elif t==3:model=art.sidearm(index)
 	else:model=art.vehicle(LISTS[t][index])
 	art.stage_root.add_child(model)
@@ -1241,7 +1305,11 @@ func show_model(dt):
 	var distance=8.9 if gallery_tab==0 and selection==3 else 7.92
 	var lift=2.11
 	var h=.86
-	if gallery_tab==3:
+	if portrait.editing:
+		distance=1.08
+		h=1.621 if portrait.draft[0] in portrait.MEN else 1.552
+		lift=h+.056
+	elif gallery_tab==3:
 		distance=4.05
 		lift=1.45
 		h=1.19
@@ -1258,6 +1326,7 @@ func show_model(dt):
 	cam.position=art.STUDIO+Vector3(0,lift,distance*maxf(1.,1.61/aspect))
 	cam.look_at(art.STUDIO+Vector3.UP*(h-.034*distance))
 func close_gallery():
+	portrait.editing=false
 	if not art.stage_root.visible:return
 	art.stage_root.hide()
 	if model:model.queue_free()
@@ -1311,7 +1380,7 @@ func board():
 	outside_cam=false
 	wheel_angle=snappedf(wheel_angle,TAU/20.)
 	seat=posmod(-roundi(wheel_angle*20./TAU),20)
-	passenger=art.person(AVATARS[avatar],outfit,true)
+	passenger=portrait.make(avatar,outfit,face)
 	art.cabins[seat].add_child(passenger)
 	passenger.position=Vector3(0,-1.925,.66)
 	var sk=passenger.get_meta("sk")
@@ -1466,8 +1535,8 @@ const CARS=[0,1,2,6,7,10]
 const BOATS=[3,4,5,8,9,11]
 const LISTS=[CARS,BOATS,[0,1,2,3],[0,1,2]]
 const FULL=[100.,100.,100.,100.,100.,100.,100.,100.,100.,100.,100.,100.]
-const AVATARS=[0,4,5,6]
-const HEROES=["Иван","Мия","Карлос","Анна"]
+const AVATARS=[0,4,5,6,1,2,3,7]
+const HEROES=["Иван","Мия","Карлос","Анна","Эмма","Андре","Лев","Джеймс"]
 const PLOTS=[64,-128,1024,1216,1408,1696]
 const HOMES=["Общежитие","Квартира • Марина","Дача «Янтарь»","Вилла «Волна»","Шале «Сосны»","Вилла «Маяк»"]
 const VALUES=[0,3200,5900,9800,7600,14500]

@@ -18,7 +18,7 @@ const WARM=Color("ffc65d")
 const RED=Color("ff6555")
 const SOFT=Color("adbed1")
 func panel(p):
-	if (g.club.active or g.blue.sea.active) and p not in ["","resume"]:p="resume"
+	if (g.intake>=0 or g.club.active or g.blue.sea.active) and p not in ["","resume"]:p="resume"
 	if g.on_wheel and p not in ["","menu"]:return
 	if page=="shop":g.close_gallery()
 	page=p
@@ -44,6 +44,12 @@ func input_axis():
 func trigger(key):
 	var m=g.blue
 	var d=m.sea
+	if key=="portrait":
+		g.portrait.start()
+		return
+	if g.portrait.editing and key!="":
+		g.portrait.change(key)
+		return
 	if key.begins_with("tackle"):
 		m.buy(int(key.right(1)))
 		return
@@ -69,6 +75,9 @@ func trigger(key):
 			else:g.note("Всплыви рядом с судном")
 		"collect":d.collect()
 		"harpoon":d.fire()
+		"surrender":
+			if g.patrol.level>0:g.admit(true,"Добровольная сдача")
+		"release":g.release()
 		"pulse":g.club.enter()
 		"outside":g.club.exit()
 		"sit":g.club.sit()
@@ -295,6 +304,15 @@ func radar(full):
 		button("pier",x+431,y+h-80,210,58,"К пирсу",INK,MINT)
 		button("",x+w-165,y+14,150,55,"Закрыть")
 func play():
+	if g.intake>=0:
+		rect(32,27,394,104,INK)
+		label(52,69,"ПОЛИЦИЯ   /   УЧАСТОК 02" if g.intake==1 else "БОЛЬНИЦА   /   МАРИНА",23,WARM if g.intake==1 else MINT)
+		label(52,106,g.cause,19)
+		rect(size.x*.5-361,size.y-135,722,101,INK)
+		label(size.x*.5-335,size.y-93,"Штраф   −%d E"%g.penalty if g.intake==1 else "Здоровье восстановлено",22)
+		label(size.x*.5-335,size.y-60,"Баланс   %d E"%g.cash,19,MINT)
+		button("release",size.x*.5+77,size.y-117,256,66,"Выйти на улицу",MINT,INK)
+		return
 	if g.club.active:
 		nightclub()
 		return
@@ -316,6 +334,11 @@ func play():
 		return
 	radar(false)
 	if g.patrol.level>0:
+		if g.v<0 and not g.inside:
+			button("surrender",size.x*.5-115,108,230,54,"Сдаться • %d E"%mini(g.cash,350*g.patrol.level),INK,WARM)
+			if g.patrol.hold>0:
+				rect(size.x*.5-151,171,302,52,INK)
+				label(size.x*.5-151,206,"Задержание через %d с"%ceili(4.-g.patrol.hold),19,RED,302)
 		rect(w*.5-95,28,190,57,INK)
 		label(w*.5-95,65,"★".repeat(g.patrol.level)+"  %d с"%ceili(g.patrol.search),21,RED,190)
 	buttons["map"]=Rect2(28,24,193,157)
@@ -544,6 +567,9 @@ func dialog():
 			button("menu",x,y+367,690,58,"Назад",MINT,INK)
 
 func gallery():
+	if g.portrait.editing:
+		g.portrait.ui(self)
+		return
 	var w=size.x
 	var h=size.y
 	var t=g.gallery_tab
@@ -562,6 +588,7 @@ func gallery():
 	label(w-295,60,"%d E"%g.cash,22,WARM,140)
 	button("",w-138,21,111,56,"Закрыть",INK,ICE,17)
 	if wear:
+		button("portrait",w-271,183,233,59,"Внешность",MINT,INK,20)
 		button("hero",w-271,117,233,54,"Герой    "+g.HEROES[g.avatar]+"    ›",INK,MINT,18)
 		for i in 4:
 			button("slot"+str(i),37,h*.5-152+i*74,206,62,g.CLOTHES[i],MINT if g.part_id==i else INK,INK if g.part_id==i else ICE)

@@ -61,7 +61,7 @@ func enter():
 	g.add_child(room)
 	room.position=Vector3(0,270,-3900)
 	build()
-	dancer=a.person(g.AVATARS[g.avatar],g.outfit,true)
+	dancer=g.portrait.make(g.avatar,g.outfit,g.face)
 	room.add_child(dancer)
 	a.tube(Vector3.ZERO,.058,.193,Color("fce8bb"),Basis.IDENTITY,18,.088)
 	a.tube(Vector3.UP*.021,.066,.148,Color("e05651"),Basis.IDENTITY,18,.091)

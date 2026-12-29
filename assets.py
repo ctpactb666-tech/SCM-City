@@ -230,4 +230,4 @@ if __name__=='__main__':
  with concurrent.futures.ThreadPoolExecutor(4) as pool:list(pool.map(fetch,sources))
  for name in sources:
   if name in ['coupe','sport','gt','defender','truck']:car(name)
-  else:actor(name,name in ['ethan_casual','mia_smart','carlos_casual','hannah_casual'])
+  else:actor(name,True)

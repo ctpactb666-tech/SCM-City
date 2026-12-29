@@ -91,7 +91,9 @@ func run():
 	g.pos=p.point-Vector2(7.,0.)
 	g.yaw=PI/2-.078
 	g.pitch=.07
-	g.weapon=1
+	g.purchase(0,1)
+	g.purchase(0,1)
+	assert(g.weapon==1 and 1 in g.guns)
 	g.animate(.01)
 	assert(law.victim==0)
 	g.shoot()
@@ -109,5 +111,42 @@ func run():
 	assert(c.blackout>0)
 	c.tick(3.)
 	assert(not c.active and g.house==g.residence and not g.night)
+	g.visit(false)
+	g.testing_save=true
+	law.level=2
+	var amount=g.cash
+	hud.trigger("surrender")
+	assert(g.intake==1 and g.cash==amount-700 and law.level==0)
+	g.restore()
+	assert(g.cash==amount-700 and g.intake==1 and g.penalty==700)
+	g.release()
+	assert(g.legal(g.pos))
+	g.damage(100,"Другой персонаж")
+	assert(g.intake==0 and g.hp==100 and g.cash==amount-700)
+	g.release()
+	g.home()
+	law.level=1
+	law.search=30.
+	law.chase[0]=g.pos+Vector2(7.,0.)
+	g.shot=-1.
+	for i in 85:
+		g.clock+=.05
+		law.tick(.05)
+	assert(g.intake==1 and g.penalty==350)
+	g.release()
+	hud.trigger("store2")
+	hud.trigger("portrait")
+	hud.trigger("female")
+	hud.trigger("shape")
+	hud.trigger("cut")
+	hud.trigger("cut")
+	hud.trigger("color6")
+	hud.trigger("applyface")
+	hud.panel("")
+	g.restore()
+	assert(g.avatar==1 and g.face==[1,2,6] and g.outfit[3]==3)
+	assert(g.read_profile(g.profile_code())[18]==g.face)
+	DirAccess.remove_absolute(g.progress_file())
+	g.testing_save=false
 	print("COAST_OK")
 	quit()

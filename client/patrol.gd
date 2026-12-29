@@ -5,6 +5,7 @@ var a
 var people=[]
 var level=0
 var search=0.
+var hold=0.
 var victim=-1
 
 
@@ -112,6 +113,7 @@ func tick(dt):
 			level=0
 			g.note("Патруль потерял след")
 	var engaged=0
+	var near=false
 	for i in g.drones.size():
 		if g.hp_list[i]==0 and g.cooldown[i]<g.clock:g.hp_list[i]=3
 		var d=g.drones[i]
@@ -132,22 +134,20 @@ func tick(dt):
 		for j in 4:d.get_child(1+j).rotation.y=(1 if j in [1,2] else -1)*g.clock*67.
 		d.get_child(5).visible=fposmod(g.clock, .32)<.16
 		d.get_child(6).visible=not d.get_child(5).visible
-		if (level or g.job==1) and not g.on_wheel and not g.is_boat(g.v) and g.pos.distance_to(pos)<14. and g.hurt<=0 and g.clear_path(g.pos,pos):
-			g.hurt=2.2
-			if g.armor>0:g.armor-=1
-			else:g.hp-=10+level*3
-			if g.hp<=0:
-				level=0
-				g.parked=-1
-				g.v=-1
-				g.set_vehicle(-1)
-				g.pos=Vector2(g.PLOTS[g.residence],-15)
-				g.hp=100
-				g.note("Возвращение домой")
+		if (level or g.job==1) and not g.on_wheel and not g.is_boat(g.v) and g.pos.distance_to(pos)<14. and (chase[i]!=Vector2.ZERO or g.clear_path(g.pos,pos)):
+			if level and g.v<0 and g.speed<.45 and g.shot<-.85 and g.pos.distance_to(pos)<10.:
+				near=true
+			elif g.hurt<=0 and g.intake<0:
+				g.hurt=2.2
+				if g.armor>0:g.armor-=1
+				else:g.damage(10+level*3,"Полицейский патруль")
+				if g.intake>=0:return
+	hold=hold+dt if near else 0.
+	if hold>=4.:g.admit(true,"Задержание патрулём")
 func aim():
 	g.target=-1
 	victim=-1
-	if g.v>=0 or g.inside or g.on_wheel:return
+	if g.intake>=0 or g.v>=0 or g.inside or g.on_wheel:return
 	var ray=-g.cam.global_basis.z
 	var best=1.
 	for i in g.drones.size():
