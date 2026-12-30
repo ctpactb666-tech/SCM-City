@@ -352,14 +352,29 @@ func raise_hand(dt):
 		rig.turn(sk,rig.joint(sk,name+"1"),rig.joint(sk,name+"2"),local*second)
 		rig.turn(sk,rig.joint(sk,name+"2"),rig.joint(sk,name+"3"),local*tip)
 	g.art.turn_bone(sk,"Head",Vector3.RIGHT,.29*lift)
-	var zoom=smoothstep(.20,.75,opened)
-	var aim=device.global_transform*Transform3D(Basis.IDENTITY,Vector3(.0,0,.209))
+	var zoom=smoothstep(.13,.76,opened)
+	var aim=device.global_transform*Transform3D(Basis.IDENTITY,Vector3(0,0,.209))
+	# Approach on a shoulder arc in the avatar's frame. Interpolating directly
+	# from the follow camera cuts through the chest on the last few frames.
+	var start=b.to_local(memory[0].origin)
+	var end=b.to_local(aim.origin)
+	var from_angle=atan2(start.x,start.z)
+	var to_angle=atan2(end.x,end.z)
+	var heading=lerp_angle(from_angle,to_angle,smoothstep(.26,1.,zoom))
+	var from_radius=Vector2(start.x,start.z).length()
+	var to_radius=Vector2(end.x,end.z).length()
+	var radius=lerpf(from_radius,maxf(.63,to_radius),1.-pow(1.-zoom,3.))
+	radius=lerpf(radius,to_radius,smoothstep(.79,1.,zoom))
+	var eye=Vector3(sin(heading)*radius,lerpf(start.y,end.y,zoom)+.13*sin(PI*zoom),cos(heading)*radius)
 	var camera=memory[0].interpolate_with(aim,zoom)
-	# Arc around the left shoulder so the camera never travels through the head.
-	camera.origin-=b.global_basis.x*.63*sin(PI*zoom)
+	camera.origin=b.to_global(eye)
 	g.cam.global_transform=camera
 	if zoom>0. and zoom<1.:
-		g.cam.look_at(device.global_position.lerp(b.global_position+Vector3.UP*1.35,(1.-zoom)*.38))
+		var focus=device.global_position.lerp(b.global_position+Vector3.UP*1.35,(1.-zoom)*.38)
+		g.cam.look_at(focus)
+		var orientation=g.cam.global_basis.get_rotation_quaternion()
+		orientation=memory[0].basis.get_rotation_quaternion().slerp(orientation,smoothstep(0.,.27,zoom))
+		g.cam.global_basis=Basis(orientation.slerp(aim.basis.get_rotation_quaternion(),smoothstep(.85,1.,zoom)))
 	g.cam.near=.023
 	var fov=43.
 	if g.cam.keep_aspect==Camera3D.KEEP_WIDTH:
