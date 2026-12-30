@@ -596,6 +596,10 @@ func check_park(g,h):
 	g.hp=65
 	g.animate(.02)
 	assert(g.park.work>0.)
+	for angle in [-.8,-.25,0.,.25,.8]:
+		g.yaw=angle
+		g.update_camera(.05)
+		assert(g.cam.position.distance_to(g.player.position)>3.)
 	for i in 162:g.drive(.05,Vector2.ZERO)
 	assert(g.park.work==0. and g.hp==80)
 	g.pos=g.park.CENTERS[0]+g.park.PET

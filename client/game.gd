@@ -356,6 +356,7 @@ func _notification(what):
 		hud.panel(("resume" if club.active or blue.sea.active else "menu") if hud.page=="" else "")
 
 func set_vehicle(k):
+	if park:park.work=0.
 	slip=0.
 	shore.reset()
 	ridge.preview=false
@@ -767,7 +768,7 @@ func update_camera(dt):
 			cam.position.y=clampf(cam.position.y,maxf(-11.25,-shore.bottom(Vector2(cam.position.x,cam.position.z))-.16),-.86)
 			cam.look_at(focus+view*1.5)
 			return
-	elif v<0:focus+=right*.58
+	elif v<0:focus+=right*(.12 if park and park.work>0 else .58)
 	var offset=-view*dist
 	for i in range(1,13):
 		if intake>=0:break
@@ -783,7 +784,7 @@ func update_camera(dt):
 				break
 			continue
 		if park and park.index(Vector2(check.x,check.z))>=0:
-			if park.clear(Vector2(check.x,check.z)):continue
+			if park.clear(Vector2(check.x,check.z),true):continue
 			dist=dist*maxi(1,i-1)/12.
 			offset=-view*dist
 			break

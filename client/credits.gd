@@ -27,7 +27,8 @@ const BOOK=[
 ["Персонажи и анимация","Microsoft Rocketbox Avatar Library  /  Avatar Studio","Microsoft  ·  Rohit Biradar","Адаптированы одежда, движения и анимации.","MIT  ·  Полные уведомления сохранены в CREDITS.txt.",[["Rocketbox","https://github.com/microsoft/Microsoft-Rocketbox"],["Avatar Studio","https://github.com/memoriesrohit/avatar-studio"]]],
 ["Земля и облака","NASA  /  three-globe и webgl-earth","Карты поверхности и ночных огней — NASA.","Облака — Bjørn Sandvik.","Текстуры оптимизированы для мобильных устройств.",[["Земля","https://github.com/vasturiano/three-globe/tree/master/example/img"],["Облака","https://github.com/turban/webgl-earth"]]],
 ["Звуки двигателей","Racing car engine sound loops  /  OpenGameArt","Шесть записей из набора Border Run.","В SCM City добавлены сведение и смена передач.","CC0",[["Записи","https://opengameart.org/content/racing-car-engine-sound-loops"],["Border Run","https://github.com/yashimosh/border-run/blob/main/CREDITS.md"]]],
-["Звуки моря и погоды","SCM City  /  Sound","Прибой, волны у корпуса, дождь и гром.","Подводная среда и дыхание через регулятор.","Оригинальные звуковые эффекты для игры.",[]]
+["Звуки моря и погоды","SCM City  /  Sound","Прибой, волны у корпуса, дождь и гром.","Подводная среда и дыхание через регулятор.","Оригинальные звуковые эффекты для игры.",[]],
+["Звуки улицы","SCM City  /  Sound","Шаги по тротуару, птицы в кронах деревьев.","Захлопывание двери при выходе из машины.","Записи смонтированы и сведены для игры.",[]]
 ]
 var index=0
 var back="settings"

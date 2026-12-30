@@ -13,6 +13,7 @@ var legs=[]
 var tail
 var adopted=false
 var gait=0.
+var emit_time=0.
 
 static func landscape(a):
 	var base=Vector3(48,0,48)
@@ -112,11 +113,12 @@ func index(p):
 		var d=(p-CENTERS[i]).abs()
 		if maxf(d.x,d.y)<33.:return i
 	return -1
-func clear(p):
+func clear(p,camera=false):
 	var q=p-CENTERS[index(p)]
 	var x=absf(q.x)
 	if (absf(q.x+10)<14.6 or absf(q.x-14)<7.6) and absf(q.y+23)<6.65:return false
 	if minf(absf(q.x+10),absf(q.x-14))<4.2 and q.y< -14.1:return false
+	if camera:return true
 	for z in [-2,16]:
 		if Vector2(x,q.y).distance_to(Vector2(21,z))<.61 or (absf(x-11)<.81 and absf(q.y-z)<2.33):return false
 		if minf(absf(x-14),absf(x-28))<.57 and absf(absf(q.y-z)-4)<.57:return false
@@ -227,7 +229,9 @@ func follow(dt):
 	var pt=Vector2(dog.position.x,dog.position.z)
 	var dist=pt.distance_to(target)
 	var p=pt.move_toward(target,dt*minf(8.7,dist*4.)) if adopted and dist<9. else target
-	if not g.legal(p):return
+	if not g.legal(p):
+		if dist>9.:dog.hide()
+		return
 	dog.position=g.ground(p,.12+g.art.road_height(p)+g.shore.elevation(p))
 	if dist>.15:dog.rotation.y=-pt.angle_to_point(target)-PI/2
 	if not adopted:dog.rotation.y=PI+sin(g.clock)*.35
@@ -237,6 +241,9 @@ func follow(dt):
 func spray(dt):
 	follow(dt)
 	if g.v in g.CARS and g.pos.y>20. and g.pos.y<30. and absf(g.speed)>.29:
+		emit_time=minf(.1,emit_time+dt)
+		var amount=floori(emit_time*48.)
+		emit_time-=amount/48.
 		var nose=g.forward(g.facing)
 		var side=Vector2(-nose.y,nose.x)
 		for s in [-1,1]:
@@ -245,10 +252,10 @@ func spray(dt):
 				var sea=-.43+g.weather.wave(p)
 				if sea<g.shore.elevation(p)+.095:continue
 				var rate=minf(1.,absf(g.speed)*.29)
-				for k in 2:
+				for k in amount:
 					if drops.size()>=96:break
-					var vel=side*s*randf_range(1.,3.4)-nose*signf(g.speed)*randf_range(.1,2.)
-					drops.append([g.ground(p,sea),g.ground(vel,randf_range(.8,3.95))*rate,0.])
+					var vel=side*s*randf_range(1.25,4.2)-nose*signf(g.speed)*randf_range(.1,2.)
+					drops.append([g.ground(p,sea),g.ground(vel,randf_range(1.2,4.4))*rate,0.])
 	var count=0
 	for j in range(drops.size()-1,-1,-1):
 		var d=drops[j]
