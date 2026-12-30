@@ -26,7 +26,8 @@ const BOOK=[
 ["Nova R  ·  LaFerrari","Sketchfab  /  Palm Racer","SC  ·  srineshchethiya","В Palm Racer также указан wwwvecarzcom.",CAR,[["SC",SF+"ferrari-laferrari-f75b682bb0de4a14b3b6c1f52862ca48"],["wwwvecarzcom",SF+"ferrari-laferrari-wwwvecarzcom-979f7085012e4d6399f38de3f9c39012"],["Лицензия",CC]]],
 ["Персонажи и анимация","Microsoft Rocketbox Avatar Library  /  Avatar Studio","Microsoft  ·  Rohit Biradar","Адаптированы одежда, движения и анимации.","MIT  ·  Полные уведомления сохранены в CREDITS.txt.",[["Rocketbox","https://github.com/microsoft/Microsoft-Rocketbox"],["Avatar Studio","https://github.com/memoriesrohit/avatar-studio"]]],
 ["Земля и облака","NASA  /  three-globe и webgl-earth","Карты поверхности и ночных огней — NASA.","Облака — Bjørn Sandvik.","Текстуры оптимизированы для мобильных устройств.",[["Земля","https://github.com/vasturiano/three-globe/tree/master/example/img"],["Облака","https://github.com/turban/webgl-earth"]]],
-["Звуки двигателей","Racing car engine sound loops  /  OpenGameArt","Шесть записей из набора Border Run.","В SCM City добавлены сведение и смена передач.","CC0",[["Записи","https://opengameart.org/content/racing-car-engine-sound-loops"],["Border Run","https://github.com/yashimosh/border-run/blob/main/CREDITS.md"]]]
+["Звуки двигателей","Racing car engine sound loops  /  OpenGameArt","Шесть записей из набора Border Run.","В SCM City добавлены сведение и смена передач.","CC0",[["Записи","https://opengameart.org/content/racing-car-engine-sound-loops"],["Border Run","https://github.com/yashimosh/border-run/blob/main/CREDITS.md"]]],
+["Звуки моря и погоды","SCM City  /  Sound","Прибой, волны у корпуса, дождь и гром.","Подводная среда и дыхание через регулятор.","Оригинальные звуковые эффекты для игры.",[]]
 ]
 var index=0
 var back="settings"
@@ -56,7 +57,7 @@ func draw(h,x,y):
 	h.label(x,y+198,item[3],19)
 	h.label(x,y+242,item[4],17,h.WARM)
 	var links=item[5]
-	if links.is_empty():h.label(x,y+307,"В архиве нет ссылки на страницу автора.",18,h.SOFT)
+	if links.is_empty():h.label(x,y+307,"" if item[1]=="SCM City  /  Sound" else "В архиве нет ссылки на страницу автора.",18,h.SOFT)
 	else:
 		var step=702./links.size()
 		for i in links.size():h.button("refUrl"+str(i),x+i*step,y+271,step-12,59,links[i][0]+"  ↗",Color("24506a"),h.ICE,17)

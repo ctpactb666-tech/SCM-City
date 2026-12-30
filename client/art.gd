@@ -243,6 +243,8 @@ func setup():
 	mat.shader.code="""shader_type spatial;
 render_mode unshaded,cull_disabled;
 uniform float elapsed;
+uniform float dusk_mix=-1.;
+uniform float dark_mix=-1.;
 uniform float amplitude=.18;
 uniform float level=0.;
 uniform float overcast=0.;
@@ -254,11 +256,9 @@ uniform vec2 wake_center;
 uniform vec2 heading;
 uniform float thrust;
 varying vec3 pos;
+uniform sampler2D ripples : repeat_enable, filter_linear_mipmap;
 float noise21(vec2 p){
- vec2 a=floor(p);
- vec2 f=fract(p); f=f*f*(3.-2.*f);
- vec4 d=fract(sin(dot(a,vec2(12.9898,78.233))+vec4(0.,12.9898,78.233,91.2228))*43758.54);
- return mix(mix(d.x,d.y,f.x),mix(d.z,d.w,f.x),f.y);
+ return texture(ripples,(p+.5)/128.).r;
 }
 void vertex(){
  VERTEX.xz*=.084+.916*pow(max(abs(VERTEX.x),abs(VERTEX.z))/925.,1.65);
@@ -278,16 +278,20 @@ void fragment(){
  float b=noise21(u*vec2(1.7,3.4)+vec2(.72*t,-.86*t)+a);
  float c=noise21(u*vec2(5.,9.)+.8*t+b);
  float near_factor=1.-smoothstep(14.,93.,d);
- float slope=a*.119+b*.056*near_factor+c*.022*near_factor*near_factor;
- slope*=.07+wind*(.83+.53*amplitude);
- vec3 n=normalize(cross(dFdx(pos+vec3(0.,slope,0.)),dFdy(pos+vec3(0.,slope,0.))));
- if(n.y<0.)n=-n;
- n=normalize(mix(n,vec3(0.,1.,0.),.65*smoothstep(28.,175.,d)));
- n.xz+=wind*vec2(.061*cos(u.x*.74+.31*t+sin(u.y*.21)),.097*cos(u.y*.73+1.63*t)+.024*cos(u.x*1.46+u.y*1.2-t));
- n=normalize(n);
+ // Continuous gradients avoid derivative seams on grazing-angle mobile views.
+ float a1=.43*u.y+t*1.58+sin(.18*u.x);
+ float a2=.32*u.x+.17*u.y-t*1.23;
+ float a3=.146*u.y-.083*u.x+t*.95;
+ vec2 grad=.6*cos(a1)*vec2(.18*cos(.18*u.x),.43)+.27*cos(a2)*vec2(.32,.17)+.4*cos(a3)*vec2(-.083,.146);
+ grad*=amplitude*smoothstep(19.,34.,u.y)*(.42+.58*smoothstep(34.,145.,u.y));
+ vec2 fine=vec2(.11*(a-.5)+.07*(c-.5),.18*(b-.5)+.14*(a-.5));
+ grad+=fine*(.065+wind*(.9+.38*amplitude))*(.36+.64*near_factor);
+ vec3 n=normalize(vec3(-grad.x,1.,-grad.y));
  vec3 r=reflect(-view,n);
  float fres=pow(1.-clamp(dot(view,n),0.,1.),3.);
- vec3 sky=mix(evening?vec3(.94,.52,.36):vec3(.83,.91,.94),evening?vec3(.19,.16,.34):vec3(.17,.5,.78),smoothstep(.0,.57,r.y));
+ float twilight=dusk_mix<0.?(evening?1.:0.):dusk_mix;
+ float dark=dark_mix<0.?(night?1.:0.):dark_mix;
+ vec3 sky=mix(mix(vec3(.83,.91,.94),vec3(.94,.52,.36),twilight),mix(vec3(.17,.5,.78),vec3(.19,.16,.34),twilight),smoothstep(.0,.57,r.y));
  // Refracted sand bars and irregular darker eelgrass beds on the littoral shelf.
  float shore=min(abs(u.x),abs(u.x-1440.));
  float coast=mix(u.y-23.8+level*6.9,120.,smoothstep(479.,494.,shore));
@@ -300,17 +304,18 @@ void fragment(){
  sand=mix(sand,vec3(.04,.21,.115),smoothstep(.64,.82,bed+.09*c)*smoothstep(1.,9.,depth));
  deep=mix(deep,sand,exp(-depth*.17)*.87);
  deep+=vec3(.016,.043,.043)*sin(bed*9.+a);
- vec3 water=mix(deep*(evening?vec3(.58,.42,.65):vec3(1.))*(.77+.38*a),sky,.07+.75*fres);
- float sun=max(dot(r,normalize(vec3(.83,evening?.27:.65,-.48))),0.);
+ deep=mix(vec3(.12,.76,.72),deep,smoothstep(.15,8.,depth));
+ vec3 water=mix(deep*mix(vec3(1.),vec3(.58,.42,.65),twilight)*(.77+.38*a),sky,.07+.75*fres);
+ float sun=max(dot(r,normalize(vec3(.83,mix(.65,.27,twilight),-.48))),0.);
  water+=vec3(1.,.81,.57)*(1.-overcast)*(1.55*pow(sun,230.)+.24*pow(sun,17.));
  vec2 diff=u-wake_center;
  float back=-dot(diff,heading);
  float x=abs(dot(diff,vec2(-heading.y,heading.x)));
  float rail=abs(x-.78-max(back,0.)*.29);
  float wake=thrust*smoothstep(-1.,3.,back)*(1.-smoothstep(5.,26.,back))*(1.-smoothstep(.03,1.8,rail)+.58*(1.-smoothstep(1.,3.,x)));
- float edge=shoal+1.23*sin(.31*u.x+t*1.62)+.72*(a-.5);
+ float edge=shoal+(.74*sin(.31*u.x+t*1.62)+.62*(a-.5))*wind;
  float wash=sin(1.05*edge+1.62*t+1.2*a);
- float lace=(1.-smoothstep(.15,1.35,abs(edge)))*(.65+.55*b);
+ float lace=(1.-smoothstep(.12,1.85,abs(edge)))*(.72+.61*b);
  float foam=lace+smoothstep(.56,.99,wash)*(1.-smoothstep(.7,12.,shoal))*(.36+.56*c);
  float cap=smoothstep(.43,1.13,(pos.y+.43-level)/max(.001,amplitude));
  foam+=cap*smoothstep(.07,.88,amplitude)*(.43+.61*b);
@@ -326,8 +331,15 @@ void fragment(){
   water=mix(reflected,through,window)+vec3(1.,.96,.79)*dazzle*.95;
   water=mix(water,vec3(.013,.18,.245),smoothstep(8.,40.,d));
  }
- ALBEDO=mix(water,sky,smoothstep(240.,780.,d))*(night?vec3(.11,.22,.38):vec3(1.));
+ ALBEDO=mix(water,sky,smoothstep(240.,780.,d))*mix(vec3(1.),vec3(.11,.22,.38),dark);
 }"""
+	var grain=Image.create(128,128,false,Image.FORMAT_R8)
+	var random=RandomNumberGenerator.new()
+	random.seed=7718
+	for y in 128:
+		for x in 128:grain.set_pixel(x,y,Color(random.randf(),0,0))
+	grain.generate_mipmaps()
+	mat.set_shader_parameter("ripples",ImageTexture.create_from_image(grain))
 	sea.mesh=sheet
 	sea.material_override=mat
 	sea.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

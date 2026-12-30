@@ -21,6 +21,8 @@ var flash=0.
 var next_bolt=7.
 var thunder=-1.
 var breathing=0.
+var dusk_mix=0.
+var dark_mix=0.
 var rng=RandomNumberGenerator.new()
 var rain
 var moorings=[]
@@ -53,6 +55,8 @@ func _init(game):
 	g.cam.add_child(rain)
 	rain.hide()
 	light_clock(0.)
+	dark_mix=float(g.night)
+	dusk_mix=float(g.evening)
 	sea_state()
 	for i in g.ships.size():preload("res://shipping.gd").travel(g,self,i,0.)
 func command(k):
@@ -151,24 +155,33 @@ func soundscape(dt,under):
 			v.play()
 	if not under:breathing=0.
 	if thunder>=0.:thunder-=dt
-func lighting():
+func lighting(dt):
 	var env=g.art.env
 	var sky=env.sky.sky_material
 	var sun=g.art.sun
 	var gray=weather.y
 	var night=g.night
 	var dusk=g.evening
-	var shade=Color("202d49") if night else Color("8293a4")
+	var fade=dt*(.04 if light<0 else .7)
+	dark_mix=move_toward(dark_mix,float(night),fade)
+	dusk_mix=move_toward(dusk_mix,float(dusk),fade)
+	var shade=Color("8293a4").lerp(Color("202d49"),dark_mix)
 	var flare=flash if flashes else 0.
-	var top=Color("070d20") if night else Color("392a76") if dusk else Color("318dce")
-	var horizon=Color("3a4267") if night else Color("ff9343") if dusk else Color("ffebc8")
+	var top=Color("318dce").lerp(Color("392a76"),dusk_mix).lerp(Color("070d20"),dark_mix)
+	var horizon=Color("ffebc8").lerp(Color("ff9343"),dusk_mix).lerp(Color("3a4267"),dark_mix)
 	sky.sky_top_color=top.lerp(shade.darkened(.48),gray)
 	sky.sky_horizon_color=horizon.lerp(shade,gray).lightened(.28*flare)
-	env.fog_light_color=(Color("111934") if night else Color("ed9076") if dusk else Color("82bcdc")).lerp(shade,gray)
+	sky.ground_horizon_color=Color("85b6cb").lerp(Color("272c4b"),dark_mix).lerp(shade,gray)
+	env.fog_light_color=Color("82bcdc").lerp(Color("ed9076"),dusk_mix).lerp(Color("111934"),dark_mix).lerp(shade,gray)
+	env.ambient_light_color=Color("d4e4ff").lerp(Color("abb2ef"),dusk_mix).lerp(Color("8aa2d5"),dark_mix)
+	env.ambient_light_energy=lerpf(lerpf(.39,.28,dusk_mix),.21,dark_mix)
 	env.fog_density=(.00052 if g.depot.active and g.depot.index>=7 else .00185)+.005*weather.z
-	sun.light_energy=(.19 if night else .55)*(1.-gray*.74)+flare*.62
+	sun.light_energy=lerpf(.55,.19,dark_mix)*(1.-gray*.74)+flare*.62
+	sun.light_color=Color("fff1d9").lerp(Color("ff9765"),dusk_mix).lerp(Color("abc7ff"),dark_mix)
 	if light<0:sun.rotation_degrees=Vector3(-maxf(8.,sin((hour-6.)*PI/12.)*58.),(hour-12.)*13.,0.)
-	else:sun.rotation_degrees=Vector3(-19,-76,0) if dusk else Vector3(-39,-42,0)
+	else:sun.rotation_degrees=Vector3(-39,-42,0).lerp(Vector3(-19,-76,0),dusk_mix)
+	g.sea.material_override.set_shader_parameter("dusk_mix",dusk_mix)
+	g.sea.material_override.set_shader_parameter("dark_mix",dark_mix)
 	rain.visible=weather.z>.015
 	if rain.visible:
 		rain.material_override.set_shader_parameter("amount",weather.z)
@@ -198,6 +211,6 @@ func tick(dt):
 			next_bolt=rng.randf_range(13.,31.)
 	sea_state()
 	soundscape(dt,under)
-	if not under:lighting()
+	if not under:lighting(dt)
 	else:rain.hide()
 	for i in g.ships.size():preload("res://shipping.gd").travel(g,self,i,dt)
