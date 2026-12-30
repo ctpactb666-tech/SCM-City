@@ -110,7 +110,7 @@ func command(key):
 	if key=="walk" and docked and opening>.98:
 		f.deck()
 		g.hud.panel("")
-	if key=="maporbit" and (docked or (returning and not descending)):
+	if key=="maporbit" and (docked or return_window()):
 		f.chart=not f.chart
 		g.hud.panel("")
 	if f.chart:
@@ -123,6 +123,8 @@ func command(key):
 			f.fast=false
 			g.hud.panel("")
 			f.stick=Vector2.ZERO
+func return_window():
+	return returning and not descending and not landing and height>=36. and (point.length()>80. or travel>135.)
 func walk(dt):
 	var in_ship=f.phase==f.BAY
 	var actor=f.ship.suit if f.airlock or not in_ship else g.player
@@ -277,12 +279,8 @@ func tick(dt):
 			prompt="Станция впереди  •  отпусти «Вверх»"
 	elif entering:
 		prompt="Подними корабль на 36 м и лети вперёд"
-		if height>=36. and forward_mode and (point.length()>80. or travel>135.):
-			plasma=0.
-			if not landing:
-				f.chart=true
-				g.hud.panel("")
-				return
+		if return_window():
+			prompt="Выбери место спуска на карте Земли"
 		if landing:
 			prompt="Снижайтесь до 10 м для входа в атмосферу"
 			if height<=10.:blend=minf(1.,blend+dt*.84)
@@ -371,7 +369,7 @@ func port_visibility():
 	f.body.station.scale=Vector3.ONE*scale_factor
 func atmosphere():
 	var air=1.-smoothstep(410.,900.,height)
-	var high=smoothstep(230.,530.,height)
+	var high=smoothstep(192.,371.,height)
 	var layer=smoothstep(275.,444.,height)*(1.-smoothstep(465.,694.,height))
 	f.sky.visible=high>0.
 	g.cam.cull_mask=f.SPACE_LAYER if height>593. else f.surface_mask
@@ -465,6 +463,7 @@ func hud(h):
 	stick(h)
 	h.button("up",w-162,y-192,137,156,"Вверх",h.MINT,h.INK,22)
 	h.button("down",w-312,y-192,136,156,"Вниз")
+	if return_window():h.button("maporbit",w-312,y-434,287,64,"Карта Земли",h.WARM,h.INK)
 	h.button("stopjet",w-312,y-354,136,64,"Тормоз",Color("903d37e3"),h.ICE)
 	var assist=("Снять ход" if cruise else "Дать ход") if forward_mode else ("Обычно" if precision else "Точно")
 	h.button("assist",w-162,y-354,137,64,assist,h.MINT if cruise or precision else h.INK,h.INK if cruise or precision else h.ICE,19)

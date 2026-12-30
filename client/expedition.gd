@@ -250,8 +250,8 @@ func space(on):
 func deck():
 	phase=DECK
 	chart=false
-	g.yaw=pilot.heading+PI
-	g.pitch=.065
+	g.yaw=pilot.sky_axis+1.49
+	g.pitch=.29
 	airlock=true
 	local=pilot.ramp_point()
 	local.y=0.
@@ -353,7 +353,7 @@ func draw(h):
 		pilot.hud(h)
 		return
 	if chart:
-		if pilot.docked:h.button("maporbit",w-371,24,190,62,"К станции")
+		h.button("maporbit",w-371,24,190,62,"К станции" if pilot.docked else "К полёту")
 		h.rect(24,22,289,72,h.INK)
 		h.label(42,66,"SCM    /    ОРБИТА   408 км",19,h.MINT)
 		for i in FIELD.size():

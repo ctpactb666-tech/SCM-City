@@ -24,7 +24,11 @@ float noise2(vec2 uv) {
  return mix(mix(star(p),star(p+vec2(1,0)),f.x),mix(star(p+vec2(0,1)),star(p+vec2(1)),f.x),f.y);
 }
 void vertex(){
- POSITION=vec4(VERTEX.xy,CLIP_SPACE_FAR,1.);
+ // During transit draw the translucent cloud layer behind the vehicle but
+ // in front of distant terrain. Cover the far plane before it changes.
+ vec4 layer=PROJECTION_MATRIX*vec4(0.,0.,-174.,1.);
+ float depth=transit>.0 ? layer.z/layer.w : CLIP_SPACE_FAR;
+ POSITION=vec4(VERTEX.xy,depth,1.);
  world_dir=mat3(INV_VIEW_MATRIX)*(INV_PROJECTION_MATRIX*vec4(VERTEX.xy,0.,1.)).xyz;
 }
 void fragment(){

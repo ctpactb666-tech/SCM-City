@@ -81,7 +81,9 @@ func run():
 		h.joy=Vector2.UP
 		for i in 180:
 			f.tick(.05)
-			if f.chart:break
+			if f.pilot.return_window():break
+		assert(not f.chart)
+		h.trigger("maporbit")
 		assert(f.chart)
 		h.trigger("pick"+str(j))
 		h.trigger("faster")
