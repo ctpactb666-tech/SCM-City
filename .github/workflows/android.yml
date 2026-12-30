@@ -127,8 +127,15 @@ jobs:
               fi
               if adb logcat -d -s godot:V | grep -q SCM_CITY_READY; then
                 if [[ "$focus" == *"com.amen.scmcity/com.godot.game.GodotApp"* ]]; then
-                  sleep 6
-                  return 0
+                  # SCM_CITY_READY is logged during _ready(), before the first
+                  # frame is drawn. SwiftShader may still show the boot logo.
+                  adb exec-out screencap -p > waiting-for-city.png
+                  if python -c 'from PIL import Image; import sys; im = Image.open("waiting-for-city.png").convert("RGB").resize((80,45)); sys.exit(len(im.getcolors(3600)) < 600)'; then
+                    sleep 2
+                    return 0
+                  fi
+                  sleep 2
+                  continue
                 fi
                 adb shell uiautomator dump /sdcard/window.xml || true
                 if adb shell cat /sdcard/window.xml | grep -qi 'Got it'; then
