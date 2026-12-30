@@ -78,7 +78,7 @@ func update(dt):
 		mix("rotor",.57,.96+rate*.002)
 		mix("wind",.003*rate)
 	elif (d.active and d.water) or (not d.active and g.is_boat(g.v)):
-		mix("wash",clampf(.038+rate*.015,0.,.49)*factor,.79+minf(.66,rate*.021))
+		if not g.blue.sea.water:mix("wash",minf(.14,rate*.005)*factor*g.weather.volume*.01,.76+minf(.48,rate*.017))
 	elif d.active or g.v in g.CARS:
 		var grip=clampf((rate-5.)/23.,0.,1.)
 		var skid=maxf(absf(g.rudder)*grip,float(g.hud.brake and g.speed>8.)*.93)
@@ -90,11 +90,13 @@ func update(dt):
 		previous_air=g.jump>.001
 		if g.shore.swimming!=previous_swim:hit("splash",.48)
 		previous_swim=g.shore.swimming
-		if not previous_air:steps(dt,rate,"splash" if previous_swim else ("sand" if g.pos.y>9 and g.pos.y<27 else "step"))
+		if not previous_air and not previous_swim:steps(dt,rate,"splash" if previous_swim else ("sand" if g.pos.y>9 and g.pos.y<27 else "step"))
 func tick(dt):
 	targets.clear()
+	g.weather.tick(dt)
 	update(dt)
 	for key in loops:
+		if key in ["thunder","breath"]:continue
 		var v=loops[key]
 		var vol=lerpf(db_to_linear(v.volume_db),targets.get(key,0.),1.-exp(-dt*12.))
 		v.volume_db=linear_to_db(maxf(.0001,vol))

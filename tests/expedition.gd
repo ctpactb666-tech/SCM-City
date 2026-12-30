@@ -340,6 +340,7 @@ func run():
 	g.home()
 	await check_city(g,h)
 	check_pass(g,h)
+	check_sea(g,h)
 	print("EXPEDITION_OK")
 	quit()
 
@@ -497,3 +498,51 @@ func check_kit(d):
 			assert(pose.origin.distance_to(joint.origin)<.001)
 			var tip=sk.to_global(sk.get_bone_global_pose(sk.find_bone("mixamorig_"+side+"ToeBase")).origin)
 			assert((-pose.basis.z).dot((tip-pose.origin).normalized())>.68)
+
+func check_sea(g,h):
+	g.home()
+	var weather=g.weather
+	weather.volume=80
+	weather.mode=0
+	weather.current=0
+	weather.weather=weather.STATES[0]
+	g.pos=Vector2(12.,23.)
+	g.fx.tick(.05)
+	assert(g.fx.targets.surf==0. and g.fx.targets.swell==0.)
+	weather.weather=weather.STATES[1]
+	g.fx.tick(.05)
+	assert(g.fx.targets.surf>.1)
+	g.pos=Vector2(12.,-130.)
+	g.fx.tick(.05)
+	assert(g.fx.targets.surf==0.)
+	weather.current=4
+	weather.weather=weather.STATES[4]
+	g.fx.tick(.05)
+	assert(g.fx.targets.rain>0.)
+	g.blue.sea.set_water(true)
+	g.fx.tick(.05)
+	assert(g.fx.targets.rain==0. and g.fx.targets.deep>0.)
+	g.blue.sea.set_water(false)
+	weather.light=-1
+	weather.hour=19.99
+	weather.light_clock(1.)
+	assert(g.night)
+	for i in 5:
+		var ship=g.ships[i]
+		var start=ship.position
+		weather.tick(.05)
+		assert(ship.position.z>670. and ship.position!=start)
+	g.pos=Vector2(20,0)
+	g.animate(.05)
+	h.trigger("phone")
+	var ph=g.phone
+	ph.raise_hand(.8)
+	assert(ph.device.visible and ph.pixel(h.size*.5).distance_to(ph.PX*.5)<1.)
+	var at=h.size*.5
+	ph.touch(4,at,true)
+	ph.touch(4,at-Vector2(123,0),false)
+	assert(ph.sheet==1 and ph.pointer==-99)
+	ph.launch("climate")
+	assert(h.page=="climate" and not ph.device.visible and g.cam.near>.07)
+	h.panel("")
+	print("WEATHER_PHONE_OK")

@@ -81,6 +81,7 @@ func adapt_view():
 	var ratio=get_viewport().get_visible_rect().size.aspect()
 	cam.keep_aspect=Camera3D.KEEP_WIDTH if ratio<1. else Camera3D.KEEP_HEIGHT
 	if hud:
+		if phone:phone.pointer=-99
 		hud.bindings.clear()
 		hud.fire=false
 		hud.brake=false
@@ -91,6 +92,8 @@ func adapt_view():
 var fx
 var powertrain
 var ridge
+var weather
+var moorings=[]
 var phone
 var beach
 var flight
@@ -116,7 +119,7 @@ func _ready():
 	art.intersections()
 	art.env.fog_density=.00185
 	wheel=art.resort()
-	for i in 5:ships.append(art.freighter([0,2,1,0,2][i]))
+	for i in 5:ships.append(art.freighter(i))
 	cam.fov=65
 	cam.far=850
 	cam.near=.08
@@ -168,6 +171,7 @@ func _ready():
 		add_child(boat)
 		boat.position=Vector3(i*91-365,-.36,44+(i%3)*6)
 		boat.rotation.y=-.4+i*.2
+		moorings.append(boat)
 	art.tube(Vector3.ZERO,.085,6.,Color("ffba31"))
 	art.tube(Vector3.UP*3.1,.94,1.3,Color("ffdb47"),Basis.IDENTITY,6,.02)
 	marker=art.part(self)
@@ -205,6 +209,8 @@ func _ready():
 	AudioServer.set_bus_mute(0,muted)
 	controls=preload("res://controls.gd").new(self)
 	fx=preload("res://acoustics.gd").new(self)
+	weather=preload("res://weather.gd").new(self)
+	weather.moorings=moorings
 	depot=preload("res://depot.gd").new(self)
 	streets=preload("res://streets.gd").new(self)
 	restore()
@@ -339,9 +345,11 @@ func _notification(what):
 	if what==NOTIFICATION_APPLICATION_PAUSED or what==NOTIFICATION_WM_CLOSE_REQUEST:
 		if powertrain:powertrain.stop()
 		if radio:radio.disconnect_audio()
+		if hud and hud.page=="phone":phone.pointer=-99
 		if hud and hud.page=="" and not online:hud.panel("resume" if club.active or blue.sea.active else "menu")
 		save_game()
 	if what==NOTIFICATION_WM_GO_BACK_REQUEST and hud:
+		if hud.page=="phone":phone.back();return
 		hud.panel(("resume" if club.active or blue.sea.active else "menu") if hud.page=="" else "")
 
 func set_vehicle(k):
@@ -466,6 +474,7 @@ func exit_point(center,az,width=2.,length=3.35):
 			if ok:return p
 	return null
 func legal(p):
+	if (is_boat(v) or shore.swimming) and preload("res://shipping.gd").obstructed(self,p):return false
 	if streets and not streets.clear(p,v>=0):return false
 	if shore.swimming and p.y>=18. and (p.y<200 or flight.metric(p)>.95):return true
 	if house>=0:return room_ok(p)
@@ -614,7 +623,7 @@ func animate(dt):
 		pose(player,facing,0. if shore.afloat() else speed,shot>-.24 or aiming,dt)
 		shore.frame(dt)
 	else:
-		fleet[v].position=ground(pos,.012 if not is_boat(v) else (-.28 if v==11 else -.33)+.135*sin(pos.y*.73+clock*1.63+sin(pos.x*.35))+.084*sin(pos.x*.61+pos.y*.29-clock*1.4))
+		fleet[v].position=ground(pos,.012 if not is_boat(v) else (-.28 if v==11 else -.33)+weather.wave(pos))
 		fleet[v].rotation=Vector3(0,-facing,0)
 		if v in CARS:
 			roll(fleet[v],speed*dt,art.RADIUS[v],rudder)
@@ -638,12 +647,13 @@ func animate(dt):
 			driving_time+=absf(speed)*dt
 		if is_boat(v):
 			if fleet[v].has_meta("screw"):fleet[v].get_meta("screw").rotate_z(dt*(1.9+speed*2.7))
-			fleet[v].rotation.z=-rudder*clampf(speed*.006,-.08,.21)+.032*sin(clock*1.7+pos.x*.42)
-			fleet[v].rotation.x=.023*sin(clock*1.9+pos.y*.45)+speed*.0015
+			fleet[v].rotation.z=-rudder*clampf(speed*.006,-.08,.21)
+			fleet[v].rotation.x=speed*.0015
+			weather.rock(fleet[v],pos,facing)
 			shore.trim(fleet[v],pos,v,facing)
 	if not test and v in CARS:powertrain.tick(v,dt)
-	if not test and is_boat(v) and not blue.seated and not engine.playing:engine.play()
-	if (v<0 or blue.seated) and engine.playing:engine.stop()
+	if not test and is_boat(v) and not blue.seated and not blue.sea.active and not engine.playing:engine.play()
+	if (v<0 or blue.seated or blue.sea.active) and engine.playing:engine.stop()
 	if is_boat(v):
 		var load_factor=clampf(absf(speed)/SPEED[v],0.,1.)
 		var rpm=load_factor
@@ -657,7 +667,7 @@ func animate(dt):
 	sea.material_override.set_shader_parameter("wake_center",pos)
 	sea.material_override.set_shader_parameter("heading",forward(facing))
 	sea.material_override.set_shader_parameter("thrust",clampf(speed*.083,0.,1.) if is_boat(v) else 0.)
-	sea.position=Vector3(roundf(pos.x),-.43,roundf(pos.y))
+	sea.position=Vector3(pos.x,-.43,pos.y)
 	marker.position=ground(goal(),3.2+sin(clock*3)*.35)
 	marker.visible=not inside and intake<0
 	cargo.visible=mission() and job==2 and stage in [1,2,3]
@@ -913,7 +923,7 @@ func network():
 
 func _process(delta):
 	radio.tick(delta)
-	fx.tick(minf(delta,.05))
+	fx.tick(minf(delta,.1))
 	if depot and (depot.active or hud.page=="depot"):
 		depot.tick(minf(delta,.05))
 		hud.queue_redraw()
@@ -929,7 +939,7 @@ func _process(delta):
 		if hud.page=="":club.tick(dt)
 		hud.queue_redraw()
 		return
-	if hud.page=="phone":phone.opened+=dt
+	if hud.page=="phone":phone.raise_hand(dt)
 	if hud.page=="shop":
 		show_model(delta)
 		if gallery_tab==2:model.get_meta("ap").advance(delta)
@@ -1638,11 +1648,6 @@ func wheel_tick(dt):
 	wheel.basis=Basis(Vector3.UP,art.WHEEL_YAW)*Basis(Vector3.RIGHT,wheel_angle)
 	for c in art.cabins:c.rotation.x=-wheel_angle
 	for obj in art.displays:obj.rotate_y(.32*dt)
-	for i in ships.size():
-		var ship=ships[i]
-		var s=1 if i%2==0 else -1
-		ship.position=Vector3(fposmod(828+108*i+s*(3.+i*.72)*clock,1440)-720,-.27+.11*sin(clock+i),[103,161,218,527,607][i])
-		ship.rotation=Vector3(.006*sin(clock+i),-s*PI/2,.016*cos(clock+i))
 func wheel_camera():
 	var center=art.cabins[seat].global_position
 	var ray=ground(forward(yaw))*cos(pitch)-Vector3.UP*sin(pitch)
@@ -1840,7 +1845,7 @@ func garage_exit():
 	pos=ridge.bay(lot)+Vector2(0,5.7)
 	yaw=0.
 	facing=0.
-	phone.open()
+	phone.open(true)
 	save_game()
 func live_here():
 	if house<0 or online:return

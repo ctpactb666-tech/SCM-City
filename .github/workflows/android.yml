@@ -160,12 +160,11 @@ jobs:
           fi
           adb logcat -d -s godot:V | grep TUNER_READY
           adb exec-out screencap -p > street.png
-          adb shell input tap 929 130
-          sleep 3
+          # Phone on foot, then the centre icon on the first row of the touchscreen.
+          adb shell input tap 1166 57
+          sleep 7
           adb exec-out screencap -p > phone.png
-          adb shell input tap 785 120
-          sleep 2
-          adb shell input tap 1082 130
+          adb shell input tap 640 193
           sleep 5
           adb exec-out screencap -p > garage.png
           adb shell input tap 641 653
@@ -195,7 +194,10 @@ jobs:
           adb shell input tap 969 578
           sleep 3
           adb shell run-as com.amen.scmcity cat files/options.cfg | grep '^station=2'
+          # Driving retains the pause menu, with the stores in its second column.
           adb shell input tap 1170 56
+          sleep 3
+          adb shell input tap 812 391
           sleep 3
           adb shell input tap 640 412
           sleep 3

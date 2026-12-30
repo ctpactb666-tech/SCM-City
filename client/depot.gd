@@ -277,8 +277,9 @@ func tick(dt):
 	wheels(model,travel,g.rudder)
 	if index<6:frame.get_node("Contact").visible=not water
 	if water:
-		frame.rotation.z=.026*sin(g.clock*1.6)-.07*g.rudder*absf(g.speed)/top
-		frame.rotation.x=.014*sin(g.clock*1.7)
+		frame.rotation.z=-.07*g.rudder*absf(g.speed)/top
+		frame.position.y+=g.weather.wave(g.pos)
+		g.weather.rock(frame,g.pos,g.facing,.24 if index in [7,8] else 1.)
 	elif index!=9:
 		frame.position.y+=g.art.road_height(g.pos)
 		frame.rotation.x=g.art.incline(g.pos,g.forward(g.facing))

@@ -274,8 +274,11 @@ func pier_tick():
 		moored[0].set_meta("id",chosen)
 	for i in 3:
 		var obj=moored[i]
-		obj.position=Vector3([-53.,-62.,-63.][i],-.31+.054*sin(g.clock*1.8+i),[33.,23.,31.][i])
-		obj.rotation=Vector3(0,PI,.024*sin(g.clock*1.71+i))
+		obj.position=Vector3([-53.,-62.,-63.][i],-.31,[33.,23.,31.][i])
+		obj.rotation=Vector3(0,PI,0)
+		var p=Vector2(obj.position.x,obj.position.z)
+		obj.position.y+=g.weather.wave(p)
+		g.weather.rock(obj,p,PI)
 		obj.visible=(i!=0 or g.shore.anchor!=chosen) and g.pos.distance_to(Vector2(-58,32))<185 and not g.is_boat(g.v)
 func pier():
 	g.home()

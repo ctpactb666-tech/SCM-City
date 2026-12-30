@@ -242,6 +242,11 @@ func setup():
 	sheet.subdivide_depth=164
 	mat.shader.code="""shader_type spatial;
 render_mode unshaded,cull_disabled;
+uniform float elapsed;
+uniform float amplitude=.18;
+uniform float level=0.;
+uniform float overcast=0.;
+uniform float rainfall=0.;
 uniform bool submerged=false;
 uniform bool evening=false;
 uniform bool night=false;
@@ -258,31 +263,34 @@ float noise21(vec2 p){
 void vertex(){
  VERTEX.xz*=.084+.916*pow(max(abs(VERTEX.x),abs(VERTEX.z))/925.,1.65);
  pos=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
- float wave=.135*sin(pos.z*.73+TIME*1.63+sin(pos.x*.35))+.084*sin(pos.x*.61+pos.z*.29-TIME*1.4);
- VERTEX.y+=wave*smoothstep(19.,33.,pos.z);
- pos.y+=wave*smoothstep(19.,33.,pos.z);
+ float wave=.6*sin(.43*pos.z+elapsed*1.58+sin(.18*pos.x))+.27*sin(.32*pos.x+.17*pos.z-elapsed*1.23)+.4*sin(.146*pos.z-.083*pos.x+elapsed*.95);
+ float delta=level+amplitude*wave*smoothstep(19.,34.,pos.z)*(.42+.58*smoothstep(34.,145.,pos.z));
+ VERTEX.y+=delta;
+ pos.y+=delta;
 }
 void fragment(){
  vec2 u=pos.xz;
  vec3 view=normalize(CAMERA_POSITION_WORLD-pos);
  float d=distance(CAMERA_POSITION_WORLD,pos);
- float t=TIME;
+ float t=elapsed;
+ float wind=smoothstep(.008,.20,amplitude);
  float a=noise21(u*vec2(.65,1.2)+vec2(.3*t,.57*t));
  float b=noise21(u*vec2(1.7,3.4)+vec2(.72*t,-.86*t)+a);
  float c=noise21(u*vec2(5.,9.)+.8*t+b);
  float near_factor=1.-smoothstep(14.,93.,d);
  float slope=a*.119+b*.056*near_factor+c*.022*near_factor*near_factor;
+ slope*=.07+wind*(.83+.53*amplitude);
  vec3 n=normalize(cross(dFdx(pos+vec3(0.,slope,0.)),dFdy(pos+vec3(0.,slope,0.))));
  if(n.y<0.)n=-n;
  n=normalize(mix(n,vec3(0.,1.,0.),.65*smoothstep(28.,175.,d)));
- n.xz+=vec2(.061*cos(u.x*.74+.31*t+sin(u.y*.21)),.097*cos(u.y*.73+1.63*t)+.024*cos(u.x*1.46+u.y*1.2-t));
+ n.xz+=wind*vec2(.061*cos(u.x*.74+.31*t+sin(u.y*.21)),.097*cos(u.y*.73+1.63*t)+.024*cos(u.x*1.46+u.y*1.2-t));
  n=normalize(n);
  vec3 r=reflect(-view,n);
  float fres=pow(1.-clamp(dot(view,n),0.,1.),3.);
  vec3 sky=mix(evening?vec3(.94,.52,.36):vec3(.83,.91,.94),evening?vec3(.19,.16,.34):vec3(.17,.5,.78),smoothstep(.0,.57,r.y));
  // Refracted sand bars and irregular darker eelgrass beds on the littoral shelf.
  float shore=min(abs(u.x),abs(u.x-1440.));
- float coast=mix(u.y-19.,120.,smoothstep(479.,494.,shore));
+ float coast=mix(u.y-23.8+level*6.9,120.,smoothstep(479.,494.,shore));
  float shoal=min(coast,(length((u-vec2(600.,370.))/vec2(213.,103.))-1.)*135.);
  vec2 floor_uv=u+clamp(shoal*.24,.15,2.4)*n.xz;
  float bed=noise21(.075*floor_uv+vec2(.4,.1)*noise21(.28*floor_uv));
@@ -294,25 +302,21 @@ void fragment(){
  deep+=vec3(.016,.043,.043)*sin(bed*9.+a);
  vec3 water=mix(deep*(evening?vec3(.58,.42,.65):vec3(1.))*(.77+.38*a),sky,.07+.75*fres);
  float sun=max(dot(r,normalize(vec3(.83,evening?.27:.65,-.48))),0.);
- water+=vec3(1.,.81,.57)*(1.55*pow(sun,230.)+.24*pow(sun,17.));
+ water+=vec3(1.,.81,.57)*(1.-overcast)*(1.55*pow(sun,230.)+.24*pow(sun,17.));
  vec2 diff=u-wake_center;
  float back=-dot(diff,heading);
  float x=abs(dot(diff,vec2(-heading.y,heading.x)));
  float rail=abs(x-.78-max(back,0.)*.29);
- float foam=thrust*smoothstep(-1.,3.,back)*(1.-smoothstep(5.,26.,back))*(1.-smoothstep(.03,1.8,rail)+.58*(1.-smoothstep(1.,3.,x)));
- foam+=(1.-smoothstep(18.9,21.7,u.y+a+sin(t+u.x)*.5))*(1.-smoothstep(480.,483.,min(abs(u.x),abs(u.x-1440.))));
- float island=(length((u-vec2(600.,370.))/vec2(213.,103.))-1.)*135.;
- float tide=.55*sin(.48*u.x+1.1*t)+a;
- float wash=sin(1.34*shoal+1.62*t+1.3*tide);
- foam+=smoothstep(.5,.96,wash)*(1.-smoothstep(.7,12.,shoal))*(.36+.56*c);
- foam+=1.-smoothstep(.6,3.1,island+a+sin(t*.72+u.x*.3));
- water=mix(water,vec3(.87,.98,1.),clamp(foam*smoothstep(.35,1.36,.63*a+b+c*.7),0.,.94));
- float surf=max(0.,island)+a*.92;
- float breaker=sin(.94*surf+t*1.6+sin(u.x*.52)+.62*b);
- water=mix(water,vec3(.85,.96,.96),.69*smoothstep(.6,.95,breaker)*(1.-smoothstep(1.,16.,surf))*b);
- float swell=sin(.59*u.x+.24*u.y+t*.87)+.47*sin(.74*u.y-t*.81);
- water+=vec3(.09,.23,.22)*smoothstep(.48,1.32,swell)*(.25+.75*a);
- water+=vec3(.46,.51,.51)*smoothstep(1.23,1.49,swell)*smoothstep(.41,.9,b+c*.2)*near_factor;
+ float wake=thrust*smoothstep(-1.,3.,back)*(1.-smoothstep(5.,26.,back))*(1.-smoothstep(.03,1.8,rail)+.58*(1.-smoothstep(1.,3.,x)));
+ float edge=shoal+1.23*sin(.31*u.x+t*1.62)+.72*(a-.5);
+ float wash=sin(1.05*edge+1.62*t+1.2*a);
+ float lace=(1.-smoothstep(.15,1.35,abs(edge)))*(.65+.55*b);
+ float foam=lace+smoothstep(.56,.99,wash)*(1.-smoothstep(.7,12.,shoal))*(.36+.56*c);
+ float cap=smoothstep(.43,1.13,(pos.y+.43-level)/max(.001,amplitude));
+ foam+=cap*smoothstep(.07,.88,amplitude)*(.43+.61*b);
+ water=mix(water,vec3(.11,.23,.27),overcast*.58);
+ water=mix(water,vec3(.87,.98,1.),clamp((wake+wind*foam)*smoothstep(.35,1.36,.63*a+b+c*.7),0.,.94));
+ water+=.08*rainfall*smoothstep(.69,.95,c)*near_factor;
  if(submerged){
   float radial=clamp(dot(-view,n),0.,1.);
   float window=smoothstep(.61,.71,radial);
@@ -602,49 +606,7 @@ func studio():
 	stage_root.hide()
 
 func freighter(kind):
-	var navy=Color("213b50")
-	var white=Color("ebe7d7")
-	var rust=Color("b14d30")
-	var dark=Color("253443")
-	var col=[Color("b44531"),Color("385571"),Color("aa722f"),Color("30827d")]
-	var size=[36.,49.,28.][kind]
-	var w=[8.,10.,7.][kind]
-	box(Vector3(0,.23,0),Vector3(w,1.81,size),navy,Basis.IDENTITY,1.08)
-	box(Vector3(0,-.1,0),Vector3(w*1.014,.66,size*1.016),rust)
-	box(Vector3(0,1.21,0),Vector3(w*1.09,.22,size*1.09),white)
-	for s in [-1,1]:
-		for z in range(-15,16,3):
-			tube(Vector3(s*.54*w,1.69,z*size/32.),.044,.86,white)
-		box(Vector3(s*.54*w,2.09,0),Vector3(.09,.07,size),white)
-		for z in [-.45,-.28,.28,.45]:tube(Vector3(s*.531*w,.666,z*size),.59,.23,dark,Basis(Vector3.FORWARD,PI/2))
-	var stern=Vector3(0,0,size*.37)
-	if kind==2:
-		for i in 3:
-			var p=Vector3(0,2.+i*1.29,1.4*i)
-			box(p,Vector3(6.7-i,1.4,22-i*6),white)
-			box(p+Vector3.UP*.15,Vector3(6.76-i,.72,22.07-i*6),navy)
-			for side in [-1,1]:
-				for j in range(-10+3*i,11-3*i,2):box(p+Vector3(side*(3.43-i*.5),0,j),Vector3(.12,1.2,.122),white)
-		stern=Vector3(0,.48,5)
-	else:
-		box(stern+Vector3.UP*3.,Vector3(w*.67,4.,5.),white)
-		box(stern+Vector3.UP*5.7,Vector3(w*.91,1.64,5.6),white)
-		box(stern+Vector3.UP*5.77,Vector3(w*.92,.8,5.75),navy)
-		for z in 4:
-			for x in 3:
-				for layer in (2 if kind==1 else 1):
-					var base=Vector3((x-1)*w*.31,2.37+layer*2.15,(z-2.02)*size*.187)
-					var tint=col[(x+z*2+layer)%4]
-					box(base,Vector3(w*.298,2.09,size*.18),tint)
-					for side in [-1,1]:
-						for j in 5:box(base+Vector3(side*w*.15,0,(j-2)*size*.038),Vector3(.06,2.08,.085),tint.lightened(.18))
-	tube(stern+Vector3.UP*7.,.11,4.7,white)
-	box(stern+Vector3.UP*8.6,Vector3(3.,.24,.42),dark)
-	for s in [-1,1]:
-		tube(stern+Vector3(s*1.44,6.,1.62),.55,3.8,rust)
-		tube(stern+Vector3(s*1.44,7.77,1.62),.59,.58,dark)
-		box(Vector3(s*w*.63,-.315,size*.67),Vector3(.65,.048,size*.6),Color("b5dbdc"),Basis(Vector3.UP,s*.213))
-	return part(scene)
+	return preload("res://shipping.gd").build(self,kind)
 
 func tree(p):
 	var bark=Color("694d38")

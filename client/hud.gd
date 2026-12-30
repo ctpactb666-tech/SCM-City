@@ -24,6 +24,7 @@ func panel(p):
 	if page=="depot":g.depot.close_stage()
 	if page=="radio":g.radio.remember()
 	if page=="shop":g.close_gallery()
+	if page=="phone" and p!="phone":g.phone.lower()
 	if p=="homes":homes_tab=0
 	page=p
 	if p=="depot":g.depot.showroom()
@@ -47,6 +48,9 @@ func input_axis():
 	keys+=Vector2(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)),int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W)))
 	return (keys+joy).limit_length()
 func trigger(key):
+	if key in ["climate","sea-","sea+","bolts"] or key.begins_with("solar") or key.begins_with("front"):
+		g.weather.command(key)
+		return
 	if g.depot.command(key):return
 	if key=="north":
 		g.ridge.north.go()
@@ -254,6 +258,9 @@ func trigger(key):
 func joystick():
 	return Vector2(157,size.y-144)
 func press(idx,pt,on):
+	if page=="phone":
+		g.phone.touch(idx,pt,on)
+		return
 	if g.ws!=null and not g.online and on:
 		g.disconnect_game()
 		return
@@ -293,6 +300,9 @@ func press(idx,pt,on):
 		joy=((pt-joystick())/82.).limit_length()
 	else:bindings[idx]="look"
 func drag(idx,pt,delta):
+	if page=="phone":
+		g.phone.drag(idx,pt)
+		return
 	match bindings.get(idx,""):
 		"dial":g.radio.pick(pt,size)
 		"steer":joy=Vector2(g.controls.steer(pt-joystick(),false),0)
@@ -305,6 +315,8 @@ func drag(idx,pt,delta):
 			g.pitch=clampf(g.pitch+delta.y*.003,-1.28 if g.blue.sea.active else -.42,1.35 if g.blue.sea.active else 1.03)
 			g.auto_camera=2.2
 func _input(e):
+	if handset:return
+	if e is InputEventScreenTouch and e.canceled and page=="phone":g.phone.pointer=-99;return
 	if e is InputEventScreenTouch:press(e.index,e.position,e.pressed)
 	elif e is InputEventScreenDrag:drag(e.index,e.position,e.relative)
 	elif e is InputEventMouseButton and e.device!=-1 and e.button_index==1:press(-2,e.position,e.pressed)
@@ -324,7 +336,8 @@ func _input(e):
 			if page=="phone":panel("")
 			else:trigger("phone")
 			return
-		if e.keycode==KEY_ESCAPE:panel("menu" if page=="" else "")
+		if e.keycode==KEY_ESCAPE and page=="phone":g.phone.back()
+		elif e.keycode==KEY_ESCAPE:panel("menu" if page=="" else "")
 		elif page=="":
 			match e.keycode:
 				KEY_SPACE:action="jump"
@@ -552,15 +565,12 @@ func play():
 	if g.pos.y< -771 and g.pos.x<808 and not g.inside and not g.online and not g.mission() and g.tour<0:az=g.pos.angle_to_point(g.ridge.north.PAD)+PI/2-g.yaw
 	var p=Vector2(485,60)
 	draw_colored_polygon(PackedVector2Array([p+g.forward(az)*13,p+g.forward(az+2.35)*12,p+g.forward(az-2.35)*12]),WARM)
-	rect(w-387,26,195,66,INK)
-	label(w-370,52,"В СЕТИ   %d"%(g.peers.size()+1) if g.online else "ОДИНОЧНАЯ",15,SOFT)
-	label(w-370,80,"%d E"%g.cash,23,MINT)
-	button("stores",w-182,26,150,66,"Магазины",MINT,INK,20)
 	if g.phone.eligible():
-		button("phone",w-422,106,145,54,"Телефон",Color("174658"),MINT,19)
+		button("phone",w-188,26,155,64,"Телефон",Color("153146"),MINT,21)
 		g.phone.marker(self)
-	if g.v<0 and not g.inside:button("shop",w-264,106,135,54,"Автосалон",INK,ICE,18)
-	button("menu",w-118,106,86,54,"Меню",INK,ICE,18)
+	else:
+		button("menu",w-180,26,146,58,"Меню",INK,ICE,19)
+		if g.online:label(w-183,111,"В сети  %d"%(g.peers.size()+1),18,ICE,147)
 	var joypos=joystick()
 	if g.v>=0 and g.controls.value[4]!=2:g.controls.draw(self,joypos)
 	else:
@@ -588,8 +598,7 @@ func play():
 		if g.pos.distance_to(g.DOCK)<6:button("board",w/2-124,h-160,248,65,"В кабину  ·  5 мин",MINT,INK)
 		var plot=g.nearest_plot()
 		if plot>=0:button("house"+str(plot),w/2-148,h-157,296,64,g.HOMES[plot],WARM,INK)
-		if not g.online:
-			button("gesture" if g.beach.action<0 else "stopmove",w-188,176,153,57,"Жесты" if g.beach.action<0 else "Стоп",INK,MINT)
+		if g.beach.action>=0:button("stopmove",w-188,103,153,57,"Стоп",INK,MINT)
 		button("aim",w-188,h-337,153,57,"Опустить" if g.aiming else "Прицел",MINT if g.aiming else INK,INK if g.aiming else ICE)
 		var shop_id=g.nearby(g.DOORS)
 		if shop_id>=0:button("store"+str(shop_id),w/2-122,h-157,244,64,g.STORES[shop_id],MINT,INK)
@@ -647,7 +656,12 @@ func play():
 		rect(w/2-267,h-83,534,51,INK)
 		label(w/2-267,h-50,"Слева движение  ·  Справа обзор  ·  Прицел для огня",18,ICE,534)
 
+var handset=false
 func _draw():
+	if handset:
+		buttons.clear()
+		g.phone.paint(self)
+		return
 	if not g:return
 	buttons.clear()
 	var w=size.x
@@ -659,7 +673,7 @@ func _draw():
 		g.flight.draw(self)
 		return
 	if page=="":play()
-	elif page=="phone":g.phone.draw(self)
+	elif page=="phone":return
 	elif page=="shop":gallery()
 	elif page=="radio":g.radio.draw(self)
 	else:
@@ -680,6 +694,7 @@ func dialog():
 	button("",x+550,y-3,140,51,"Закрыть",Color("273a4e"),ICE,18)
 	y+=74
 	match page:
+		"climate":g.weather.draw(self,x,y)
 		"settings":g.controls.menu(self,x,y)
 		"credits":g.depot.credits.draw(self,x,y)
 		"resume":
@@ -744,7 +759,7 @@ func dialog():
 			else:label(x,y+27,"Одиночная игра",28)
 			button("homes",x+353,y-7,337,66,"Жильё   /   %d из 16"%g.properties.size(),Color("295268"),MINT)
 			button("jobs",x,y+100,337,68,"Задания",MINT,INK,23)
-			button("sky",x+353,y+100,337,68,"Включить день" if g.night else ("Включить ночь" if g.evening else "Включить закат"),Color("233c54"))
+			button("climate",x+353,y+100,337,68,"Море и погода",Color("233c54"))
 			button("map",x,y+182,337,64,"Карта",Color("233c54"))
 			button("stores",x+353,y+182,337,64,"Магазины",Color("233c54"))
 			button("help",x,y+262,337,64,"Как играть",Color("233c54"))

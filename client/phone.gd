@@ -17,19 +17,30 @@ var opened=0.
 func _init(game):
 	g=game
 func eligible():
-	return g.v<0 and not g.inside and not g.online and not g.ws and not g.on_wheel and not g.club.active and g.intake<0 and not g.flight.phase
-func open():
+	return g.v<0 and not g.inside and not g.online and not g.ws and not g.on_wheel and not g.club.active and g.intake<0 and not g.flight.phase and not g.shore.swimming and g.house<0 and g.jump<.02
+func open(garage=false):
 	if not eligible():return
 	cars.clear()
 	for k in g.CARS:
 		if k in g.own:cars.append(k)
-	if not cars:return
-	selected=g.parked if g.parked in cars else g.last_car if g.last_car in cars else cars[0]
+	if not cars and garage:return
+	selected=g.parked if g.parked in cars else g.last_car if g.last_car in cars else cars[0] if cars else -1
 	start=3 if cars.find(selected)>=3 else 0
 	why=""
 	opened=0.
 	g.beach.start(-1)
 	g.hud.panel("phone")
+	if g.hud.page!="phone":return
+	if not device:build()
+	g.aiming=false
+	app="garage" if garage and cars else ""
+	sheet=0
+	slide=0.
+	memory=[g.cam.global_transform,g.cam.fov,g.cam.near]
+	pointer=-99
+	device.show()
+	refresh()
+	raise_hand(0.)
 func point():
 	if g.parked<0:return Vector2.INF
 	var p=g.fleet[g.parked].position
@@ -204,25 +215,23 @@ func icon(h,p,k):
 		h.draw_circle(wheel,10,INK)
 		h.ring(wheel,6,Color("a5b2bf"),2.6)
 		h.draw_circle(wheel,2,PALE)
-func draw(h):
+func paint(h):
 	var w=410.
-	var x=roundf(h.size.x*.5-w*.5)
-	var y=roundf(h.size.y*.5-331.)+pow(1.-minf(1.,opened/.18),3)*160.
-	h.draw_rect(Rect2(Vector2.ZERO,h.size),Color("04162777"))
-	h.rect(x-7,y+104,7,57,Color("637881"),3)
-	h.rect(x-7,y+172,7,57,Color("637881"),3)
-	h.rect(x-4,y-4,w+8,670,Color("4e6577"),48,Color("b1c8cc"))
-	h.rect(x,y,w,662,Color("020608"),46)
-	h.rect(x+9,y+9,w-18,644,INK,39)
+	var x=0.
+	var y=0.
+	h.draw_rect(Rect2(0,0,w,662),INK)
+	if app!="garage":
+		launcher(h)
+		return
 	h.rect(x+9,y+9,w-18,154,Color("14354a"),39)
 	h.rect(x+9,y+119,w-18,60,Color("14354a"),0)
 	h.rect(x+147,y+17,116,29,Color("020608"),18)
 	h.draw_circle(Vector2(x+243,y+31),6,Color("162837"))
-	h.label(x+36,y+41,Time.get_time_string_from_system().left(5),17,PALE)
+	h.label(x+36,y+41,"%02d:%02d"%[int(g.weather.hour),int(g.weather.hour*60)%60],17,PALE)
 	for i in 4:h.rect(x+333+8*i,y+37-4*i,5,5+4*i,PALE,2)
 	h.label(x+31,y+80,"SCM    /    МОЙ ТРАНСПОРТ",15,MINT)
 	h.label(x+30,y+124,"Гараж",34,PALE)
-	h.button("",x+322,y+65,57,54,"×",Color("264d62"),PALE,29)
+	h.button("home",x+322,y+65,57,54,"‹",Color("264d62"),PALE,29)
 	h.label(x+32,y+157,"Мои автомобили   •   %d"%cars.size(),17,MUTED)
 	for i in range(start,mini(start+3,cars.size())):
 		var k=cars[i]
@@ -247,3 +256,232 @@ func draw(h):
 	var near_car=selected==g.parked and close_enough()
 	h.button("pickup" if near_car else "deliver_car",x+23,y+562,364,64,"Сесть за руль" if near_car else "Вызвать • "+g.TITLES[selected],MINT,INK,21)
 	h.rect(x+133,y+638,144,5,PALE,4)
+
+# The launcher and garage render on one physical touchscreen. Inputs use its local UVs.
+const GLASS=Vector2(.084,.145)
+const PX=Vector2(410,662)
+const PAGES=[
+	[["garage","Гараж","3180e6"],["shop","Автосалон","df603d"],["store1","Яхты","1baba5"],["store2","Одежда","a060d6"],["store3","Оружие","53687c"],["store4","Снаряжение","209370"],["store5","Рыбалка","1687ae"],["homes","Жильё","ca8c36"],["gesture","Жесты","c54c85"]],
+	[["jobs","Работа","3787cf"],["map","Карта","218a7b"],["climate","Погода","477ed5"],["beach","Пляж","d39130"],["island","Космопорт","8850ce"],["north","Перевал","309794"],["dive","Погружение","146494"],["backup","Прогресс","476588"],["settings","Настройки","526375"]]]
+var device
+var display
+var screen
+var memory=[]
+var app=""
+var sheet=0
+var slide=0.
+var pointer=-99
+var last_minute=-1
+var origin=Vector2.ZERO
+var motion=Vector2.ZERO
+func build():
+	display=SubViewport.new()
+	display.size=Vector2i(PX)
+	display.disable_3d=true
+	display.gui_disable_input=true
+	g.add_child(display)
+	screen=g.hud.get_script().new()
+	screen.handset=true
+	screen.g=g
+	screen.size=PX
+	display.add_child(screen)
+	device=Node3D.new()
+	device.name="Phone"
+	g.add_child(device)
+	var a=g.art
+	var w=GLASS.x*.5
+	var h=GLASS.y*.5
+	for i in 4:
+		var s=1 if i in [0,1] else -1
+		var t=1 if i in [0,3] else -1
+		a.tube(Vector3((w-.005)*s,(h-.005)*t,-.005),.009,.009,Color("3a495b"),Basis(Vector3.RIGHT,PI*.5),16)
+	a.box(Vector3(0,0,-.005),Vector3(GLASS.x+.008,GLASS.y-.009,.009),Color("273443"))
+	a.box(Vector3(0,0,-.005),Vector3(GLASS.x-.01,GLASS.y+.008,.009),Color("273443"))
+	for side in [-1,1]:a.box(Vector3(side*(w+.004),.015,-.005),Vector3(.002,.021,.004),Color("8197a1"))
+	a.part(device)
+	var glass=MeshInstance3D.new()
+	glass.name="Display"
+	glass.mesh=QuadMesh.new()
+	glass.mesh.size=GLASS
+	var mat=StandardMaterial3D.new()
+	mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_texture=display.get_texture()
+	mat.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR
+	glass.material_override=mat
+	glass.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	device.add_child(glass)
+func lower():
+	if not device or not memory:return
+	device.hide()
+	display.render_target_update_mode=SubViewport.UPDATE_DISABLED
+	g.cam.global_transform=memory[0]
+	g.cam.fov=memory[1]
+	g.cam.near=memory[2]
+	memory.clear()
+	pointer=-99
+	g.pose(g.player,g.facing,0.,false,.03)
+func raise_hand(dt):
+	opened+=dt
+	var b=g.player
+	g.pose(b,g.facing,0.,false,dt)
+	if b.has_meta("gun"):b.get_meta("gun").hide()
+	for strap in b.get_meta("webbing",[]):strap.hide()
+	var sk=b.get_meta("sk")
+	var rig=g.rig
+	var space=b.global_transform.affine_inverse()*sk.global_transform
+	var inv=space.affine_inverse()
+	var shoulder=space*sk.get_bone_global_pose(rig.joint(sk,"LeftArm")).origin
+	var lift=smoothstep(.0,.48,opened)
+	var rest=shoulder+Vector3(-.04,-.51,-.14)
+	var hand=shoulder+Vector3(.09,-.092,-.414)
+	var basis=Basis(Vector3.UP,.19)*Basis(Vector3.RIGHT,-.49*lift)*Basis(Vector3.BACK,-.038)
+	var center=rest.lerp(hand,lift)
+	var target=center+basis*Vector3(-.016,-.026,-.008)
+	var along=(basis.x*.76+basis.y*.65).normalized()
+	var normal=basis.z
+	var adjust=rig.fit(sk,space,inv,"Left",target,along,normal)
+	rig.solve(sk,inv,"Left",target+adjust,along,normal,1.)
+	device.global_transform=b.global_transform*Transform3D(basis,center+adjust)
+	# Pad of the thumb on the bezel, fingertips curled around the opposite edge.
+	var local=sk.global_transform.affine_inverse()*device.global_transform
+	for i in 5:
+		var name="LeftHand"+["Index","Middle","Ring","Pinky","Thumb"][i]
+		var y=.007-i*.019
+		var second=Vector3(.048,y,-.024) if i<4 else Vector3(-.061,.002,-.006)
+		var tip=Vector3(.056,y,-.021 if i==0 else .004) if i<4 else Vector3(-.058,.026,.008)
+		rig.turn(sk,rig.joint(sk,name+"1"),rig.joint(sk,name+"2"),local*second)
+		rig.turn(sk,rig.joint(sk,name+"2"),rig.joint(sk,name+"3"),local*tip)
+	g.art.turn_bone(sk,"Head",Vector3.RIGHT,.29*lift)
+	var zoom=smoothstep(.20,.75,opened)
+	var aim=device.global_transform*Transform3D(Basis.IDENTITY,Vector3(.0,0,.209))
+	var camera=memory[0].interpolate_with(aim,zoom)
+	# Arc around the left shoulder so the camera never travels through the head.
+	camera.origin-=b.global_basis.x*.63*sin(PI*zoom)
+	g.cam.global_transform=camera
+	if zoom>0. and zoom<1.:
+		g.cam.look_at(device.global_position.lerp(b.global_position+Vector3.UP*1.35,(1.-zoom)*.38))
+	g.cam.near=.023
+	var fov=43.
+	if g.cam.keep_aspect==Camera3D.KEEP_WIDTH:
+		var ratio=g.hud.size.aspect()
+		fov=rad_to_deg(2.*atan(maxf(.254,.394*ratio)))
+	g.cam.fov=lerpf(memory[1],fov,zoom)
+	if slide!=0. or int(g.weather.hour*60)!=last_minute:
+		if pointer==-99:slide=move_toward(slide,0.,dt*1700.)
+		refresh()
+func refresh():
+	last_minute=int(g.weather.hour*60)
+	display.render_target_update_mode=SubViewport.UPDATE_ONCE
+	screen.queue_redraw()
+func pixel(pt):
+	var t=device.global_transform.affine_inverse()
+	var p=t*g.cam.project_ray_origin(pt)
+	var ray=t.basis*g.cam.project_ray_normal(pt)
+	if ray.z>=-.001:return Vector2.INF
+	var hit=p-ray*p.z/ray.z
+	return (Vector2(hit.x,-hit.y)/GLASS+Vector2.ONE*.5)*PX
+func back():
+	if app!="":app="";refresh()
+	else:g.hud.panel("")
+func drag(i,p):
+	if pointer!=i:return
+	motion=pixel(p)-origin
+	if app=="":slide=clampf(motion.x,-410.,410.)
+func touch(i,pt,on):
+	if opened<.72:return
+	var p=pixel(pt)
+	if on:
+		if pointer!=-99:return
+		pointer=i
+		origin=p
+		motion=Vector2.ZERO
+	elif pointer==i:
+		refresh()
+		drag(i,pt)
+		pointer=-99
+		if not Rect2(Vector2.ZERO,PX).has_point(origin):
+			if motion.length()<22.:back()
+			return
+		if absf(motion.x)>65. and absf(motion.x)>absf(motion.y)*1.3:
+			if app=="":
+				sheet=1-sheet
+				slide-=signf(slide)*410.
+			elif cars.size()>3:cmd("car_page")
+			else:back()
+			return
+		if motion.length()>32.:return
+		if p.y>627:back();return
+		for k in screen.buttons:
+			if screen.buttons[k].has_point(p) and screen.buttons[k].has_point(origin):
+				launch(k)
+				return
+func launch(k):
+	refresh()
+	if k=="home":back()
+	elif k=="garage":
+		if cars:app="garage"
+		else:g.hud.trigger("shop")
+	elif k=="next":sheet=1-sheet;slide=410.
+	elif app=="garage" and k!="shop":cmd(k)
+	elif k=="close":g.hud.panel("")
+	else:
+		g.hud.panel("")
+		if k=="dive":g.hud.trigger("scuba")
+		else:g.hud.trigger(k)
+func launcher(h):
+	for j in 52:
+		h.draw_rect(Rect2(0,j*13,410,14),Color("233c65").lerp(Color("07141f"),float(j)/51.))
+	for i in 6:
+		h.draw_arc(Vector2(276,505),178.+i*17,0.,TAU,72,Color("49c1cc18"),12.,true)
+	h.label(27,36,"%02d:%02d"%[int(g.weather.hour),int(g.weather.hour*60)%60],19,PALE)
+	h.rect(154,12,102,25,Color("020408"),15)
+	h.label(296,35,"SCM  5G",16,PALE)
+	h.label(24,92,"Мой город" if sheet==0 else "Сервисы",31)
+	h.label(223,91,"%d E"%g.cash,19,MINT,177)
+	for j in [0,1]:
+		var shift=slide if sheet==j else slide+(-410. if slide>0. else 410.)
+		if absf(shift)>=409.:continue
+		for i in 9:
+			var data=["depot","Техника","536691"] if j==1 and i==7 and g.depot.available else PAGES[j][i]
+			var x=shift+73+132*(i%3)
+			var y=156+123*(i/3)
+			h.buttons[data[0]]=Rect2(x-60,y-38,120,110)
+			h.rect(x-37,y-37,74,74,Color(data[2]),21,Color("ffffff56"))
+			glyph(h,Vector2(x,y),j*9+i)
+			h.label(x-65,y+63,data[1],18,PALE,130)
+	h.button("next",115,477,180,51,"",Color("ffffff0b"))
+	for j in 2:h.draw_circle(Vector2(192+j*26,502),6,MINT if sheet==j else MUTED)
+	h.button("map",16,545,119,63,"Карта",Color("26465c"),PALE,20)
+	h.button("menu",145,545,119,63,"Меню",Color("26465c"),PALE,20)
+	h.button("close",274,545,119,63,"Убрать",MINT,INK,19)
+	h.rect(137,637,136,6,PALE,3)
+func glyph(h,p,k):
+	var paths=[
+		"-21,17 -21,-6 0,-20 21,-6 21,17 13,17 13,-3 -13,-3 -13,17 -21,17",
+		"-21,10 -21,-3 -15,-6 -10,-16 10,-16 15,-6 21,-3 21,10 -21,10|-15,-6 15,-6|-14,10 -14,16|14,10 14,16",
+		"-22,1 -14,14 13,14 22,1 -22,1|-14,0 -8,-10 11,-10 15,0|0,-10 0,-18",
+		"-11,19 -11,-4 -18,2 -24,-9 -11,-18 0,-11 11,-18 24,-9 18,2 11,-4 11,19 -11,19",
+		"-22,-11 22,-11 22,0 0,0 -5,16 -17,16 -13,0 -22,0 -22,-11",
+		"-16,18 -16,-10 16,-10 16,18 -16,18|-9,-10 -7,-19 7,-19 9,-10|-16,4 16,4",
+		"0,-21 0,6 -5,15 -15,15 -20,4 -12,9|0,6 5,15 15,15 20,4 12,9",
+		"-22,0 0,-20 22,0|16,-5 16,18 4,18 4,4 -4,4 -4,18 -16,18 -16,-5",
+		"-17,-11 -8,-3 8,-3 17,-11|0,-3 0,7 -12,19|0,7 13,19",
+		"-21,-10 21,-10 21,16 -21,16 -21,-10|-8,-10 -8,-17 8,-17 8,-10|-21,1 21,1",
+		"-20,-12 -7,-19 7,-12 20,-19 20,12 7,19 -7,12 -20,19 -20,-12|-7,-19 -7,12|7,-12 7,19",
+		"0,-22 0,-16|0,16 0,22|-22,0 -16,0|16,0 22,0|-16,-16 -12,-12|16,-16 12,-12|-16,16 -12,12|16,16 12,12",
+		"-22,0 22,0 13,-12 0,-17 -13,-12 -22,0|0,0 0,18|0,-17 0,-22|-15,18 15,18",
+		"-20,6 -20,0 -5,-7 0,-21 5,-7 20,0 20,6 4,4 4,13 11,20 -11,20 -4,13 -4,4 -20,6",
+		"-23,14 -5,-17 13,14 -23,14|4,-2 11,-11 24,14 13,14",
+		"-19,-8 19,-8 19,5 12,11 4,11 0,6 -4,11 -12,11 -19,5 -19,-8|19,0 24,-6 24,-19",
+		"-18,5 -18,17 18,17 18,5|0,-19 0,7|-10,-3 0,7 10,-3",
+		"-19,-13 19,-13|-19,0 19,0|-19,13 19,13"]
+	for path in paths[k].split("|"):
+		var points=PackedVector2Array()
+		for coord in path.split(" "):
+			var v=coord.split(",")
+			points.append(p+Vector2(int(v[0]),int(v[1])))
+		h.draw_polyline(points,PALE,3.8,true)
+	if k==11:h.ring(p,10,PALE,3)
+	if k==8:h.draw_circle(p+Vector2(0,-14),5,PALE)
+	if k==17:
+		for i in 3:h.draw_circle(p+Vector2(9 if i==1 else -9,13*(i-1)),5,PALE)

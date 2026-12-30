@@ -128,8 +128,9 @@ func trim(obj,p,k,angle):
 func park():
 	var obj=g.fleet[anchor]
 	obj.show()
-	obj.position=g.ground(at,-.32+sin(g.clock*1.6)*.035)
+	obj.position=g.ground(at,-.32+g.weather.wave(at))
 	obj.rotation=Vector3(0,-heading,0)
+	g.weather.rock(obj,at,heading)
 	trim(obj,at,anchor,heading)
 func leave():
 	if not g.is_boat(g.v) or g.online or g.blue.seated:return
@@ -196,6 +197,7 @@ func tick(dt,stick):
 		var f=g.forward(heading)
 		var hull=g.art.HULL[anchor]
 		if absf(delta.dot(f))<hull[0]*.49+.32 and absf(delta.cross(f))<hull[1]+.29:p=g.pos
+	if depth<3. and preload("res://shipping.gd").obstructed(g,p):p=g.pos
 	var b=bottom(p)
 	var buttons=g.hud.bindings.values()
 	var lift=float("down" in buttons or Input.is_key_pressed(KEY_Q))-float("up" in buttons or Input.is_key_pressed(KEY_E))
@@ -231,7 +233,7 @@ func frame(dt):
 	var stroke=g.clock*(5.2 if g.speed>.01 else 2.3)
 	var flat=lerpf(.51,1.34,maxf(smoothstep(0.,2.,g.speed),smoothstep(0.,.5,depth)))
 	p.rotation.x=-flat*(1.-u)
-	p.position.y=lerpf(-.264-1.6*cos(flat)-depth,.61,u)+1.14*sin(u*PI)+.061*sin(stroke)
+	p.position.y=lerpf(-.264-1.6*cos(flat)-depth,.61,u)+1.14*sin(u*PI)+.061*sin(stroke)+g.weather.wave(g.pos)*(1.-smoothstep(.0,1.3,depth))*(1.-u)
 	if depth>.33:
 		for i in shoal.size():
 			var a=g.clock*.34+i*2.35
