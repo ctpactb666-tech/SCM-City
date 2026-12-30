@@ -369,7 +369,10 @@ func check_city(g,h):
 	h.trigger("settings")
 	h.trigger("credits")
 	assert(h.page=="credits")
-	for i in 19:h.trigger("refNext")
+	assert(d.credits.BOOK.size()>=20)
+	for i in d.credits.BOOK.size():
+		assert(d.credits.index==i and d.credits.BOOK[i].size()==6)
+		h.trigger("refNext")
 	assert(d.credits.index==0)
 	h.trigger("refBack")
 	assert(h.page=="settings")
