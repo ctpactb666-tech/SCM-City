@@ -70,6 +70,8 @@ var engine=AudioStreamPlayer.new()
 var muted=false
 var driving_time=0.
 var wheel
+var slip=0.
+var park
 var parked=-1
 
 var free_rotation=false
@@ -211,6 +213,7 @@ func _ready():
 	fx=preload("res://acoustics.gd").new(self)
 	weather=preload("res://weather.gd").new(self)
 	weather.moorings=moorings
+	park=preload("res://promenade.gd").new(self)
 	depot=preload("res://depot.gd").new(self)
 	streets=preload("res://streets.gd").new(self)
 	restore()
@@ -353,6 +356,7 @@ func _notification(what):
 		hud.panel(("resume" if club.active or blue.sea.active else "menu") if hud.page=="" else "")
 
 func set_vehicle(k):
+	slip=0.
 	shore.reset()
 	ridge.preview=false
 	powertrain.stop()
@@ -378,6 +382,8 @@ func set_vehicle(k):
 			note("Нет места для выхода. Отъедь от препятствия")
 			return
 		pos=safe
+		fx.hit("lock",.58,1.-.016*(old%5))
+		if pos.y>23. and pos.y<30. and shore.strip(pos.x):shore.enter()
 	v=k
 	aiming=false
 	if skipper:
@@ -496,6 +502,7 @@ func legal(p):
 		var half=8.95 if v<0 else 7.6
 		return absf(p.y+96)<half or absf(p.y+576)<half
 	if v<0:
+		if park and park.index(p)>=0:return park.clear(p)
 		var tile=Vector2(fposmod(p.x,96),fposmod(p.y,96))
 		var e=Vector2(minf(tile.x,96-tile.x),minf(tile.y,96-tile.y))
 		if p.y<0 and (e.distance_to(Vector2(10,10))<.46 or e.distance_to(Vector2(8.42,8.46))<.47):return false
@@ -503,7 +510,7 @@ func legal(p):
 			for j in [14,37,61,82]:
 				if tile.distance_to(Vector2(j,85))<.6 or tile.distance_to(Vector2(j,11))<.55 or tile.distance_to(Vector2(11,j))<.55 or tile.distance_to(Vector2(85,j))<.55:return false
 	if not online and v in CARS:return on_land(p.x) and shore.lane(p)
-	if v<0 and on_land(p.x) and (0<=p.y and p.y<=18 or p.y>18 and p.y<=24 and shore.strip(p.x)):return true
+	if v<0 and on_land(p.x) and (0<=p.y and p.y<=18 or p.y>18 and p.y<=29. and shore.strip(p.x)):return true
 	var margin=16. if v<0 else 8.5
 	return on_land(p.x) and p.y>=-766 and p.y<=(18 if v<0 else 8.5) and (abs(p.x-snappedf(p.x,96))<=margin or abs(p.y-snappedf(p.y,96))<=margin)
 func clear_path(a,b):
@@ -514,6 +521,7 @@ func clear_path(a,b):
 func drive(dt,stick):
 	if stick.length()>.02:ridge.preview=false
 	if intake>=0:return
+	if park and park.tick(dt,stick):return
 	if shore.swimming or shore.push>0:
 		shore.tick(dt,stick)
 		return
@@ -539,12 +547,23 @@ func drive(dt,stick):
 		var top=SPEED[v]
 		var accel=[12,10,19,8,14,6,16,10,20,13,24,21,15,7][v]
 		if hud.fire:gas=1.
-		if hud.brake:gas=-1.
+		var beach_drag=0.
+		if v in CARS and not online and pos.y>15. and pos.y<32.:
+			beach_drag=smoothstep(19.,25.,pos.y)
+			top=lerpf(minf(14.,top),3.7,beach_drag)
+			accel=lerpf(accel,3.,beach_drag)
+		if hud.brake:gas=0. if v in CARS and controls.value[4]==2 else -1.
 		if gas*speed<0:accel*=2.6
-		speed=move_toward(speed,top*gas*(.32 if gas<0 else 1.),(accel if abs(gas)>.05 else 5)*dt)
+		var target_speed=top*gas*(lerpf(.32,.68,beach_drag) if gas<0 else 1.)
+		var force=accel if absf(gas)>.05 else 5.
+		if absf(speed)>top:force=maxf(force,22.)
+		if gas==0. and hud.brake:force=17.
+		speed=move_toward(speed,target_speed,force*dt)
 		var steering=[1.93,1.7,2.1,1.35,1.6,.79,1.5,1.56,1.22,1.91,2.14,2.58,1.34,.72][v]
-		facing+=rudder*dt*steering*clampf(speed*.25,-1,1)
-		dir=forward(facing)
+		var drift=smoothstep(4.,15.,speed)*rudder if v in CARS else 0.
+		slip=lerpf(slip,drift*(.79 if hud.brake else .19),1.-exp(-dt*(6. if hud.brake else 4.)))
+		facing+=dt*(rudder*steering*clampf(speed*.25,-1,1)+slip*.67)
+		dir=forward(facing-slip)
 		if auto_camera<0:yaw=lerp_angle(yaw,facing,minf(1,dt*4.8))
 	if v>=0 and not online and tanks[v]<=0.:speed=0.
 	var move=dir*dt*speed
@@ -562,7 +581,7 @@ func drive(dt,stick):
 				break
 	if v>=0 and not online:
 		tanks[v]=maxf(0.,tanks[v]-prev.distance_to(pos)*100./REACH[v])
-	if v<0 and not inside and not online and not shore.swimming and ((pos.y>23. and pos.y<25. and shore.strip(pos.x)) or (pos.y>200 and flight.metric(pos)>.979)):
+	if v<0 and not inside and not online and not shore.swimming and ((pos.y>23. and pos.y<30. and shore.strip(pos.x)) or (pos.y>200 and flight.metric(pos)>.979)):
 		shore.enter()
 	if prev.distance_to(pos)<move.length()*.6 and v>=0:speed*=.32
 	if inside:return
@@ -605,7 +624,7 @@ func pose(body,angle,walk,aim=false,dt=.016):
 			art.turn_bone(sk,side+"ForeArm",Vector3.RIGHT,-.91*run)
 			art.turn_bone(sk,side+"Leg",Vector3.RIGHT,.23*run)
 	if body==player and body.has_meta("gun"):
-		var visible_gear=not (inside or house>=0 or shore.swimming or on_wheel or intake>=0 or club.active or beach.action>=0 or flight.phase)
+		var visible_gear=not (inside or house>=0 or shore.swimming or on_wheel or intake>=0 or club.active or beach.action>=0 or (park and park.work>0) or flight.phase)
 		if visible_gear:
 			rig.hold(body,weapon,2 if aim else (1 if carry else 0),dt,-pitch,recoil)
 		else:
@@ -622,6 +641,7 @@ func animate(dt):
 		if not inside and house<0:player.position.y+=shore.elevation(pos)+(0. if shore.swimming else art.road_height(pos))
 		pose(player,facing,0. if shore.afloat() else speed,shot>-.24 or aiming,dt)
 		shore.frame(dt)
+		if park:park.pose()
 	else:
 		fleet[v].position=ground(pos,.012 if not is_boat(v) else (-.28 if v==11 else -.33)+weather.wave(pos))
 		fleet[v].rotation=Vector3(0,-facing,0)
@@ -762,6 +782,11 @@ func update_camera(dt):
 				offset*=maxf(.08,float(i-1)/12)
 				break
 			continue
+		if park and park.index(Vector2(check.x,check.z))>=0:
+			if park.clear(Vector2(check.x,check.z)):continue
+			dist=dist*maxi(1,i-1)/12.
+			offset=-view*dist
+			break
 		if abs(check.x-snappedf(check.x,96))>16.9 and abs(check.z-snappedf(check.z,96))>16.9 and check.z<0 and check.z>-768 and on_land(check.x):
 			offset*=maxf(.08,float(i-1)/12)
 			break
@@ -959,7 +984,8 @@ func _process(delta):
 		wheel_tick(delta)
 		if hud.page=="" and not on_wheel:drive(dt,hud.input_axis())
 		animate(dt)
-		if hud.page=="" and (hud.fire or Input.is_key_pressed(KEY_F)):shoot()
+		if park:park.spray(dt)
+		if park.work<=0 and hud.page=="" and (hud.fire or Input.is_key_pressed(KEY_F)):shoot()
 		for p in peers.values():
 			var dest=ground(p.to,-.26 if is_boat(p.v) else .11)
 			var walk=clampf(dest.distance_to(p.node.position)*1.6,0,.7)

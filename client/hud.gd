@@ -52,6 +52,9 @@ func trigger(key):
 		g.weather.command(key)
 		return
 	if g.depot.command(key):return
+	if key in ["park","gym","pet","rest"]:
+		g.park.command(key)
+		return
 	if key=="north":
 		g.ridge.north.go()
 		return
@@ -296,6 +299,7 @@ func press(idx,pt,on):
 			bindings[idx]="steer"
 			joy=Vector2(g.controls.steer(pt-joystick(),true),0)
 			return
+		if "joy" in bindings.values():return
 		bindings[idx]="joy"
 		joy=((pt-joystick())/82.).limit_length()
 	else:bindings[idx]="look"
@@ -359,6 +363,15 @@ func label(x,y,s,fs=20,c=ICE,w=0):
 func button(k,x,y,w,h,s,col=INK,fg=ICE,fs=20):
 	buttons[k]=Rect2(x,y,w,h)
 	rect(x,y,w,h,col,17,Color("ffffff29"))
+	if k in ["pulse","pickup","gym","rest","pet","embark","quick","boardplane"] or k.begins_with("store") and k!="stores":
+		var palm=Vector2(x+29,y+h*.5+3)
+		draw_circle(palm,10,fg)
+		for j in 4:
+			var start=palm+Vector2(-7.5+5*j,-2)
+			draw_line(start,start-Vector2(0,16.-absf(j-1.)*3),fg,3.7,true)
+		draw_line(palm-Vector2(5,-5),palm-Vector2(15,6),fg,4.,true)
+		x+=37
+		w-=41
 	label(x,y+h/2+fs*.35,s,fs,fg,w)
 func ring(p,r,col,width=2.):
 	draw_arc(p,r,0,TAU,56,col,width,true)
@@ -466,6 +479,7 @@ func radar(full):
 		label(x+22,y+41,"SCM  /  CITY",23)
 		label(x+22,y+89,"Два моста  ·  +6 900 Е",17,WARM)
 		if not g.online:
+			button("park",x+565,y+9,197,47,"Городской парк",INK,MINT,18)
 			button("north",x+247,y+9,307,47,"К перевалу   ·   4,6 км",MINT,INK,18)
 			button("beach",x+16,y+117,178,57,"Пляж",INK,MINT)
 			button("alps",x+16,y+190,178,57,"Полёт в горах",MINT,INK,18)
@@ -517,7 +531,8 @@ func play():
 			button("down",w-225,h-204,192,72,"Нырнуть")
 			button("up",w-225,h-292,192,72,"Всплыть")
 		button("menu",w-185,28,151,64,"Меню")
-		if g.shore.near() and s.depth<.4:button("reboard",w-275,h-117,242,80,"На борт" if s.afloat() else "Сесть за руль",MINT,INK)
+		if g.phone.close_enough() and not s.afloat():button("pickup",w-275,h-117,242,80,"За руль",MINT,INK)
+		elif g.shore.near() and s.depth<.4:button("reboard",w-275,h-117,242,80,"На борт" if s.afloat() else "Сесть за руль",MINT,INK)
 		return
 	if g.on_wheel:
 		var left=ceili(g.PERIOD-g.ride_time)
@@ -590,6 +605,11 @@ func play():
 		if g.display_car()>=0:button("view",w-211,h-204,179,74,"Осмотр",MINT,INK)
 		return
 	if g.v<0:
+		var act=g.park.action()
+		if act!="":
+			var count=int(g.park.work/1.6)
+			var title={"gym":"Стоп   %d / 5"%count if g.park.work>0 else "Подтянуться","rest":"Отель  ·  Отдохнуть","pet":"Оставить Рэя" if g.park.adopted else "Взять Рэя"}[act]
+			button(act,w/2-142,h-157,284,64,title,MINT,INK)
 		if not g.online and g.flight.approach():button("boardplane",w*.5-157,h-165,314,72,"В космоплан",WARM,INK,23)
 		if g.pos.distance_to(g.club.DOOR)<5.:button("pulse",w/2-130,h-157,260,64,"Войти в PULSE",MINT,INK)
 		if g.blue.on_pier(g.pos):
@@ -599,28 +619,30 @@ func play():
 		var plot=g.nearest_plot()
 		if plot>=0:button("house"+str(plot),w/2-148,h-157,296,64,g.HOMES[plot],WARM,INK)
 		if g.beach.action>=0:button("stopmove",w-188,103,153,57,"Стоп",INK,MINT)
-		button("aim",w-188,h-337,153,57,"Опустить" if g.aiming else "Прицел",MINT if g.aiming else INK,INK if g.aiming else ICE)
+		if g.park.work>0.:return
+		if g.carry:
+			button("aim",w-188,h-337,153,57,"Опустить" if g.aiming else "Прицел",MINT if g.aiming else INK,INK if g.aiming else ICE)
 		var shop_id=g.nearby(g.DOORS)
 		if shop_id>=0:button("store"+str(shop_id),w/2-122,h-157,244,64,g.STORES[shop_id],MINT,INK)
-		button("carry",32,278,184,52,"Убрать" if g.carry else "Взять в руки",INK,MINT,17)
-		rect(32,231,184,41,INK)
-		label(42,258,g.GEAR[0][g.weapon]+"   •   "+str(g.armor),16,ICE,164)
-		var cross=size*.5
-		if g.patrol.victim>=0:ring(cross,21,RED,3.)
-		if g.target>=0:
-			cross=g.cam.unproject_position(g.drones[g.target].position)
-			ring(cross,25.,RED,3.)
-			for j in 3:
-				rect(cross.x-25+j*17,cross.y-38,15,5,RED if j<g.hp_list[g.target] else INK,2)
-		draw_circle(cross,3,ICE)
-		ring(cross,12.,ICE,1.7)
+		button("carry",32,231,184,52,"Убрать" if g.carry else g.GEAR[0][g.weapon],INK,MINT,17)
+		if g.carry:
+			var cross=size*.5
+			if g.patrol.victim>=0:ring(cross,21,RED,3.)
+			if g.target>=0:
+				cross=g.cam.unproject_position(g.drones[g.target].position)
+				ring(cross,25.,RED,3.)
+				for j in 3:
+					rect(cross.x-25+j*17,cross.y-38,15,5,RED if j<g.hp_list[g.target] else INK,2)
+			draw_circle(cross,3,ICE)
+			ring(cross,12.,ICE,1.7)
 		if g.shore.near():button("reboard",w*.5-173,h-166,346,64,"Оттолкнуть и сесть",MINT,INK)
 		if g.phone.close_enough():
 			button("pickup",w-345,h-100,157,63,"За руль",MINT,INK)
-		elif not g.blue.on_pier(g.pos) and not g.shore.near():
+		elif not g.blue.on_pier(g.pos) and not g.shore.near() and g.park.index(g.pos)<0 and g.park.action()=="" and g.parked<0:
 			var water=g.pos.y>=10 and g.flight.metric(g.pos)>1.
 			button("quick",w-345,h-100,157,63,"В лодку" if water else "Вызвать" if g.parked>=0 else "В машину")
 		button("jump",w-173,h-100,141,63,"Прыжок")
+		if not g.carry:return
 		p=Vector2(w-113,h-202)
 		buttons["fire"]=Rect2(p-Vector2(71,71),Vector2(142,142))
 		draw_circle(p,64.,Color("b74234eb") if fire else INK)
@@ -646,15 +668,20 @@ func play():
 				button("seat",w-218,h-342,186,58,"Пересесть",MINT,INK)
 				if g.v==11 and g.pos.y<=43:button("guest",w-432,h-342,202,58,"Высадить" if g.blue.guest else "+ Пассажир",INK,WARM)
 		button("exit",w-174,h-272,142,58,"Выйти")
-		button("fire",w-168,h-201,136,157,"ГАЗ",MINT,INK,26)
-		button("brake",w-337,h-148,153,104,"Тормоз / R")
+		if g.v in g.CARS and g.controls.value[4]==2:
+			button("brake",w-182,h-189,150,144,"",WARM if brake else INK)
+			for i in 5:rect(w-155+20*i,h-166,11,65,INK if brake else SOFT,4)
+			label(w-182,h-65,"ТОРМОЗ",19,INK if brake else ICE,150)
+		else:
+			button("fire",w-168,h-201,136,157,"ГАЗ",MINT,INK,26)
+			button("brake",w-337,h-148,153,104,"Тормоз / R")
 		rect(w*.5-108,h-103,216,74,INK)
 		label(w*.5-108,h-75,g.TITLES[g.v],17,SOFT,216)
 		label(w*.5-108,h-43,"%d км/ч"%abs(g.speed*3.6),26,ICE,216)
 	if g.hurt>1.75:draw_rect(Rect2(Vector2.ZERO,size),Color("ea503657"),false,24)
-	if not g.mission() and g.clock<8 and g.v<0 and g.msg_time<=0:
+	if g.park.index(g.pos)<0 and not g.mission() and g.clock<8 and g.v<0 and g.msg_time<=0:
 		rect(w/2-267,h-83,534,51,INK)
-		label(w/2-267,h-50,"Слева движение  ·  Справа обзор  ·  Прицел для огня",18,ICE,534)
+		label(w/2-267,h-50,"Слева движение  ·  Справа обзор  ·  Сервисы в телефоне",18,ICE,534)
 
 var handset=false
 func _draw():
@@ -795,7 +822,7 @@ func dialog():
 			button("menu",x+355,y+351,335,63,"Меню",Color("31536a"))
 		"help":
 			for i in 8:
-				label(x,y+25+i*45,["Веди джойстик до края, чтобы бежать. Свайпом меняй обзор.","Зажми прицел для огня. Красная рамка отмечает цель.","За сбитый дрон получишь 700 E. Держи дистанцию.","Жёлтые метки ведут по маршруту. За круг получишь 4500 E.","Управляй рулём слева. Газ и тормоз находятся справа.","Выбирай товар в магазине. Покупку подтверди вторым тапом.","Подойди к морю. Для высадки вернись к набережной.","Одиночная игра сохраняется на телефоне каждые 3 секунды."][i],18,ICE)
+				label(x,y+25+i*45,["Веди джойстик до края, чтобы бежать. Свайпом меняй обзор.","Нажми на оружие слева, затем зажми кнопку огня.","За сбитый дрон получишь 700 E. Держи дистанцию.","Жёлтые метки ведут по маршруту. За круг получишь 4500 E.","Джойстик вверх — газ, вниз — задний ход. Тормоз справа.","Выбирай товар в магазине. Покупку подтверди вторым тапом.","Подойди к морю. Для высадки вернись к набережной.","Одиночная игра сохраняется на телефоне каждые 3 секунды."][i],18,ICE)
 			button("menu",x,y+367,264,58,"Назад",MINT,INK)
 			button("orientation",x+279,y+367,411,58,"Экран • авто" if g.free_rotation else "Экран • горизонтально",INK,MINT)
 

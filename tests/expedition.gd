@@ -341,6 +341,7 @@ func run():
 	await check_city(g,h)
 	check_pass(g,h)
 	check_sea(g,h)
+	check_park(g,h)
 	print("EXPEDITION_OK")
 	quit()
 
@@ -549,3 +550,57 @@ func check_sea(g,h):
 	assert(h.page=="climate" and not ph.device.visible and g.cam.near>.07)
 	h.panel("")
 	print("WEATHER_PHONE_OK")
+
+func check_park(g,h):
+	g.home()
+	g.controls.value[4]=2
+	g.pos=Vector2(38,5)
+	g.facing=PI
+	if 0 not in g.own:g.own.append(0)
+	g.set_vehicle(0)
+	g.tanks[0]=100.
+	g.traffic_points.clear()
+	g.speed=18.
+	h.brake=true
+	g.drive(.04,Vector2(.6,-.8))
+	assert(g.speed<18. and g.slip>0.)
+	h.brake=false
+	g.facing=PI
+	g.rudder=0.
+	g.slip=0.
+	var wet=false
+	for i in 200:
+		g.drive(.04,Vector2.UP)
+		g.park.spray(.04)
+		wet=wet or g.park.drops.size()>0
+		if g.pos.y>25.4:break
+	print("BEACH_DRIVE ",g.pos," wet=",wet)
+	assert(wet and g.pos.y>25. and g.pos.y<27.)
+	g.animate(.016)
+	h.trigger("exit")
+	assert(g.v<0 and g.shore.swimming and g.phone.close_enough() and not g.shore.afloat())
+	var start=g.pos
+	g.yaw=PI
+	for i in 88:g.drive(.05,Vector2.UP)
+	assert(g.shore.afloat())
+	for i in 116:
+		g.drive(.05,Vector2.DOWN)
+		if g.pos.distance_to(start)<.22:break
+	h.trigger("pickup")
+	assert(g.v==0 and not g.shore.swimming)
+	for i in 135:g.drive(.04,Vector2.DOWN)
+	assert(g.pos.y<16.)
+	h.trigger("park")
+	assert(g.park.action()=="gym")
+	h.trigger("gym")
+	g.hp=65
+	g.animate(.02)
+	assert(g.park.work>0.)
+	for i in 162:g.drive(.05,Vector2.ZERO)
+	assert(g.park.work==0. and g.hp==80)
+	g.pos=g.park.CENTERS[0]+g.park.PET
+	var original=g.park.adopted
+	h.trigger("pet")
+	assert(g.park.adopted!=original)
+	h.trigger("pet")
+	print("PARK_AND_WADING_OK")

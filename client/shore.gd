@@ -197,6 +197,10 @@ func tick(dt,stick):
 		var f=g.forward(heading)
 		var hull=g.art.HULL[anchor]
 		if absf(delta.dot(f))<hull[0]*.49+.32 and absf(delta.cross(f))<hull[1]+.29:p=g.pos
+	if g.parked in g.CARS and depth<1.6:
+		var rel=p-g.phone.point()
+		var dir_car=g.forward(-g.fleet[g.parked].rotation.y)
+		if absf(rel.dot(dir_car))<2.32 and absf(rel.cross(dir_car))<1.15:p=g.pos
 	if depth<3. and preload("res://shipping.gd").obstructed(g,p):p=g.pos
 	var b=bottom(p)
 	var buttons=g.hud.bindings.values()
@@ -251,6 +255,7 @@ func frame(dt):
 	g.art.turn_bone(sk,"Head",Vector3.RIGHT,flat*.81)
 func elevation(p):
 	if p.y>200:return -.71*clampf((g.flight.metric(p)-.965)/.035,0.,1.)
+	if p.y>24.:return -.52-(p.y-24.)*.145
 	if p.y>19.:return -.104*(p.y-19.)
 	return 0.
 func raised(p):
@@ -259,8 +264,8 @@ func lane(p):
 	if p.y>=0:
 		if p.y>8.5:
 			var west=p.x<720
-			if absf(p.x-snappedf(p.x-(4 if west else 3),24)-(4 if west else 3))<1.38 and p.y>12:return false
-		return p.y<=16.
+			if absf(p.x-snappedf(p.x-(4 if west else 3),24)-(4 if west else 3))<1.38 and p.y>11.8 and p.y<16.:return false
+		return p.y<=16. or (p.y<=26.4 and strip(p.x-1.6) and strip(p.x+1.6))
 	var d=(p-p.snapped(Vector2(96,96))).abs()
 	if minf(d.x,d.y)>14.7:return false
 	for j in [14,35]:
@@ -275,7 +280,7 @@ func roll(move,dt):
 		if not g.legal(p):
 			g.speed=0.
 			return
-		if raised(p) and not raised(g.pos):
+		if raised(p) and not raised(g.pos) and not (p.y>8.5 and strip(p.x)):
 			var cross=absf(move.y if p.y>8.5 or absf(g.pos.y-snappedf(g.pos.y,96))<=8.5 else move.x)/dt
 			if bump_cooldown<=0. and cross>1.8:
 				g.fx.hit("rubber",.38,.84,"Drive0")
@@ -287,7 +292,15 @@ func roll(move,dt):
 			hop=.46
 			g.speed*=.79
 		g.pos=p
+func sand(car,p,heading_angle):
+	if p.y<17. or p.y>35.:return
+	car.position.y+=elevation(p)
+	var dir=g.forward(heading_angle)
+	var right=g.forward(heading_angle+PI*.5)
+	car.rotation.x+=atan((elevation(p+dir)-elevation(p-dir))*.5)
+	car.rotation.z+=atan((elevation(p+right)-elevation(p-right))*.5)
 func suspension(car):
+	sand(car,g.pos,g.facing)
 	var u=hop/.46
 	car.position.y+=(.104 if raised(g.pos) else 0.)+4.*impact*u*(1.-u)
 	car.rotation.x-=impact*.34*sin(TAU*u)*signf(g.speed)

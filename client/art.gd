@@ -120,8 +120,10 @@ func block(k):
 			for j in range(-32,33,8):box(start+r*Vector3(j,0,4.2*side),Vector3(3.7,.02,.15),line,r)
 			for j in range(-7,8):box(start+r*Vector3(38*side,.026,j),Vector3(2.6,.02,.52),line,r)
 		box(start+r*Vector3(0,0,7.9),Vector3(74,.02,.15),line,r)
+	if k==33:preload("res://promenade.gd").landscape(self)
 	for x in [32,64]:
 		for z in [32,64]:
+			if k==33:continue
 			if k in [30,31,32]:
 				var p=Vector3(x,0,z)
 				var h=2.+(x+z+k)%5
@@ -159,6 +161,7 @@ func world():
 			if z==-2 and x in [-3,2]:k=22
 			if (x==0 and z==-2) or (x==-4 and z==-5):k=12
 			if z<=-7 or (z==-6 and (x+z)%2==0):k=30+posmod(x+z,3)
+			if Vector2(x*96+48,z*96+48) in preload("res://promenade.gd").CENTERS:k=33
 			var key="block"+str(k)
 			if not cache.has(key):block(k)
 			var b=part(scene,Vector3(x*96,0,z*96),key)
@@ -840,8 +843,10 @@ func mountains():
 			var row=[]
 			for z in 43:
 				var x=j*8.
-				var a=noise.get_noise_2d(x,z*9)
-				var h=(107+61*sin(x*.016)+76*a+54*noise.get_noise_2d(x*4,z*29))*sin(z*PI/48.)+z*2-18
+				var region=3456.*r.z.x+1248.*r.z.z
+				var a=noise.get_noise_2d(x+region,z*9)
+				var ribs=1.-absf(noise.get_noise_2d(x*2+region,z*15))
+				var h=(75+68*sin(x*.016+region)+96*a+81*ribs*ribs+46*noise.get_noise_2d(x*4,z*29))*sin(z*PI/48.)+z*2-18
 				if r.z.x<-.8:row.append(r*Vector3(x,h,-492-z*8)+Vector3(1440,0,-384))
 				elif r.z.x>.8:row.append(r*Vector3(x,h,-492-z*8)+Vector3(0,0,-384))
 				else:row.append(r*Vector3(x,h,-492-z*8)+Vector3(1440 if r.z.x<0 else 0,0,-384))
@@ -852,7 +857,7 @@ func mountains():
 			if last:
 				for z in 42:
 					var n=(row[z]-last[z]).cross(row[z+1]-row[z]).normalized()
-					var c=Color("456858").lerp(Color("877e77"),smoothstep(42.,139.,row[z].y))
+					var c=Color("456858").lerp(Color("877e77"),maxf(smoothstep(42.,139.,row[z].y),smoothstep(.42,.84,1.-absf(n.y))*.81))
 					c=c.lerp(Color("e5edf1"),smoothstep(157.,196.,row[z].y+14*n.y))
 					quad(last[z],row[z],row[z+1],last[z+1],c.darkened((1.-n.y)*.32),n)
 			last=row
@@ -946,6 +951,7 @@ func archipelago(plots,titles):
 			elif z==-1:k=posmod(x,5)
 			elif z==-2 or z==-3:k=14+posmod(x+z,3)
 			if z<=-7 or (z==-6 and (x+z)%2==0):k=30+posmod(x+z,3)
+			if Vector2(x*96+48,z*96+48) in preload("res://promenade.gd").CENTERS:k=33
 			var key="block"+str(k)
 			if not cache.has(key):block(k)
 			var b=part(scene,Vector3(x*96,0,z*96),key)

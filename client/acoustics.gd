@@ -6,11 +6,13 @@ var clips={}
 var targets={}
 var voices=[]
 var next=0
+var left=false
 var step=0.
 var previous_air=false
 var previous_swim=false
 func _init(game):
 	g=game
+	for id in ["step1","step2","lock"]:clips[id]=load("res://audio/"+id+".ogg")
 	for id in ["road","skid","wash","rotor","wind","thrust","pump","heat","cabin"]:
 		var voice=AudioStreamPlayer.new()
 		var wav=load("res://models/fx_%s.wav"%id)
@@ -43,8 +45,11 @@ func steps(dt,speed,surface):
 		return
 	step-=dt
 	if step<=0.:
-		hit(surface,.29+minf(speed,.6)*.1,randf_range(.91,1.08))
-		step=clampf(.75/speed,.215,.57)
+		left=not left
+		var fast=smoothstep(2.6,8.,speed)
+		if surface=="step":surface="step1" if left else "step2"
+		hit(surface,(.15 if surface=="splash" else .42)+fast*.17,randf_range(.93,1.05)+fast*.07)
+		step=lerpf(.405,.213,fast)
 func update(dt):
 	var f=g.flight
 	var p=f.pilot
@@ -82,7 +87,10 @@ func update(dt):
 	elif d.active or g.v in g.CARS:
 		var grip=clampf((rate-5.)/23.,0.,1.)
 		var skid=maxf(absf(g.rudder)*grip,float(g.hud.brake and g.speed>8.)*.93)
-		mix("road",minf(.43,rate*.009)*factor,.61+.83*grip)
+		var surf=smoothstep(22.,25.,g.pos.y) if g.pos.y<30. else 0.
+		skid=maxf(skid,absf(g.slip)*1.95)
+		mix("wash",surf*minf(.34,rate*.062)*factor,.96+grip*.3)
+		mix("road",(1.-surf)*minf(.43,rate*.009)*factor,.61+.83*grip)
 		mix("skid",smoothstep(.59,.98,skid)*.32*factor,.86+.22*grip)
 		mix("wind",smoothstep(20.,51.,rate)*.11*factor)
 	elif not g.inside and g.intake<0 and not g.on_wheel:
@@ -90,7 +98,7 @@ func update(dt):
 		previous_air=g.jump>.001
 		if g.shore.swimming!=previous_swim:hit("splash",.48)
 		previous_swim=g.shore.swimming
-		if not previous_air and not previous_swim:steps(dt,rate,"splash" if previous_swim else ("sand" if g.pos.y>9 and g.pos.y<27 else "step"))
+		if not previous_air and not g.shore.afloat():steps(dt,rate,"splash" if previous_swim else ("sand" if g.pos.y>9 and g.pos.y<27 else "step"))
 func tick(dt):
 	targets.clear()
 	g.weather.tick(dt)

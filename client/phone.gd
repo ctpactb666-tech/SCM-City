@@ -54,6 +54,9 @@ func place(k,pt,az):
 	var car=g.fleet[k]
 	car.position=g.ground(pt,.017+g.art.road_height(pt))
 	car.rotation=Vector3(0,-az,0)
+	if pt.y>8.5 and pt.y<32.:
+		car.position.y+=.104
+		g.shore.sand(car,pt,az)
 	if pt.y< -766. and pt.x<900:
 		car.rotation.x=g.ridge.north.slope(pt,az)
 		car.rotation.z=g.ridge.north.slope(pt,az+PI*.5)
@@ -147,7 +150,8 @@ func request(k):
 	g.note(g.TITLES[k]+"  •  Подойди к машине")
 	return true
 func enter():
-	if not eligible() or not close_enough() or g.parked not in g.own:return
+	if not eligible() and not (g.shore.swimming and g.shore.depth<.4 and g.shore.splash<=0. and not g.shore.afloat()):return
+	if not close_enough() or g.parked not in g.own:return
 	var k=g.parked
 	g.pos=point()
 	g.facing=-g.fleet[k].rotation.y

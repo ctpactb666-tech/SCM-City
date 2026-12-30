@@ -1,6 +1,6 @@
 extends RefCounted
 var g
-var value=[90,65,75,1,0,65,75,80]
+var value=[90,65,75,1,2,65,75,80]
 var angle=0.
 var previous=Vector2.ZERO
 var radial=false

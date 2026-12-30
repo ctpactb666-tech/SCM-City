@@ -37,7 +37,7 @@ func _init(game):
 	flashes=s.get_value("sea","flashes",true)
 	current=mode if mode>=0 else 1
 	weather=STATES[current]
-	for id in ["deep","surf","swell","rain","thunder","breath"]:
+	for id in ["deep","surf","swell","rain","thunder","breath","birds"]:
 		var v=AudioStreamPlayer.new()
 		v.stream=load("res://audio/"+id+".ogg")
 		v.stream.loop=id not in ["thunder","breath"]
@@ -135,6 +135,9 @@ func soundscape(dt,under):
 	var runup=.84+.16*sin(1.62*clock+.31*p.x)
 	fx.mix("surf",surface*beach*smoothstep(.02,.17,wind)*(.44+.25*wind)*runup*(.83 if g.night else 1.),.92+wind*.14)
 	fx.mix("swell",surface*(wet*(.65*wind+.15*smoothstep(.02,.14,wind))+.19*beach*wind+.39*moving),.86+moving*.32)
+	var green=g.park and g.park.index(p)>=0
+	var birds=.0 if g.night or p.y>7 or wet>0. else (.24 if green else .105)
+	fx.mix("birds",surface*birds*(1.-smoothstep(.0,.38,weather.z))*(1.-smoothstep(3.,16.,absf(g.speed))))
 	fx.mix("rain",surface*weather.z*.52,.97)
 	fx.mix("deep",gain*.63 if under else 0.,.9)
 	var scuba=g.blue.sea.active and g.kit[6]>0
