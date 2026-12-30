@@ -43,6 +43,10 @@ static func read_model(id):
 			m.albedo_color=Color(key[0])
 			m.metallic=key[2]
 			m.roughness=key[3]
+			if m.roughness<.42 and m.metallic>.12:
+				m.clearcoat_enabled=true
+				m.clearcoat=.63
+				m.clearcoat_roughness=.18
 			var name=key[1]
 			if data.images.has(name):
 				if not textures.has(name):

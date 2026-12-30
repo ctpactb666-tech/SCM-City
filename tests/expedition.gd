@@ -29,7 +29,7 @@ func run():
 		for i in 470:
 			f.tick(.05)
 			if f.phase==f.SPACE:break
-		assert(f.phase==f.SPACE and not f.pilot.docked)
+		assert(f.phase==f.SPACE and not f.pilot.docked and not f.ship.gear.visible)
 		f.tick(.05)
 		h.joy=Vector2.UP
 		for i in 410:
@@ -40,7 +40,7 @@ func run():
 		for i in 220:
 			f.tick(.05)
 			if f.pilot.docked:break
-		assert(f.pilot.docked)
+		assert(f.pilot.docked and f.ship.leg>.99)
 		for i in 40:f.tick(.05)
 		h.trigger("walk")
 		f.tick(.05)
@@ -299,6 +299,24 @@ func run():
 func check_city(g,h):
 	var d=g.depot
 	var s=g.streets
+	h.panel("")
+	for k in g.CARS:
+		var car=g.fleet[k]
+		g.set_vehicle(k)
+		g.speed=-2.
+		g.animate(.05)
+		assert(car.get_node("Reverse").visible)
+		g.speed=21.
+		h.brake=true
+		g.animate(.05)
+		assert(not car.get_node("Reverse").visible)
+		g.fx.tick(.05)
+		assert(g.fx.targets.get("skid",0.)>0.)
+		h.brake=false
+	g.home()
+	assert(g.controls.value.size()==8)
+	assert(g.traffic[0].has_meta("lod_shell"))
+	print("DETAIL_OK")
 	h.panel("menu")
 	h.trigger("settings")
 	h.trigger("credits")

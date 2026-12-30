@@ -1,21 +1,22 @@
 extends RefCounted
 var g
-var value=[90,65,75,1,0,65]
+var value=[90,65,75,1,0,65,75,80]
 var angle=0.
 var previous=Vector2.ZERO
 var radial=false
-const NAMES=["Общий звук","Двигатели машин","Моторы лодок","Графика","Управление","Чувствительность"]
+const NAMES=["Общий звук","Двигатели машин","Моторы лодок","Графика","Управление","Чувствительность","Полёт","Шаги и эффекты"]
 func _init(game):
 	g=game
-	for i in 6:value[i]=clampi(g.settings.get_value("controls","v"+str(i),value[i]),0,2 if i in [3,4] else 100)
-	if AudioServer.get_bus_index("Marine")<0:
-		AudioServer.add_bus()
-		AudioServer.set_bus_name(AudioServer.bus_count-1,"Marine")
+	for i in value.size():value[i]=clampi(g.settings.get_value("controls","v"+str(i),value[i]),0,2 if i in [3,4] else 100)
+	for name in ["Marine","Flight","Foley"]:
+		if AudioServer.get_bus_index(name)<0:
+			AudioServer.add_bus()
+			AudioServer.set_bus_name(AudioServer.bus_count-1,name)
 	g.engine.bus="Marine"
 	apply()
 func apply():
-	for name in ["Master","Drive0","Drive1","Drive2","Marine"]:
-		var i=0 if name=="Master" else (2 if name=="Marine" else 1)
+	for name in ["Master","Drive0","Drive1","Drive2","Marine","Flight","Foley"]:
+		var i={"Master":0,"Marine":2,"Flight":6,"Foley":7}.get(name,1)
 		AudioServer.set_bus_volume_db(AudioServer.get_bus_index(name),linear_to_db(maxf(.00001,value[i]*.01)))
 	g.radio.master=value[0]*.01
 	if g.radio.tuner:g.radio.tuner.volume(0 if g.muted else roundi(g.radio.level*g.radio.master))
@@ -31,18 +32,18 @@ func change(i,d):
 	g.settings.save("user://options.cfg")
 	apply()
 func menu(h,x,y):
-	for i in 6:
-		var row=y+i*61.
+	for i in value.size():
+		var row=y+i*46.
 		h.label(x,row+32,NAMES[i],20,h.ICE)
-		h.button("cfg-"+str(i),x+285,row,72,49,"−")
-		h.button("cfg+"+str(i),x+612,row,72,49,"+")
+		h.button("cfg-"+str(i),x+285,row,72,43,"−")
+		h.button("cfg+"+str(i),x+612,row,72,43,"+")
 		var title=str(value[i])+"%"
 		if i==3:title=["Низкая","Средняя","Высокая"][value[i]]
 		if i==4:title=["Руль","Стрелки","Джойстик"][value[i]]
 		h.label(x+357,row+30,title,19,h.MINT,255)
 		if i not in [3,4]:
-			h.rect(x+380,row+41,208,4,h.INK,2)
-			if value[i]>0:h.rect(x+380,row+41,2.08*value[i],4,h.MINT,2)
+			h.rect(x+380,row+37,208,4,h.INK,2)
+			if value[i]>0:h.rect(x+380,row+37,2.08*value[i],4,h.MINT,2)
 	h.button("menu",x,y+372,158,58,"Назад")
 	h.button("credits",x+171,y+372,262,58,"Моды и авторы",Color("295268"),h.MINT)
 	h.button("audio",x+446,y+372,244,58,"Включить звук" if g.muted else "Выключить звук")

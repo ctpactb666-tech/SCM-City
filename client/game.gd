@@ -88,6 +88,7 @@ func adapt_view():
 		hud.buttons.clear()
 		hud.queue_redraw()
 	if flight and flight.tilt:flight.zero=flight.gravity()
+var fx
 var powertrain
 var ridge
 var phone
@@ -97,10 +98,14 @@ var shore
 var controls
 var depot
 var streets
+var rig
+var carry=false
+var recoil=0.
 func _ready():
 	test="--test" in OS.get_cmdline_user_args() or "--network-test" in OS.get_cmdline_user_args()
 	Engine.max_fps=60
 	art=preload("res://art.gd").new(self)
+	rig=preload("res://rig.gd").new(self)
 	portrait=preload("res://portrait.gd").new(self)
 	sea=art.setup()
 	art.world()
@@ -138,6 +143,7 @@ func _ready():
 		var c=art.vehicle(CARS[i%CARS.size()],true)
 		add_child(c)
 		traffic.append(c)
+		if i%CARS.size()<3:preload("res://detailing.gd").prepare(c,fleet[CARS[i%CARS.size()]])
 		var road=i%7
 		var sense=1 if i%2==0 else -1
 		var p=Vector2(fposmod(i*173+43,895)-447,-96*road+sense*5.6)
@@ -198,6 +204,7 @@ func _ready():
 	muted=settings.get_value("user","mute",false)
 	AudioServer.set_bus_mute(0,muted)
 	controls=preload("res://controls.gd").new(self)
+	fx=preload("res://acoustics.gd").new(self)
 	depot=preload("res://depot.gd").new(self)
 	streets=preload("res://streets.gd").new(self)
 	restore()
@@ -347,6 +354,10 @@ func set_vehicle(k):
 	speed=0.
 	vertical=0.
 	jump=0.
+	if v in CARS:
+		preload("res://detailing.gd").lamps(fleet[v],false,false,night)
+		fleet[v].set_meta("speed_mps",0.)
+		fleet[v].set_meta("dive",0.)
 	if v>=0 and not is_boat(v) and k<0 and not online:
 		parked=v
 		var old=v
@@ -565,21 +576,24 @@ func pose(body,angle,walk,aim=false,dt=.016):
 	var ap=body.get_meta("ap")
 	var clip="Walk" if absf(walk)>.01 else "Idle"
 	if ap.current_animation!=clip:ap.play(clip,.17)
-	ap.advance(dt*clampf(absf(walk)/1.46,1.,2.05))
-	if body.has_meta("gun"):
-		var gun=body.get_meta("gun")
-		gun.visible=aim
-		for index in 3:gun.get_child(index).visible=index==weapon
-		if aim:
-			var sk=body.get_meta("sk")
-			for bone in ["RightArm","RightForeArm"]:
-				var j=sk.find_bone("mixamorig_"+bone)
-				var pose0=sk.get_bone_global_pose(j)
-				var end=sk.get_bone_global_pose(sk.find_bone("mixamorig_"+("RightHand" if bone=="RightForeArm" else "RightForeArm"))).origin
-				pose0.basis=Basis(Quaternion((end-pose0.origin).normalized(),Vector3(-.14,-.035,1).normalized()))*pose0.basis
-				sk.set_bone_global_pose(j,pose0)
-			gun.position=sk.get_parent().get_parent().transform*sk.get_bone_global_pose(sk.find_bone("mixamorig_RightHand")).origin+Vector3(0,0,-.084)
+	var stride=clampf(absf(walk)/maxf(.75,1.24*body.scale.y),.56,2.52) if clip=="Walk" else .93
+	ap.advance(dt*stride)
+	if absf(walk)>2.7:
+		var sk=body.get_meta("sk")
+		var run=smoothstep(2.7,6.,absf(walk))
+		art.turn_bone(sk,"Spine",Vector3.RIGHT,.21*run)
+		for side in ["Left","Right"]:
+			art.turn_bone(sk,side+"ForeArm",Vector3.RIGHT,-.91*run)
+			art.turn_bone(sk,side+"Leg",Vector3.RIGHT,.23*run)
+	if body==player and body.has_meta("gun"):
+		var visible_gear=not (inside or house>=0 or shore.swimming or on_wheel or intake>=0 or club.active or beach.action>=0 or flight.phase)
+		if visible_gear:
+			rig.hold(body,weapon,2 if aim else (1 if carry else 0),dt,-pitch,recoil)
+		else:
+			body.get_meta("gun").hide()
+			for strap in body.get_meta("webbing",[]):strap.hide()
 func animate(dt):
+	recoil=move_toward(recoil,0.,dt*9.)
 	flight.world.frame(clock)
 	if hp<=0 and intake<0:admit(false,"Травма")
 	blue.pier_tick()
@@ -594,9 +608,15 @@ func animate(dt):
 		fleet[v].rotation=Vector3(0,-facing,0)
 		if v in CARS:
 			roll(fleet[v],speed*dt,art.RADIUS[v],rudder)
+			var braking=hud.brake or hud.input_axis().y>.35
+			preload("res://detailing.gd").lamps(fleet[v],braking and speed>-.25,speed<-.25,night)
 			var load_ratio=clampf(absf(speed)/24.,0.,1.)
 			fleet[v].rotation.z=-.064*rudder*load_ratio
-			fleet[v].rotation.x=.009*sin(driving_time*1.35)*load_ratio
+			var last=fleet[v].get_meta("speed_mps",speed)
+			fleet[v].set_meta("speed_mps",speed)
+			var tilt=lerpf(fleet[v].get_meta("dive",0.),clampf((speed-last)*.003/maxf(.001,dt),-.052,.032),1.-exp(-dt*7.))
+			fleet[v].set_meta("dive",tilt)
+			fleet[v].rotation.x=.009*sin(driving_time*1.35)*load_ratio+tilt
 			shore.suspension(fleet[v])
 			fleet[v].position.y+=art.road_height(pos)
 			fleet[v].rotation.x+=art.incline(pos,forward(facing))
@@ -676,6 +696,7 @@ func street_tick(dt):
 			traffic_points[i]=ahead
 			if point.distance_to(pos)<95:roll(traffic[i],meters,art.RADIUS[CARS[i%CARS.size()]])
 		traffic[i].visible=point.distance_squared_to(pos)<215*215
+		preload("res://detailing.gd").distance_lod(traffic[i],point.distance_squared_to(pos))
 		traffic[i].position=ground(traffic_points[i],.01)
 		traffic[i].rotation.y=-atan2(along.x,-along.y)
 		traffic[i].position.y+=art.road_height(ahead)
@@ -727,9 +748,13 @@ func shoot():
 	if shore.swimming or shore.push>0 or flight.phase or depot.active:return
 	if intake>=0 or inside or on_wheel or club.active or v>=0 or shot>0:return
 	shot=.115 if weapon==2 else .24
-	flash=.077
-	if not test:sound.play()
-	var start=player.position+Vector3.UP*1.4+ground(forward(yaw+PI/2))*.32+ground(forward(yaw))*.7
+	flash=.041
+	recoil=1.
+	facing=yaw
+	player.rotation.y=-facing
+	rig.hold(player,weapon,2,.016,-pitch,1.)
+	if not test:fx.hit("shot"+str(weapon),.76,randf_range(.963,1.03))
+	var start=player.get_meta("gun").to_global(Vector3(0,.044,-[.24,.72,.55][weapon]))
 	var end=cam.position-cam.global_basis.z*65
 	if patrol.victim>=0 and not online:
 		end=walkers[patrol.victim].position+Vector3.UP*1.12
@@ -751,7 +776,7 @@ func shoot():
 	patrol.scatter(pos)
 	beam.position=(start+end)/2
 	beam.look_at(end)
-	beam.scale=Vector3(.034,.034,start.distance_to(end))
+	beam.scale=Vector3(.009,.009,start.distance_to(end))
 	beam.show()
 
 func join_game(url,user):
@@ -868,6 +893,7 @@ func network():
 
 func _process(delta):
 	radio.tick(delta)
+	fx.tick(minf(delta,.05))
 	if depot and (depot.active or hud.page=="depot"):
 		depot.tick(minf(delta,.05))
 		hud.queue_redraw()
@@ -1742,9 +1768,10 @@ func motor(id):
 	for j in 22050:
 		var t=TAU*j/22050.
 		var a=t*freq+.14*sin(t*(id+4))
-		var y=.112*sin(a)+.082*sin(a*2)+timbre*(.09*sin(3*a)+.043*sin(6*a)+.026*sin(9*a))
+		var pulse=pow(.5+.5*cos(a+.19*sin(2.*a)),5.)-.246
+		var y=.26*pulse+.064*sin(a)+.051*sin(2.*a+.23*sin(t*9.))+timbre*(.041*sin(3*a)+.021*sin(6*a))
 		y*=.83+.14*sin((12+id)*t)+.03*sin(t*3)
-		if is_boat(id):y+=.044*sin(2*t*freq+2.*sin(t*12))+.027*randf_range(-1,1)
+		if is_boat(id):y+=.049*sin(a*.5+.76*sin(2.*a))+.016*randf_range(-1,1)
 		data.encode_s16(j*2,int(30200*y))
 	wav.data=data
 	return wav

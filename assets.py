@@ -295,3 +295,7 @@ def engines():
  ev=wash*.43+.046*np.sin(2*np.pi*226*t)+.026*np.sin(2*np.pi*453*t)+.01*np.sin(2*np.pi*906*t)
  wavfile.write(out/'rpm6.wav',rate,(np.tanh(ev)*30000).astype('<i2'))
 if __name__=='__main__':engines()
+
+if __name__=="__main__":
+ from effects import build
+ build()

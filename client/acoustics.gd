@@ -1,0 +1,103 @@
+extends RefCounted
+# One voice per continuous source and a bounded pool for overlapping transients.
+var g
+var loops={}
+var clips={}
+var targets={}
+var voices=[]
+var next=0
+var step=0.
+var previous_air=false
+var previous_swim=false
+func _init(game):
+	g=game
+	for id in ["road","skid","wash","rotor","wind","thrust","pump","heat","cabin"]:
+		var voice=AudioStreamPlayer.new()
+		var wav=load("res://models/fx_%s.wav"%id)
+		wav.loop_mode=AudioStreamWAV.LOOP_FORWARD
+		wav.loop_end=roundi(wav.get_length()*wav.mix_rate)
+		voice.stream=wav
+		voice.bus="Drive0" if id in ["road","skid"] else ("Marine" if id=="wash" else "Flight")
+		voice.volume_db=-72.
+		g.add_child(voice)
+		loops[id]=voice
+	for i in 8:
+		var v=AudioStreamPlayer.new()
+		g.add_child(v)
+		voices.append(v)
+func hit(id,volume=.55,pitch=1.,bus="Foley"):
+	if not clips.has(id):clips[id]=load("res://models/fx_%s.wav"%id)
+	var v=voices[next]
+	next=(next+1)%voices.size()
+	v.stream=clips[id]
+	v.bus=bus
+	v.pitch_scale=pitch
+	v.volume_db=linear_to_db(volume)
+	v.play()
+func mix(id,amount,pitch=1.):
+	targets[id]=maxf(amount,0.)
+	loops[id].pitch_scale=clampf(pitch,.45,2.1)
+func steps(dt,speed,surface):
+	if speed<.23:
+		step=0.
+		return
+	step-=dt
+	if step<=0.:
+		hit(surface,.29+minf(speed,.6)*.1,randf_range(.91,1.08))
+		step=clampf(.75/speed,.215,.57)
+func update(dt):
+	var f=g.flight
+	var p=f.pilot
+	var d=g.depot
+	var rate=absf(g.speed)
+	if f.phase:
+		g.powertrain.stop()
+		if g.engine.playing:g.engine.stop()
+		if f.suspended:return
+		if f.phase in [f.BAY,f.DECK]:
+			steps(dt,f.stick.length()*3.25,"deck" if f.phase==f.DECK or f.local.z<10.1 else "step")
+			mix("cabin",.12)
+		elif f.phase in [f.CLIMB,f.SPACE,f.RETURN]:
+			var space=f.phase==f.SPACE or p.returning and f.sky.visible
+			var thrust=clampf(absf(p.vs)*.028+p.planar.length()*.011,0.,1.)
+			var internal=p.camera==2 or f.chart
+			var active=0. if p.docked or p.opening>.001 else 1.
+			mix("thrust",active*(.125+.59*thrust)*(.38 if internal or space else 1.),.66+.48*thrust)
+			mix("pump",active*(.065+.18*thrust),.8+.53*thrust)
+			mix("cabin",.13 if internal else .055)
+			if not space:
+				mix("wind",thrust*.25,.82+.35*thrust)
+				mix("heat",p.plasma*.49)
+		else:
+			mix("wind",.1+minf(.36,absf(f.fall_speed)*.009))
+			if f.phase==f.FLY:mix("rotor",.34,1.39)
+		return
+	if d.active and d.suspended or g.hud.page!="" and not g.online or g.club.active:return
+	var factor=.3 if g.radio.duck else 1.
+	if d.active and d.index==9:
+		mix("rotor",.57,.96+rate*.002)
+		mix("wind",.003*rate)
+	elif (d.active and d.water) or (not d.active and g.is_boat(g.v)):
+		mix("wash",clampf(.038+rate*.015,0.,.49)*factor,.79+minf(.66,rate*.021))
+	elif d.active or g.v in g.CARS:
+		var grip=clampf((rate-5.)/23.,0.,1.)
+		var skid=maxf(absf(g.rudder)*grip,float(g.hud.brake and g.speed>8.)*.93)
+		mix("road",minf(.43,rate*.009)*factor,.61+.83*grip)
+		mix("skid",smoothstep(.59,.98,skid)*.32*factor,.86+.22*grip)
+		mix("wind",smoothstep(20.,51.,rate)*.11*factor)
+	elif not g.inside and g.intake<0 and not g.on_wheel:
+		if previous_air and g.jump<=.001:hit("rubber",.34)
+		previous_air=g.jump>.001
+		if g.shore.swimming!=previous_swim:hit("splash",.48)
+		previous_swim=g.shore.swimming
+		if not previous_air:steps(dt,rate,"splash" if previous_swim else ("sand" if g.pos.y>9 and g.pos.y<27 else "step"))
+func tick(dt):
+	targets.clear()
+	update(dt)
+	for key in loops:
+		var v=loops[key]
+		var vol=lerpf(db_to_linear(v.volume_db),targets.get(key,0.),1.-exp(-dt*12.))
+		v.volume_db=linear_to_db(maxf(.0001,vol))
+		if vol<.00075:
+			if v.playing:v.stop()
+		elif not v.playing:v.play()

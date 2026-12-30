@@ -185,7 +185,9 @@ func world():
 func vehicle(k,road=false):
 	if k==11:return jetski()
 	if k in CRAFT:return preload("res://cruiser.gd").new().build(self,k)
-	return auto_model(k,road)
+	var car=auto_model(k,road)
+	preload("res://detailing.gd").build(self,car,k,road)
+	return car
 const CRAFT=[3,4,5,8,9,12,13]
 var sun
 var env
@@ -438,9 +440,11 @@ void fragment(){
  float win=smoothstep(.93,.99,cos(r.z*23.+r.x*4.))*(1.-smoothstep(.12,.35,abs(r.y)));
  float lamps=strip*.63+band*.45+win*.34;
  ALBEDO=tint;
- METALLIC=.28*gloss;
+ METALLIC=.37*gloss;
+ CLEARCOAT=.87*gloss;
+ CLEARCOAT_ROUGHNESS=.13;
  ROUGHNESS=.72-.56*gloss;
- EMISSION=tint*(light+gloss*.10)+gloss*(env*(.075+.6*edge)+vec3(.91,.97,1.)*mix(.04*band,lamps,studio));
+ EMISSION=tint*(light+gloss*.10)+gloss*(env*(.087+.68*edge)+vec3(.91,.97,1.)*mix(.04*band,lamps,studio));
 }"""
 				m.shader=coat
 				m.set_shader_parameter("tint",Color({0:"be1622",1:"c77722",2:"00899c",6:"375780",7:"466852",10:"ff4608"}[k] if tag=="paint" else ("38414a" if tag=="rim" and k!=1 else FINISH[tag])))
@@ -449,33 +453,6 @@ void fragment(){
 				cache[id]=m
 			q.set_surface_override_material(j,cache[id])
 	car.set_meta("wheels",wheels)
-	var length={0:2.26,1:2.29,2:2.06,6:2.63,7:2.17,10:2.12}[k]
-	var high={0:.86,1:1.04,2:.95,6:.96,7:1.15,10:.73}[k]
-	for side in [-1,1]:
-		if k==10:tube(Vector3(.69*side,high,length),.084,.03,Color("ff3930"),Basis(Vector3.RIGHT,PI/2),16)
-		else:box(Vector3(.57*side,high,length),Vector3(.44,.063,.078),Color("ff3930"))
-		var tail_led=part(car)
-		tail_led.material_override=bulb_material("ff3024")
-		tail_led.visible=false
-		tail_led.add_to_group("taillight")
-
-	if not road:
-		var shadow=MeshInstance3D.new()
-		shadow.mesh=PlaneMesh.new()
-		shadow.mesh.size=Vector2(2.7,5.5)
-		var m=ShaderMaterial.new()
-		m.shader=Shader.new()
-		m.shader.code="""shader_type spatial;
-render_mode unshaded,depth_draw_never;
-void fragment(){
- vec2 d=abs(UV*2.-1.);
- ALBEDO=vec3(.012,.019,.032);
- ALPHA=.78*(1.-smoothstep(.46,1.,max(d.x,d.y)+.11*min(d.x,d.y)));
-}"""
-		shadow.material_override=m
-		shadow.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		car.add_child(shadow)
-		shadow.position.y=.008
 	return car
 
 func link(a,b,r,col,sides=8):
@@ -770,17 +747,17 @@ func finish_building(front,r,h,style):
 			if h>29 and posmod(style,2)==0:
 				box(p+r*Vector3(0,-1.23,.25),Vector3(3.65,.161,.84),trim,r)
 
-func signboard(at,title,tint,angle=0.):
+func signboard(at,title,tint,angle=0.,parent=null,scale_m=.033):
 	var ui=Label3D.new()
 	ui.position=at
 	ui.rotation.y=angle
 	ui.text=title
-	ui.pixel_size=.033
+	ui.pixel_size=scale_m
 	ui.font_size=47
 	ui.modulate=tint
 	ui.outline_size=8
 	ui.visibility_range_end=105.
-	scene.add_child(ui)
+	(parent if parent else scene).add_child(ui)
 func businesses(doors,titles,stations):
 	var dark=Color("17344c")
 	var white=Color("ecf2e9")
@@ -906,7 +883,7 @@ func sidearm(k):
 	var node=Node3D.new()
 	var black=Color("191f28")
 	var steel=Color("536175")
-	var grip=[Color("35373b"),Color("895238"),Color("aa9162")][k]
+	var grip=[Color("35373b"),Color("303840"),Color("625c48")][k]
 	var l=[.208,.68,.51][k]
 	box(Vector3(0,.037,.044-l*.5),Vector3(.051,.062,l),steel,Basis.IDENTITY,.89)
 	box(Vector3(0,-.045,.009),Vector3(.044,.144,.065),grip,Basis(Vector3.RIGHT,-.18))
@@ -925,6 +902,15 @@ func sidearm(k):
 		link(Vector3(0,.115,-.04),Vector3(0,.115,-.212),.034,black,16)
 		link(Vector3(0,.115,-.21),Vector3(0,.115,-.22),.027,Color("368bb3"),16)
 		box(Vector3(0,.083,-.115),Vector3(.042,.06,.105),black)
+		for j in 17:box(Vector3(0,.072,-.021*j),Vector3(.038,.009,.012),steel)
+		for side in [-1,1]:
+			for j in 7:box(Vector3(.035*side,.041,-l*.66-.082+j*.027),Vector3(.004,.02,.018),Color("0c151c"))
+			box(Vector3(.023*side,-.088,-.156),Vector3(.006,.116,.044),steel,Basis(Vector3.RIGHT,.16))
+			link(Vector3(.032*side,.033,.269),Vector3(.032*side,-.033,.337),.009,steel)
+		for j in 4:tube(Vector3(0,.044,-l+.013*j),.023,.008,steel,Basis(Vector3.RIGHT,PI*.5),14)
+		box(Vector3(0,.014,.366),Vector3(.064,.151,.02),Color("111820"))
+	link(Vector3(0,-.021,-.08),Vector3(0,-.048,-.066),.005,steel)
+	link(Vector3(0,-.048,-.066),Vector3(0,-.048,0),.005,black)
 	part(node)
 	return node
 

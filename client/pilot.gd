@@ -19,6 +19,11 @@ var touchdown=false
 var landing=false
 var view_angle=0.
 var elapsed=0.
+var bank=0.
+var nose=0.
+var blend=0.
+var handover=0.
+var brake_range=0.
 func _init(flight):
 	f=flight
 	g=f.g
@@ -32,6 +37,10 @@ func begin():
 	f.angle=0.
 	heading=PI/2
 	elapsed=0.
+	bank=0.
+	nose=0.
+	blend=0.
+	handover=0.
 	camera=0
 	plasma=0.
 	f.ship.heat(0.)
@@ -60,6 +69,7 @@ func board():
 	opening=1.
 	camera=0
 	prompt="Закрытие трапа"
+	g.fx.hit("servo",.47,1.,"Flight")
 	f.chart=false
 func command(key):
 	if key=="view":
@@ -68,6 +78,7 @@ func command(key):
 		return
 	if key=="mode" and height>3.9:
 		forward_mode=not forward_mode
+		g.fx.hit("gear",.33,.81,"Flight")
 	if key=="walk" and docked and opening>.98:
 		f.deck()
 		g.hud.panel("")
@@ -129,14 +140,16 @@ func nav_goal():
 	return f.PAD
 func tick(dt):
 	elapsed+=dt
+	if not f.chart:handover=move_toward(handover,0.,dt*.85)
 	var in_space=f.phase==f.SPACE or returning and f.sky.visible
 	if f.sky.visible:
 		f.angle=fposmod(f.angle+dt*f.RATE*(18. if f.fast else 1.),TAU)
 		if f.ready():f.fast=false
 		f.sky.material_override.set_shader_parameter("angle",f.angle)
 		f.sky.material_override.set_shader_parameter("horizon",0. if f.chart else .46)
-		f.sky.material_override.set_shader_parameter("look",Vector2(sin(g.yaw)*.13,clampf(g.pitch-.2,-.36,.36)*.38))
+		f.sky.material_override.set_shader_parameter("phase_time",elapsed)
 	if f.phase in [f.BAY,f.DECK]:
+		f.ship.frame(elapsed,0.,1.)
 		f.ship.glass.show()
 		walk(dt)
 		return
@@ -165,6 +178,8 @@ func tick(dt):
 	var power=minf(13. if in_space else 95.,2.8+height*.48)
 	if forward_mode:power*=1.56
 	if opening>.001:vertical=0.
+	# Dampen the last few metres of descent. Altitude remains under pilot control.
+	if vertical<0. and height<18.:power=minf(power,1.28+height*.56)
 	var can_land=(orbit or landing_ground) and safe
 	var floor_m=0. if can_land or (not orbit and not landing_ground and range_m<9. and not forward_mode) else 5.
 	if orbit and (point.y< -8 or absf(point.x)>16.):floor_m=35.
@@ -178,7 +193,7 @@ func tick(dt):
 	height=clampf(height+vs*dt,floor_m,ceiling)
 	if height<=floor_m or height>=ceiling:vs=0.
 	var command=Vector2.ZERO
-	if height>1.8:
+	if height>1.8 and opening<=.001:
 		if forward_mode:
 			heading+=dt*f.stick.x*(.88 if not in_space else .61)
 			var thrust=clampf(-f.stick.y+float(g.hud.fire)-float(g.hud.brake),-.31,1.)
@@ -194,6 +209,7 @@ func tick(dt):
 	if blocked:planar=Vector2.ZERO
 	else:point=next
 	f.speed=planar.length()
+	brake_range=f.speed/(2.25 if forward_mode else 5.2)
 	f.altitude=height
 	travel+=f.speed*dt
 	var effect=0.
@@ -205,12 +221,18 @@ func tick(dt):
 			f.sky.position=f.jet.position
 			g.cam.far=clampf(1900.-(height-550.)*10.,256.,1900.)
 			g.art.env.fog_density=.00185*(1.-smoothstep(550.,840.,height))
-			effect=smoothstep(650.,910.,height)
+			effect=1.-smoothstep(562.,910.,height)
 		elif f.sky.visible:
 			f.sky.hide()
 			g.cam.far=1900.
 			g.art.env.fog_density=.00185
 		if height>=900. and forward_mode and f.speed>28.:
+			blend=minf(1.,blend+dt*.85)
+			prompt="Выход на орбиту  ·  Держи тягу"
+		else:blend=maxf(0.,blend-dt)
+		if blend>=1.:
+			handover=1.
+			blend=0.
 			g.cam.far=1900.
 			f.space(true)
 			point=Vector2(0,148)
@@ -234,7 +256,11 @@ func tick(dt):
 				return
 		if landing:
 			prompt="Снижайтесь до 10 м для входа в атмосферу"
-			if height<=10.:
+			if height<=10.:blend=minf(1.,blend+dt*.84)
+			else:blend=maxf(0.,blend-dt)
+			if blend>=1.:
+				handover=1.
+				blend=0.
 				f.space(false)
 				height=317.
 				heading=PI*.5 if f.target==2 else 0.
@@ -247,9 +273,11 @@ func tick(dt):
 				f.stick=Vector2.ZERO
 				return
 	else:
-		if landing_ground:plasma=smoothstep(137.,315.,height)
+		if landing_ground:plasma=smoothstep(137.,315.,height)*(.61+.39*clampf((f.speed+absf(vs))/56.,0.,1.))
 		prompt="Подойди к метке и включи зависание" if forward_mode else ("Держи «Вниз» до касания" if safe else "Джойстиком совмести корабль с площадкой")
 		if height<=.03 and can_land:
+			g.fx.hit("rubber",.66,.81,"Flight")
+			g.fx.hit("servo",.44,1.,"Flight")
 			planar=Vector2.ZERO
 			vs=0.
 			if orbit:
@@ -264,20 +292,27 @@ func tick(dt):
 				f.local=Vector3(0,-.945,-3.78)
 				g.yaw=PI
 				g.pitch=.12
+				f.jet.position=Vector3(point.x,2.42,point.y)
+				f.jet.rotation=Vector3(0,-heading,0)
+				f.ship.ground()
 				f.ship.frame(elapsed,0.,1.)
-				f.ship.lift(0.)
 				f.ship.heat(0.)
 				g.hud.panel("")
 				return
-	f.sky.material_override.set_shader_parameter("transit",effect*.56)
+	f.sky.material_override.set_shader_parameter("transit",effect)
 	f.sky.material_override.set_shader_parameter("heat",plasma*.41)
 	f.ship.heat(plasma)
 	f.jet.position=Vector3(point.x,(f.ORBIT.y if in_space else 0.)+2.42+height,point.y)
 	var tilt=clampf(vs*.005,-.43,.88) if forward_mode else 0.
-	f.jet.rotation=Vector3(tilt,-heading,-f.stick.x*(.47 if forward_mode else .085)*smoothstep(0.,6.,height))
-	f.ship.gear.visible=height<12.
-	f.ship.frame(elapsed,clampf(f.speed/43.,.08,1.) if forward_mode else .0,opening)
-	f.ship.lift((.39+maxf(0.,vertical)*.52) if height>.08 and not forward_mode else 0.)
+	var flying=smoothstep(.04,4.,height)
+	var target_bank=-f.stick.x*(.47 if forward_mode else .085)*flying
+	bank=lerpf(bank,target_bank,1.-exp(-dt*5.6))*flying
+	nose=lerpf(nose,tilt if forward_mode else f.stick.y*.074,1.-exp(-dt*5.))*flying
+	f.jet.rotation=Vector3(nose,-heading,bank)
+	var thrust=clampf(f.speed/65.+absf(vs)*.003,.075,1.) if forward_mode else .0
+	f.ship.frame(elapsed,thrust,opening)
+	var lift=(.39+maxf(0.,vertical)*.52) if height>.08 and not forward_mode else 0.
+	f.ship.actuate(dt,height,bank,nose,lift,f.stick.x)
 	camera_tick(dt)
 func goal_for_return():
 	return f.FIELD[f.target]
@@ -291,11 +326,12 @@ func camera_tick(dt):
 	f.ship.glass.visible=camera!=2
 	if camera==2:
 		c.position=f.jet.to_global(Vector3(-.25,.515,-6.04))
-		c.look_at(c.position-f.jet.basis.z*10.-Vector3.UP*1.08)
+		c.look_at(c.position-f.jet.basis.z*10.-f.jet.basis.y*.59,f.jet.basis.y)
 	else:
 		var h=clampf(g.pitch*29.,3.,25.)
 		if not forward_mode and height>4. and (f.phase==f.SPACE or returning):h=maxf(19.,h)
-		c.position=look+rel*29.+Vector3.UP*h
+		var trail=clampf(f.speed*.051,0.,5.)
+		c.position=look+rel*(29.+trail)+Vector3.UP*h
 		c.look_at(look+Vector3.UP*(2. if docked else -minf(6.,height*.15)))
 func hud(h):
 	var w=h.size.x
@@ -314,6 +350,7 @@ func hud(h):
 			if dist<3.6:h.button("reenter",w-298,y-105,272,74,"На трап",h.MINT,h.INK)
 			else:h.label(w-317,y-59,"До трапа  %d м"%dist,23)
 		return
+	if not docked:instruments(h)
 	h.button("view",w-317,24,141,62,"Камера")
 	if docked:
 		h.rect(22,22,360,70,h.INK)
@@ -335,7 +372,10 @@ func hud(h):
 		h.draw_line(p-Vector2(9,0),p+Vector2(9,0),h.ICE,2)
 		h.draw_line(p-Vector2(0,9),p+Vector2(0,9),h.ICE,2)
 		h.draw_circle(p+delta.rotated(-heading).limit_length(28)*2.18,7,h.WARM)
-		h.label(p.x-112,p.y+109,"Цель   %.1f м"%delta.length(),18,h.ICE,224)
+		h.label(p.x-136,p.y+109,"Цель   %.1f м"%delta.length(),18,h.ICE,272)
+		var drift=planar.rotated(-heading).limit_length(28)
+		h.draw_line(p,p+drift*2.18,h.MINT,2.5)
+		if delta.length()<8.3 and not forward_mode and planar.length()<3.2 and height<25.:h.ring(p,22,h.MINT,3.)
 	stick(h)
 	h.button("up",w-162,y-192,137,156,"Вверх",h.MINT,h.INK,22)
 	h.button("down",w-312,y-192,136,156,"Вниз")
@@ -344,3 +384,39 @@ func stick(h):
 	h.draw_circle(h.joystick(),90,h.INK)
 	h.ring(h.joystick(),86,h.SOFT)
 	h.draw_circle(h.joystick()+f.stick*62,33,h.MINT)
+
+func instruments(h):
+	var w=h.size.x
+	var y=h.size.y
+	var center=h.size*.5
+	var ink=Color("0b1928df")
+	var cyan=Color("77ebff")
+	var alpha=maxf(blend,handover)
+	if alpha>0.:
+		var tint=Color("ffd7ac") if returning else Color("def2ff")
+		tint.a=smoothstep(.04,.99,alpha)*.96
+		h.draw_rect(Rect2(Vector2.ZERO,h.size),tint)
+	if camera==2:
+		var dir=Vector2.RIGHT.rotated(-bank)
+		var offset=dir.orthogonal()
+		for j in range(-2,3):
+			var p=center+offset*(j*36.+nose*180.)
+			for s in [-1,1]:
+				h.draw_line(p+dir*s*21.,p+dir*s*(112. if j==0 else 57.),cyan,2.)
+				if j==0:h.draw_line(p+dir*s*112.,p+dir*s*112.-offset*8.,cyan,2.)
+		h.ring(center,9,h.MINT,2)
+		for s in [-1,1]:h.draw_line(center+Vector2(s*9,0),center+Vector2(s*33,0),h.MINT,2.)
+		h.rect(w*.5-89,78,178,41,ink)
+		h.label(w*.5-89,105,"Курс   %03d°"%posmod(roundi(rad_to_deg(heading)),360),18,cyan,178)
+	var gear="Выпущены" if f.ship.leg>.995 else ("Убраны" if f.ship.leg<.005 else "В движении")
+	h.rect(22,139,220,74,ink)
+	h.label(34,166,"Шасси   "+gear,16,cyan)
+	var heat_level=roundi(plasma*100.)
+	h.label(34,195,"Нагрев   "+str(heat_level)+" %" if returning else "Тяга   %d %%"%roundi(maxf(f.ship.thrust,f.ship.hover)*100.),16,h.WARM if heat_level>68 else h.ICE)
+	if f.phase==f.SPACE or returning and not f.sky.visible:
+		var gap=point.distance_to(nav_goal())
+		if gap<100.:
+			var good=gap<8.3 and planar.length()<3.2 and not forward_mode
+			var state="Можно снижаться" if good else ("Погаси скорость" if gap<=brake_range+8.3 else "До цели  %.0f м"%gap)
+			h.rect(w*.5-118,y-270,236,36,ink)
+			h.label(w*.5-118,y-246,state,17,h.MINT if good else h.WARM,236)

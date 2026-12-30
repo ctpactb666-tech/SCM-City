@@ -2,7 +2,7 @@ name: SCM City Android
 on:
   push:
     branches: [main]
-    paths: ['android/**', 'assets.py', 'tests/**', 'client/**', '.github/workflows/android.yml', 'server/**']
+    paths: ['android/**', 'assets.py', 'effects.py', 'tests/**', 'client/**', '.github/workflows/android.yml', 'server/**']
   workflow_dispatch:
 permissions:
   contents: read
@@ -63,9 +63,11 @@ jobs:
           grep -q TRAVEL_OK /tmp/travel.log
           godot --headless --quit-after 300 --script ../tests/coast.gd 2>&1 | tee /tmp/coast.log
           grep -q COAST_OK /tmp/coast.log
+          godot --headless --quit-after 60 --script ../tests/grip.gd 2>&1 | tee /tmp/grip.log
+          grep -q GRIP_OK /tmp/grip.log
           godot --headless --quit-after 300 --script ../tests/expedition.gd 2>&1 | tee /tmp/expedition.log
           grep -q EXPEDITION_OK /tmp/expedition.log
-          if grep -Eq 'SCRIPT ERROR:|Assertion failed' /tmp/{test,travel,coast,expedition}.log; then exit 1; fi
+          if grep -Eq 'SCRIPT ERROR:|Assertion failed' /tmp/{test,travel,coast,grip,expedition}.log; then exit 1; fi
           godot --headless --verbose --export-debug Android "$GITHUB_WORKSPACE/build/SCM-City.apk"
           tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           "$tools/apksigner" verify --verbose ../build/SCM-City.apk

@@ -46,6 +46,7 @@ func _init(game):
 	sky.mesh.size=Vector2(2,2)
 	sky.custom_aabb=AABB(-Vector3.ONE*150,Vector3.ONE*300)
 	sky.cast_shadow=0
+	sky.extra_cull_margin=1800.
 	sky.position=ORBIT
 	var m=ShaderMaterial.new()
 	m.shader=preload("res://orbit.gdshader")
@@ -66,7 +67,7 @@ func park():
 	jet.rotation=Vector3(0,-PI/2,0)
 	jet.show()
 	ship.glass.show()
-	ship.gear.show()
+	ship.ground()
 	ship.frame(0.,0.,1.)
 func cmd(key):
 	if key=="season":
@@ -324,7 +325,7 @@ func draw(h):
 				h.label(p.x-71,p.y+47,NAMES[i],17,h.ICE,142)
 			h.button("pick"+str(i)+"",24,y-325+i*74,220,63,NAMES[i],h.MINT if i==target else h.INK,h.INK if i==target else h.ICE)
 		h.button("faster",24,y-97,220,66,"Время  ×18" if fast else "Ускорить  ×18")
-		var secs=ceili(fposmod(-angle-LON[target]-.29,TAU)/RATE)
+		var secs=ceili(fposmod(-angle-LON[target]-.29,TAU)/RATE/(18. if fast else 1.))
 		if pilot.returning:h.button("land",w-356,y-97,330,66,"Спуск • "+NAMES[target] if ready() else "Окно посадки через %d с"%secs,h.WARM if ready() else h.INK,h.INK if ready() else h.ICE)
 		return
 	var title=["","Взлёт","Орбита","Заход • "+NAMES[target],"Горный полёт","Свободное падение","Под куполом","Посадка выполнена"][phase]

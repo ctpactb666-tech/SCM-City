@@ -54,6 +54,7 @@ func showroom():
 	g.art.stage_root.show()
 	var box=model.get_meta("bounds")
 	lift=model.position.y
+	if index<6:preload("res://detailing.gd").contact(g.art,frame,box.size.x,box.size.z)
 	model.position-=box.get_center()*Vector3(1,0,1)
 	var scale_factor=5./box.get_longest_axis_size()
 	frame.scale=Vector3.ONE*scale_factor
@@ -271,6 +272,7 @@ func tick(dt):
 	frame.rotation=Vector3(0,-g.facing,0)
 	travel+=g.speed*dt
 	wheels(model,travel/(.36 if index in [0,1] else .52),g.rudder)
+	if index<6:frame.get_node("Contact").visible=not water
 	if water:
 		frame.rotation.z=.026*sin(g.clock*1.6)-.07*g.rudder*absf(g.speed)/top
 		frame.rotation.x=.014*sin(g.clock*1.7)
@@ -306,13 +308,17 @@ func tick(dt):
 	g.sea.material_override.set_shader_parameter("heading",g.forward(g.facing))
 	g.sea.material_override.set_shader_parameter("thrust",clampf(g.speed*.1,0.,1.) if water else 0.)
 	if not g.test:
-		if water or index==9:
+		if index==9:
+			g.powertrain.stop()
+			g.engine.stop()
+		elif water:
 			g.powertrain.stop()
 			if not g.engine.playing:g.engine.play()
 			g.engine.pitch_scale=(.54 if heavy else 1.)+absf(g.speed)/top
+			g.engine.volume_db=-6.+absf(g.speed)/top*3.
 		else:
 			g.engine.stop()
-			g.powertrain.tick([1,10,7,6,7,7][index],dt)
+			g.powertrain.tick(index+20,dt)
 	var offset=RANGE[index]*(.71 if close else 1.)
 	var center=frame.position+Vector3.UP*([1.3,1.1,1.8,2.,2.,1.8,.7,25.,57.,2.][index])
 	g.cam.position=center-g.ground(g.forward(g.yaw))*offset+Vector3.UP*offset*clampf(g.pitch,.07,1.)

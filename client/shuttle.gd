@@ -20,6 +20,14 @@ var jets=[]
 var shield
 var heat_mat
 var glass
+var beacons=[]
+var petals=[]
+var leg=1.
+var thrust=0.
+var hover=0.
+var previous_time=0.
+var exhaust=[]
+var elevators=[]
 func _init(g):
 	a=g.art
 	g.add_child(model)
@@ -186,6 +194,38 @@ func _init(g):
 	for s in [-1,1]:
 		a.box(Vector3(s*1.418,1.21,-.104),Vector3(.061,2.38,.05),HOT)
 	ramp=a.part(model,Vector3(0,-1.,8.02))
+	# Control surfaces, formation lights and directional trim nozzles.
+	for s in [-1,1]:
+		var hinge=Vector3(s*4.54,.487,6.31)
+		var chord=Vector3(s*3.93,-.604,-.858)
+		var back=Vector3(0,-.071,.526)
+		a.quad(Vector3.ZERO,chord,chord+back,back,EDGE,Vector3.UP)
+		for i in 12:
+			var p=chord*(i+.1)/12.
+			a.link(p,p+back,.019,DARK,5)
+		a.link(back,chord+back,.032,TILE)
+		elevators.append(a.part(model,hinge))
+		var tip=Vector3(9.98*s,-.55,5.25)
+		a.blob(tip,Vector3(.119,.09,.19),WHITE,16)
+		a.part(model).material_override=a.bulb_material("ff3030" if s<0 else "17efa6")
+		a.blob(tip+Vector3.BACK*.23,Vector3(.112,.097,.083),WHITE,12)
+		var light=a.part(model)
+		light.material_override=a.bulb_material("f0fbff")
+		beacons.append(light)
+		var exhaust_at=Vector3(3.17*s,-.27,8.48)
+		for j in 28:
+			var rot=Basis(Vector3.BACK,TAU*j/28.)
+			a.box(rot*Vector3.UP*.897,Vector3(.159,.066,.094),WHITE,rot)
+		var annulus=a.part(model,exhaust_at)
+		annulus.material_override=a.bulb_material("80dafe")
+		exhaust.append(annulus)
+		for outward in [-1,1]:
+			for j in 12:
+				var rot=Basis(Vector3.BACK,(j+.5)*PI/12.-PI*.5)
+				var radial=rot*Vector3.UP*outward
+				a.link(radial*1.194,radial*1.039+Vector3.BACK*.491,.134,DARK,8)
+				a.link(radial*1.235,radial*1.075+Vector3.BACK*.483,.043,TILE,6)
+			petals.append(a.part(model,exhaust_at))
 	for x in [-2.7,0.,2.7]:
 		var p=Vector3(x,-2.,3.4 if x else -8.2)
 		a.link(p,p+Vector3.UP*1.28,.116,EDGE)
@@ -239,11 +279,38 @@ func _init(g):
 	a.part(suit)
 	suit.hide()
 func frame(t,burn,opening):
+	var dt=clampf(t-previous_time,0.,.1)
+	previous_time=t
+	thrust=lerpf(thrust,burn,1.-exp(-dt*5.2)) if t>0 else burn
+	burn=thrust
+	plume_material.set_shader_parameter("clock",t)
+	heat_mat.set_shader_parameter("clock",t)
+	for light in beacons:light.visible=fposmod(t,1.58)<.092 or absf(fposmod(t,1.58)-.23)<.042
+	for ring in exhaust:ring.visible=burn>.06
+	for i in petals.size():petals[i].rotation.x=(1.-burn)*(.24 if i%2 else -.24)
 	ramp.rotation.x=2.19*opening
 	for i in glow.size():
 		glow[i].visible=burn>.01
 		glow[i].scale.z=burn*(1.+.054*sin(t*33+i))
 	for fan in fans:fan.rotation.z=t*19.
+func actuate(dt,height,bank,pitch,vertical,turn):
+	leg=move_toward(leg,1. if height<17. else 0.,dt*.76)
+	gear.visible=leg>.001
+	gear.position.y=(1.-smoothstep(0.,1.,leg))*1.36
+	hover=lerpf(hover,vertical,1.-exp(-dt*6.))
+	lift(hover)
+	for i in elevators.size():
+		var side=1. if i else -1.
+		elevators[i].rotation.x=clampf(pitch*.52+bank*side,-.55,.55)
+		glow[i].rotation.y=turn*.075
+	for jet in jets:jet.rotation.z=turn*.14
+func ground():
+	leg=1.
+	gear.position.y=0.
+	gear.show()
+	hover=0.
+	thrust=0.
+	actuate(0.,0.,0.,0.,0.,0.)
 
 func lift(value):
 	for jet in jets:

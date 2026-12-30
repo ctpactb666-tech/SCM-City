@@ -176,6 +176,9 @@ func trigger(key):
 		"return":g.inspect_house(g.residence)
 		"tour":g.intercity()
 		"aim":g.aiming=not g.aiming
+		"carry":
+			g.aiming=false
+			g.carry=not g.carry
 		"fill","recover","can":g.service(key)
 		"copy":
 			pending=[]
@@ -577,6 +580,7 @@ func play():
 		button("aim",w-188,h-337,153,57,"Опустить" if g.aiming else "Прицел",MINT if g.aiming else INK,INK if g.aiming else ICE)
 		var shop_id=g.nearby(g.DOORS)
 		if shop_id>=0:button("store"+str(shop_id),w/2-122,h-157,244,64,g.STORES[shop_id],MINT,INK)
+		button("carry",32,278,184,52,"Убрать" if g.carry else "Взять в руки",INK,MINT,17)
 		rect(32,231,184,41,INK)
 		label(42,258,g.GEAR[0][g.weapon]+"   •   "+str(g.armor),16,ICE,164)
 		var cross=size*.5

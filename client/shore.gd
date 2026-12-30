@@ -30,6 +30,7 @@ var at=Vector2.ZERO
 var heading=0.
 var splash=0.
 var push=0.
+var bump_cooldown=0.
 var hop=0.
 var impact=0.
 var origin=Vector2.ZERO
@@ -248,6 +249,7 @@ func lane(p):
 	return d.distance_to(Vector2(10,10))>1.43 and d.distance_to(Vector2(8.42,8.46))>1.16
 func roll(move,dt):
 	hop=maxf(0.,hop-dt)
+	bump_cooldown=maxf(0.,bump_cooldown-dt)
 	var count=maxi(1,ceili(move.length()/.28))
 	for i in count:
 		var p=g.pos+move/count
@@ -256,6 +258,9 @@ func roll(move,dt):
 			return
 		if raised(p) and not raised(g.pos):
 			var cross=absf(move.y if p.y>8.5 or absf(g.pos.y-snappedf(g.pos.y,96))<=8.5 else move.x)/dt
+			if bump_cooldown<=0. and cross>1.8:
+				g.fx.hit("rubber",.38,.84,"Drive0")
+				bump_cooldown=.52
 			if cross<CURB:
 				g.speed=0.
 				return

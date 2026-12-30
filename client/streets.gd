@@ -33,7 +33,7 @@ func _init(game):
 			for j in 4:a.box(Vector3(0,.54,.11*j),Vector3(4.4,.077,.102),Color("cf9461"))
 			for x in [-1.9,1.9]:a.box(Vector3(x,.23,.17),Vector3(.1,.53,.42),Color("243649"))
 			a.box(Vector3(0,2.56,.84),Vector3(5.3,.55,.13),Color("105177"))
-			a.signboard(Vector3(0,2.56,.76),"А  0"+("1" if home==0 else "2")+"    •    "+str(i+1),Color.WHITE,PI)
+			a.signboard(Vector3(0,2.56,.76),"А  0"+("1" if home==0 else "2")+"    •    "+str(i+1),Color.WHITE,PI,node,.005)
 			var part=a.part(node)
 			part.visibility_range_end=156.
 		var bus=Node3D.new()
@@ -47,11 +47,8 @@ func _init(game):
 		routes.append(line)
 	for i in [0,4,8,17,29,33,38]:
 		var car=g.traffic[i]
-		var y=1.57 if i%6 in [0,2,5] else 1.94
+		var y=preload("res://detailing.gd").livery(a,car,g.CARS[i%g.CARS.size()])
 		a.box(Vector3(0,y,0),Vector3(1.21,.09,.26),Color("15283c"))
-		for side in [-1,1]:
-			a.box(Vector3(side*.99,.88,.15),Vector3(.044,.27,2.62),Color("104696"))
-			a.signboard(Vector3(side*1.024,.88,.08),"ПОЛИЦИЯ",Color.WHITE,side*PI/2)
 		a.part(car)
 		for side in [-1,1]:
 			a.box(Vector3(side*.38,y+.086,0),Vector3(.45,.11,.21),Color.WHITE)
@@ -60,17 +57,14 @@ func _init(game):
 			signals.append(lamp)
 	for j in 16:
 		var army=j<6
-		var guy=a.person([0,2,3,5][j%4],[2,1,1,0],not army)
+		var guy=a.person([0,2,3,5][j%4],[2,1,1,3 if army else 0],false)
 		g.add_child(guy)
 		var cloth=Color("657352" if army else "26456a")
 		for obj in guy.get_meta("sk").get_children():
 			if obj is MeshInstance3D and (str(obj.name).begins_with("Top_") or obj.name=="Trousers") and obj.material_override:obj.material_override.albedo_color=cloth
-		a.loft(Vector3(0,.96,0),[[0,.171,.149,0],[.09,.178,.148,0],[.36,.213,.159,0],[.426,.174,.137,0]],Color("384538" if army else "152b45"),16)
-		for k in 4:a.box(Vector3((k-1.5)*.084,1.12,-.151),Vector3(.074,.131,.058),cloth)
-		a.box(Vector3(.088,1.277,-.154),Vector3(.071,.044,.024),Color("deb364"))
-		a.part(guy)
+		g.rig.uniform(guy,army)
 		var base=Vector2(495+(j%3)*49,344+53*(j%2)) if army else Vector2(1440 if j>10 else 0,10.4-96*((j-6)%5))
-		patrols.append([guy,base,army,j*1.68])
+		patrols.append([guy,base,army,j*1.68,1.12+.09*(j%5)])
 func local_bus():
 	var paint=Color("238bc0")
 	var dark=Color("172d42")
@@ -168,19 +162,25 @@ func tick(dt):
 		var point=entry[1]
 		var army=entry[2]
 		var span=21. if army else 384.
-		var phase=g.clock*1.44+entry[3]
+		var pace=entry[4]
+		var phase=g.clock*pace+entry[3]
 		var dx=pingpong(phase+span,2.*span)-span
 		point.x+=dx
-		guy.visible=point.distance_to(g.pos)<88. and not g.inside
-		if guy.visible:
-			guy.position=g.ground(point,.035 if army else .12)
-			var dir=1 if fposmod(phase+span,4.*span)<2.*span else -1
-			g.pose(guy,dir*PI/2,1.44,army,dt)
-			if army:
-				var gun=guy.get_meta("gun")
-				for k in 3:gun.get_child(k).visible=k==1
-				gun.rotation.x=-.51
-				var sk=guy.get_meta("sk")
-				g.blue.point_bone(sk,"LeftArm","LeftForeArm",sk.global_transform.affine_inverse()*guy.to_global(Vector3(-.12,1.,-.45)))
-				g.blue.point_bone(sk,"LeftForeArm","LeftHand",sk.global_transform.affine_inverse()*gun.to_global(Vector3(0,0,-.19)))
+		var distance=point.distance_to(g.pos)
+		guy.visible=distance<88. and not g.inside
+		if not guy.visible:continue
+		guy.position=g.ground(point,.035 if army else .12)
+		var dir=1 if fposmod(phase+span,4.*span)<2.*span else -1
+		var alert=g.patrol.level>0 and distance<32. and g.v<0
+		var angle=atan2(g.pos.x-point.x,point.y-g.pos.y) if alert else dir*PI/2
+		if alert:entry[3]-=dt*pace
+		var heading=lerp_angle(-guy.rotation.y,angle,1.-exp(-dt*7.))
+		g.pose(guy,heading,0. if alert else pace,false,dt)
+		var sk=guy.get_meta("sk")
+		a.turn_bone(sk,"Head",Vector3.UP,.23*sin(phase*1.35) if not alert else 0.)
+		var weapon=1 if army or int(entry[3]*10)%5==1 else 0
+		if not guy.has_meta("service_gun"):guy.set_meta("service_gun",weapon)
+		weapon=guy.get_meta("service_gun")
+		var ready=weapon==1 and sin(g.clock*.25+entry[3])>(-.58 if army else .54)
+		g.rig.hold(guy,weapon,2 if alert else (1 if ready else 0),dt)
 	for route in routes:bus_tick(route,dt)
