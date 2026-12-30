@@ -3,6 +3,23 @@ const MeshPack=preload("res://modpack.gd")
 const BASE=Vector2(527,405)
 const STOPS=[Vector2(46,5.75),Vector2(238,5.75),Vector2(334,5.75),Vector2(334,-197.75),Vector2(238,-197.75),Vector2(46,-197.75)]
 const WAY=[Vector2(-5.75,5.75),STOPS[0],STOPS[1],STOPS[2],Vector2(389.75,5.75),Vector2(389.75,-197.75),STOPS[3],STOPS[4],STOPS[5],Vector2(-5.75,-197.75)]
+const STATIONS=[["Морской сквер","Южный пляж","Маячная","Солнечная","Театральная","Центральная"],["Парусная","Песчаная","Восточный пляж","Каштановая","Садовая","Площадь Мира"]]
+const ACROSS=[["Южная наб.","Мостовая ул.","Театральная ул.","Сиреневая ул.","ул. Капитанов","Лесная ул.","Северная ул.","Полярная ул.","Западное шоссе"],["Лазурная наб.","ул. Строителей","Садовая ул.","Курортный пр.","Берёзовая ул.","Озёрная ул.","Восточная ул.","Сосновая ул.","Восточное шоссе"]]
+const ALONG=[["Тихий пер.","ул. Рыбаков","Портовая ул.","Медицинская ул.","Почтовая ул.","Центральная ул.","Парковая ул.","Кленовая ул.","Солнечная ул.","Маячная ул.","Кольцевая ул."],["Акациевая ул.","Речная ул.","Ореховая ул.","ул. Геологов","Школьная ул.","пр. Мира","Парусная ул.","Янтарная ул.","Песчаная ул.","Каштановая ул.","Скальная ул."]]
+func place(p):
+	if g.flight.metric(p)<1.:return "Космодром"
+	if p.y>25.:return "Открытое море"
+	if p.y>9.:return "Южная наб." if p.x<720 else "Лазурная наб."
+	if p.y< -768.:return "Северный перевал" if p.x<960 else "Высоты"
+	if p.x>480. and p.x<960.:
+		if absf(p.y+96)<14.:return "Южный мост"
+		if absf(p.y+576)<14.:return "Северный мост"
+		return "Пролив"
+	var district=int(p.x>=960.)
+	var x=p.x-1440.*district
+	if absf(p.y-snappedf(p.y,96.))<=absf(x-snappedf(x,96.)):
+		return ACROSS[district][clampi(roundi(-p.y/96.),0,8)]
+	return ALONG[district][clampi(5+roundi(x/96.),0,10)]
 var g
 var a
 var patrols=[]
@@ -33,7 +50,7 @@ func _init(game):
 			for j in 4:a.box(Vector3(0,.54,.11*j),Vector3(4.4,.077,.102),Color("cf9461"))
 			for x in [-1.9,1.9]:a.box(Vector3(x,.23,.17),Vector3(.1,.53,.42),Color("243649"))
 			a.box(Vector3(0,2.56,.84),Vector3(5.3,.55,.13),Color("105177"))
-			a.signboard(Vector3(0,2.56,.76),"А  0"+("1" if home==0 else "2")+"    •    "+str(i+1),Color.WHITE,PI,node,.005)
+			a.signboard(Vector3(0,2.56,.76),"А  0"+("1" if home==0 else "2")+"   •   "+STATIONS[int(home>0)][i],Color.WHITE,PI,node,.005)
 			var part=a.part(node)
 			part.visibility_range_end=156.
 		var bus=Node3D.new()

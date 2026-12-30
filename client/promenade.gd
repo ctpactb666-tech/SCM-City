@@ -8,11 +8,7 @@ var g
 var work=0.
 var spray_mesh
 var drops=[]
-var dog
-var legs=[]
-var tail
-var adopted=false
-var gait=0.
+var pets
 var emit_time=0.
 
 static func landscape(a):
@@ -28,7 +24,10 @@ static func landscape(a):
 			var p=base+Vector3(side*21,.11,z)
 			a.box(p,Vector3(19,.02,14),Color("79a85c"))
 			for dx in [-7,7]:
-				for dz in [-4,4]:a.tree(p+Vector3(dx,0,dz))
+				for dz in [-4,4]:
+					var root=p+Vector3(dx,0,dz)
+					a.tube(root+Vector3.UP*1.52,.265,3.06,Color("634832"),Basis.IDENTITY,9,.186)
+					a.tree(root+Vector3.UP*1.55,false)
 			a.palm(p,7.)
 			for dx in [-.27,0,.27]:
 				a.box(p+Vector3(dx-side*10,.46,0),Vector3(.22,.08,4),wood)
@@ -80,7 +79,7 @@ static func landscape(a):
 		for x in [-.94,-.8,.8,.94]:a.tube(b+Vector3(x,1.21,-.57),.31,.11,rail,Basis(Vector3.BACK,PI/2),16)
 func _init(game):
 	g=game
-	adopted=g.settings.get_value("park","pet",false)
+	pets=preload("res://pets.gd").new(game)
 	for c in CENTERS:
 		for shop in [SPA,PET]:
 			var sign=Label3D.new()
@@ -90,7 +89,6 @@ func _init(game):
 			sign.position=g.ground(c+shop-Vector2(0,1.22),3.12)
 			sign.visibility_range_end=90
 			g.add_child(sign)
-	make_dog()
 	var spray=MultiMeshInstance3D.new()
 	spray_mesh=MultiMesh.new()
 	spray_mesh.transform_format=MultiMesh.TRANSFORM_3D
@@ -164,15 +162,10 @@ func command(key):
 		work=.001
 	elif key=="rest":
 		g.hp=100
-		g.weather.hour=8.
-		g.weather.command("solar-1")
+		g.weather.rest()
 		g.note("Утро в отеле  •  Здоровье восстановлено")
 	elif key=="pet":
-		adopted=not adopted
-		g.settings.set_value("park","pet",adopted)
-		g.settings.save("user://options.cfg")
-		dog.position=g.ground(g.pos+Vector2(1,1),.12)
-		g.note("Рэй идёт с тобой" if adopted else "Рэй остался в зоомаркете")
+		pets.open()
 func tick(dt,stick):
 	if work<=0:return false
 	if stick.length()>.12 or action()!="gym" or g.hud.fire:
@@ -196,50 +189,8 @@ func pose():
 		var grip=Vector3(.32*x,2.25-g.player.position.y,-.15)
 		g.rig.solve(sk,space.affine_inverse(),side,grip,Vector3.UP,Vector3.FORWARD,1.)
 		g.art.turn_bone(sk,side+"Leg",Vector3.RIGHT,-.45-.43*lift)
-func make_dog():
-	dog=Node3D.new()
-	g.add_child(dog)
-	var a=g.art
-	var fur=Color("bd7031")
-	var sock=Color("fff1d2")
-	var dark=Color("382723")
-	a.blob(Vector3(0,.39,0),Vector3(.146,.19,.33),fur)
-	a.blob(Vector3(0,.45,-.21),Vector3(.17,.22,.16),sock)
-	a.blob(Vector3(0,.64,-.29),Vector3(.17,.17,.17),fur)
-	a.blob(Vector3(0,.6,-.435),Vector3(.11,.076,.114),sock)
-	a.blob(Vector3(0,.627,-.53),Vector3(.052,.031,.038),dark)
-	for s in [-1,1]:
-		a.blob(Vector3(s*.079,.69,-.433),Vector3.ONE*.025,dark)
-		a.tube(Vector3(s*.096,.808,-.255),.079,.219,fur,Basis(Vector3.BACK,-s*.245),9,.011)
-	a.part(dog)
-	for z in [-.21,.21]:
-		for s in [-1,1]:
-			a.blob(Vector3(0,-.116,0),Vector3(.057,.163,.068),fur)
-			a.blob(Vector3(0,-.28,-.022),Vector3(.053,.06,.076),sock)
-			legs.append(a.part(dog,Vector3(.093*s,.339,z)))
-	a.link(Vector3.ZERO,Vector3(0,.23,.18),.046,fur)
-	a.blob(Vector3(0,.23,.18),Vector3(.045,.067,.067),sock)
-	tail=a.part(dog,Vector3(0,.42,.252))
-	dog.hide()
-func follow(dt):
-	var i=index(g.pos)
-	dog.visible=g.v<0 and not (g.inside or g.online or g.shore.swimming or g.club.active or g.house>=0 or g.on_wheel) and (adopted or i>=0)
-	if not dog.visible:return
-	var target=g.pos-g.forward(g.facing)*1.13+g.forward(g.facing+PI*.5)*.8 if adopted else CENTERS[i]+PET+Vector2(1.7,0)
-	var pt=Vector2(dog.position.x,dog.position.z)
-	var dist=pt.distance_to(target)
-	var p=pt.move_toward(target,dt*minf(8.7,dist*4.)) if adopted and dist<9. else target
-	if not g.legal(p):
-		if dist>9.:dog.hide()
-		return
-	dog.position=g.ground(p,.12+g.art.road_height(p)+g.shore.elevation(p))
-	if dist>.15:dog.rotation.y=-pt.angle_to_point(target)-PI/2
-	if not adopted:dog.rotation.y=PI+sin(g.clock)*.35
-	gait+=minf(18.,dist*12.)*dt
-	for j in 4:legs[j].rotation.x=sin(gait)*minf(.63,dist)*(-1 if j in [1,2] else 1)
-	tail.rotation.z=sin(g.clock*12.)*.66
 func spray(dt):
-	follow(dt)
+	pets.follow(dt)
 	if g.v in g.CARS and g.pos.y>20. and g.pos.y<30. and absf(g.speed)>.29:
 		emit_time=minf(.1,emit_time+dt)
 		var amount=floori(emit_time*48.)

@@ -29,7 +29,7 @@ func _init(game):
 	noise.fractal_type=FastNoiseLite.FRACTAL_RIDGED
 	coast()
 	winter()
-	setting=g.settings.get_value("user","season",-1)
+	setting=-1
 	set_season()
 	for i in 12:
 		var b=Node3D.new()

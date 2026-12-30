@@ -2,7 +2,7 @@ extends RefCounted
 const PORT=Vector2(600,370)
 const PAD=Vector2(484,370)
 const FIELD=[Vector2(-288,-824),Vector2(1536,-824),Vector2(673,370),Vector2(42,-1665)]
-const NAMES=["Марина","Восточный","Космодром","Перевал"]
+const NAMES=["Западный","Восточный","Космодром","Перевал"]
 const LON=[-1.6,-3.82,-5.75,-2.61]
 const LAT=[.38,-.24,.08,.71]
 var bearing=0.

@@ -316,7 +316,7 @@ func frame(dt):
 		a.turn_bone(sk,s+"UpLeg",Vector3.RIGHT,amplitude*sin(cycle))
 		a.turn_bone(sk,s+"Leg",Vector3.RIGHT,.29+.23*cos(cycle))
 		a.turn_bone(sk,s+"Foot",Vector3.RIGHT,.93-.17*sin(cycle-.58))
-		a.turn_bone(sk,s+"Arm",Vector3.RIGHT,-2.62 if s=="Right" and g.kit[7] else -1.32-.97*sin(shift+g.clock*2.9))
+		if not gun and not carrying:preload("res://swim.gd").arms(sk,space,s,-1. if j==0 else 1.,fposmod(kick/TAU,1.),effort,1.)
 		if carrying:
 			var hand=Vector3((j-.5)*.906,.686,-.368)
 			g.rig.solve(sk,inv,s,hand,Vector3.UP,Vector3.RIGHT*(1. if j else -1.),1.)

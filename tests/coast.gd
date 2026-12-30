@@ -98,6 +98,12 @@ func run():
 		assert(g.hp<100)
 		d.at=Vector3.RIGHT*4.
 		hud.trigger("climb")
+		assert(g.shore.climb.active)
+		for frame in 340:
+			g.drive(.05,Vector2.ZERO)
+			g.animate(.05)
+			if not g.shore.climb.active:break
+		assert(g.v>=0 and g.blue.seated)
 		assert(not d.active and m.seated)
 	assert(g.read_profile(g.profile_code())[17]==g.kit)
 	g.home()

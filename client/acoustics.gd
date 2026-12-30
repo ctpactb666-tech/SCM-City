@@ -13,13 +13,13 @@ var previous_swim=false
 func _init(game):
 	g=game
 	for id in ["step1","step2","lock"]:clips[id]=load("res://audio/"+id+".ogg")
-	for id in ["road","skid","wash","rotor","wind","thrust","pump","heat","cabin"]:
+	for id in ["road","skid","wash","rotor","wind","thrust","pump","heat","cabin","gale"]:
 		var voice=AudioStreamPlayer.new()
 		var wav=load("res://models/fx_%s.wav"%id)
 		wav.loop_mode=AudioStreamWAV.LOOP_FORWARD
 		wav.loop_end=roundi(wav.get_length()*wav.mix_rate)
 		voice.stream=wav
-		voice.bus="Drive0" if id in ["road","skid"] else ("Marine" if id=="wash" else "Flight")
+		voice.bus="Drive0" if id in ["road","skid"] else ("Marine" if id=="wash" else "Master" if id=="gale" else "Flight")
 		voice.volume_db=-72.
 		g.add_child(voice)
 		loops[id]=voice

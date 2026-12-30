@@ -258,6 +258,8 @@ uniform bool night=false;
 uniform vec2 wake_center;
 uniform vec2 heading;
 uniform float thrust;
+uniform vec2 swimming;
+uniform vec3 vortex;
 varying vec3 pos;
 uniform sampler2D ripples : repeat_enable, filter_linear_mipmap;
 float noise21(vec2 p){
@@ -316,12 +318,30 @@ void fragment(){
  float x=abs(dot(diff,vec2(-heading.y,heading.x)));
  float rail=abs(x-.78-max(back,0.)*.29);
  float wake=thrust*smoothstep(-1.,3.,back)*(1.-smoothstep(5.,26.,back))*(1.-smoothstep(.03,1.8,rail)+.58*(1.-smoothstep(1.,3.,x)));
+ if(swimming.x>.001 && dot(diff,diff)<12.0){
+  // Two arcs radiate from the hand entry and a short trail spreads at the feet.
+  float cycle=fract(swimming.y+.76);
+  float span=.19+cycle*.86;
+  float ring=length(vec2(x-.43,back+1.45))+.043*(c-.5);
+  float entry=(1.-smoothstep(.0,.067,abs(ring-span)))*(1.-cycle);
+  float glide=abs(x-.24-max(back+1.27,0.)*.25+.058*(b-.5));
+  float bow=(1.-smoothstep(.018,.21,glide))*smoothstep(-1.72,-1.15,back)*(1.-smoothstep(-.82,1.3,back));
+  float kick=length(vec2(x-.19,back+.23))+.09*(b-.5);
+  float ripple=1.-smoothstep(.0,.125,abs(kick-.15-.94*fract(swimming.y+.33)));
+  wake+=swimming.x*(entry*.63+bow*.54+.24*ripple);
+ }
  float edge=shoal+(.74*sin(.31*u.x+t*1.62)+.62*(a-.5))*wind;
  float wash=sin(1.05*edge+1.62*t+1.2*a);
  float lace=(1.-smoothstep(.12,1.85,abs(edge)))*(.72+.61*b);
  float foam=lace+smoothstep(.56,.99,wash)*(1.-smoothstep(.7,12.,shoal))*(.36+.56*c);
  float cap=smoothstep(.43,1.13,(pos.y+.43-level)/max(.001,amplitude));
  foam+=cap*smoothstep(.07,.88,amplitude)*(.43+.61*b);
+ if(vortex.z>.01){
+  vec2 rel=u-vortex.xy;
+  float radius=length(rel);
+  float curl=sin(atan(rel.y,rel.x+.0001)*5.+1.1*radius+6.*t+a*3.);
+  foam+=vortex.z*(1.-smoothstep(8.,45.,radius))*(.81+.42*curl+.38*c);
+ }
  water=mix(water,vec3(.11,.23,.27),overcast*.58);
  water=mix(water,vec3(.87,.98,1.),clamp((wake+wind*foam)*smoothstep(.35,1.36,.63*a+b+c*.7),0.,.94));
  water+=.08*rainfall*smoothstep(.69,.95,c)*near_factor;
@@ -568,9 +588,8 @@ func person(k=0,look=[0,0,0,0],fitting=false):
 	return parent
 func turn_bone(sk,bone,x,angle):
 	var i=sk.find_bone("mixamorig_"+bone)
-	var t=sk.get_bone_global_pose(i)
-	t.basis=Basis(x,angle)*t.basis
-	sk.set_bone_global_pose(i,t)
+	var axis=sk.get_bone_global_pose(sk.get_bone_parent(i)).basis.orthonormalized().inverse()*x
+	sk.set_bone_pose_rotation(i,(Quaternion(axis.normalized(),angle)*sk.get_bone_pose_rotation(i)).normalized())
 
 var exhibits=[]
 var showroom_shell
@@ -623,7 +642,7 @@ func studio():
 func freighter(kind):
 	return preload("res://shipping.gd").build(self,kind)
 
-func tree(p):
+func tree(p,planter=true):
 	var bark=Color("694d38")
 	tube(p+Vector3.UP*1.72,.23,3.54,bark,Basis.IDENTITY,8,.115)
 	for i in 6:
@@ -634,7 +653,7 @@ func tree(p):
 		blob(p+d,Vector3(1.91,1.67,1.73),c,7)
 		blob(p+d+rot*Vector3(.88,.52,.65),Vector3(1.08,1.13,.97),c.lightened(.045),6)
 	blob(p+Vector3(0,6.17,0),Vector3(2.2,1.88,2.1),Color("729e48"),8)
-	box(p+Vector3.UP*.11,Vector3(2.61,.14,2.46),Color("918673"))
+	if planter:box(p+Vector3.UP*.11,Vector3(2.61,.14,2.46),Color("918673"))
 	box(p+Vector3.UP*.18,Vector3(2.38,.05,2.17),Color("5e553c"))
 
 func boulevard():
@@ -1028,7 +1047,7 @@ func crossing(z):
 		box(p+Vector3.UP*9.4,Vector3(.57,3.18,13.4),white)
 		box(p+Vector3.UP*9.4,Vector3(.6,2.97,13.14),Color("08685d"))
 		signboard(p+Vector3(-.34,9.4,0),"↑   ЛАЗУРНЫЙ",white,-PI/2)
-		signboard(p+Vector3(.34,9.4,0),"↑   МАРИНА",white,PI/2)
+		signboard(p+Vector3(.34,9.4,0),"↑   ПРИМОРСКИЙ",white,PI/2,null,.026)
 	part(scene)
 func cord(x):
 	return 4.+minf(x-480,960-x)*.285 if absf(x-720)>120 else 5.+33.*pow((x-720.)/120.,2.)
@@ -1182,7 +1201,7 @@ func facility(p,index):
 	var ink=Color("26344a")
 	var stripe=Color("175899") if index else Color("11a59f")
 	var wall=Color("aec3cd") if index else Color("ebf6f1")
-	var nameplate="ПОЛИЦИЯ   02" if index else "БОЛЬНИЦА"
+	var nameplate="ПОЛИЦИЯ   02" if index else "БОЛЬНИЦА № 1"
 	box(p+Vector3.UP*.1,Vector3(24,.14,24),Color("8799a6"))
 	box(p+Vector3(0,2.4,-9),Vector3(22,4.8,.26),wall)
 	box(p+Vector3(0,2.34,-8.81),Vector3(22,1.58,.18),stripe)

@@ -24,6 +24,8 @@ def save(name,x,dur=None):
  else:x=np.tanh(.26*x/x.std())
  write(out/('fx_'+name+'.wav'),rate,(x*30000).astype('<i2'))
 def build():
+ global t,w
+ original=t,w
  road=noise([(60,0),(130,.94),(370,.68),(1300,.24),(4350,.025),(8700,0)])
  rush=noise([(45,.1),(210,1),(470,.53),(980,.12),(3250,0)])
  save('road',road*(.85+.08*np.cos(5*w))+.28*band(870))
@@ -45,4 +47,14 @@ def build():
  for i,(base,fall) in enumerate([(216,21),(142,14),(267,29)]):
   blast=hit(base,fall)+.64*hit(base*2.7,fall*2)+.84*hit(2350,92)+.47*hit(5020,126)
   save('shot'+str(i),blast+.28*np.roll(blast,1445)+.13*np.roll(blast,2738)+.22*hit(1046,58,.094)+.29*hit(311,7,.055),.79)
+ # Eleven seconds, periodic modulation and independent low/high air layers.
+ t=np.arange(rate*11)/rate
+ w=2*np.pi*t
+ gust=.73+.18*np.sin(w*3/11)+.09*np.cos(w*8/11)+.09*band(1.7)
+ howl=noise([(115,0),(190,1),(225,.26),(310,0)])+.51*noise([(400,0),(463,1),(514,0)])
+ rumble=noise([(28,0),(55,1),(103,.72),(165,.04),(260,0)])
+ air=noise([(150,0),(350,1),(800,.5),(2300,.17),(7200,0)])
+ save('gale',rumble*.8+howl*gust**3*.49+air*gust*.58+band(2000)*.09*gust**2)
+ save('crack',hit(140,12)+.73*hit(80,4,.075)+.76*hit(1100,32)+.49*hit(3700,59)+.38*hit(580,9,.16)+.34*hit(153,4,.43),2.3)
+ t,w=original
 if __name__=='__main__':build()

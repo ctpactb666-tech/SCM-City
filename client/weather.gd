@@ -3,23 +3,25 @@ extends RefCounted
 # Amplitude (m), cloud cover and precipitation. One phase for hulls and shader.
 const NAMES=["Штиль","Бриз","Дождь","Гроза","Шторм"]
 const STATES=[Vector3(.007,.03,0),Vector3(.18,.13,0),Vector3(.34,.66,.55),Vector3(.59,.87,.82),Vector3(1.,1.,1.)]
-const NEXT=[[1],[0,2,2],[1,3],[2,4],[3,2]]
+# Fair spells can last well into the next day. Storms dissipate into rain or breeze.
+const NEXT=[[1,1,1,2,3,4],[0,0,2,2,3,4],[0,1,1,3,4],[2,2,1,4],[2,1,1]]
+const HOURS=[Vector2(7,28),Vector2(4,23),Vector2(2,12),Vector2(1,7),Vector2(6,19)]
 const CYCLE=1200.
 const TIDAL_PERIOD=420.
 var g
 var clock=0.
 var hour=10.
-var mode=-1
-var light=-1
+var day=1
 var current=1
 var weather=STATES[1]
-var changing=95.
+var remaining=8.
 var tide=0.
 var volume=80
 var flashes=true
 var flash=0.
 var next_bolt=7.
 var thunder=-1.
+var strike_range=0.
 var breathing=0.
 var dusk_mix=0.
 var dark_mix=0.
@@ -31,11 +33,9 @@ func _init(game):
 	g=game
 	rng.randomize()
 	var s=g.settings
-	mode=clampi(s.get_value("sea","mode",-1),-1,4)
-	light=clampi(s.get_value("sea","light",2 if g.night else 1 if g.evening else -1),-1,2)
 	volume=clampi(s.get_value("sea","volume",80),0,100)
 	flashes=s.get_value("sea","flashes",true)
-	current=mode if mode>=0 else 1
+	remaining=rng.randf_range(5.,16.)
 	weather=STATES[current]
 	for id in ["deep","surf","swell","rain","thunder","breath","birds"]:
 		var v=AudioStreamPlayer.new()
@@ -59,45 +59,71 @@ func _init(game):
 	dusk_mix=float(g.evening)
 	sea_state()
 	for i in g.ships.size():preload("res://shipping.gd").travel(g,self,i,0.)
+func store(cfg):
+	g.funnel.store(cfg)
+	for k in ["day","hour","clock","current","weather","remaining"]:
+		cfg.set_value("sky",k,get(k))
+func restore(cfg):
+	if cfg.has_section("sky"):
+		g.funnel.eye=cfg.get_value("sky","eye",Vector2.ZERO)
+		day=maxi(1,cfg.get_value("sky","day",1))
+		hour=fposmod(cfg.get_value("sky","hour",10.),24.)
+		clock=maxf(0.,cfg.get_value("sky","clock",0.))
+		current=clampi(cfg.get_value("sky","current",1),0,4)
+		remaining=clampf(cfg.get_value("sky","remaining",8.),.001,28.)
+		weather=cfg.get_value("sky","weather",STATES[current])
+	light_clock(0.)
+	sea_state()
 func command(k):
 	if k=="climate":
 		g.hud.panel(k)
 		return
-	if k.begins_with("front"):
-		mode=int(k.trim_prefix("front"))
-		current=mode if mode>=0 else 1
-		changing=93.
-		next_bolt=4.
-		thunder=-1.
-	elif k.begins_with("solar"):
-		light=int(k.trim_prefix("solar"))
-		light_clock(0.)
-	elif k=="bolts":flashes=not flashes
-	else:volume=clampi(volume+(10 if k=="sea+" else -10),0,100)
-	for key in ["mode","light","volume","flashes"]:g.settings.set_value("sea",key,get(key))
+	if k=="bolts":flashes=not flashes
+	elif k in ["sea+","sea-"]:volume=clampi(volume+(10 if k=="sea+" else -10),0,100)
+	else:return
+	for key in ["volume","flashes"]:g.settings.set_value("sea",key,get(key))
 	g.settings.save("user://options.cfg")
 func draw(h,x,y):
-	h.label(x,y+21,"Море и погода",24)
-	h.label(x+263,y+21,"%02d:%02d    ·    %s    ·    %s"%[int(hour),int(hour*60)%60,NAMES[current],"Прилив" if cos(clock*TAU/TIDAL_PERIOD)>0 else "Отлив"],18,h.MINT,433)
-	for i in 6:
-		h.button("front"+str(i-1),x+i%3*232,y+46+int(i/3)*63,224,55,"Авто" if i==0 else NAMES[i-1],h.MINT if mode==i-1 else Color("203852"),h.INK if mode==i-1 else h.ICE)
-	h.label(x,y+199,"Время суток",19)
-	for i in 4:
-		h.button("solar"+str(i-1),x+174*i,y+214,166,55,["Авто","День","Закат","Ночь"][i],h.MINT if light==i-1 else Color("203852"),h.INK if light==i-1 else h.ICE)
-	h.label(x,y+315,"Звуки моря и погоды",20)
-	h.button("sea-",x+338,y+280,94,52,"−")
-	h.label(x+434,y+315,str(volume)+"%",21,h.MINT,151)
-	h.button("sea+",x+593,y+280,94,52,"+")
+	h.label(x,y+21,"Погода в городе",24)
+	h.label(x,y+98,"День %d    ·    %02d:%02d    ·    %s"%[day,int(hour),int(hour*60)%60,NAMES[current]],28,h.MINT)
+	h.label(x,y+164,"Рассвет в 06:00    ·    "+("Прилив" if cos(clock*TAU/TIDAL_PERIOD)>0 else "Отлив"),20)
+	h.label(x,y+277,"Звуки моря и погоды",20)
+	h.button("sea-",x+338,y+240,94,58,"−")
+	h.label(x+434,y+277,str(volume)+"%",21,h.MINT,151)
+	h.button("sea+",x+593,y+240,94,58,"+")
 	h.button("bolts",x,y+354,330,56,"Вспышки  ·  "+("Вкл" if flashes else "Выкл"))
 	h.button("menu",x+350,y+354,336,56,"Назад")
-func light_clock(dt):
-	hour=fposmod(hour+24.*dt/CYCLE,24.) if light<0 else [13.,18.5,23.][light]
+func update_sky():
 	var night=hour<5.4 or hour>=20.
 	var dusk=not night and (hour<7.2 or hour>17.4)
 	if night!=g.night or dusk!=g.evening:
 		g.night=night
 		g.evening=dusk
 		g.evening_light()
+	dark_mix=1.-smoothstep(5.,6.65,hour)*(1.-smoothstep(18.25,20.65,hour))
+	dusk_mix=maxf(1.-smoothstep(.0,1.52,absf(hour-6.)),1.-smoothstep(.0,1.72,absf(hour-18.7)))
+func light_clock(dt):
+	var hours=dt*24./CYCLE
+	clock+=dt
+	day+=floori((hour+hours)/24.)
+	hour=fposmod(hour+hours,24.)
+	while hours>0.:
+		var step=minf(remaining,hours)
+		weather=weather.move_toward(STATES[current],step*1.35)
+		hours-=step
+		remaining-=step
+		if remaining<=0.:
+			var choices=NEXT[current]
+			current=choices[rng.randi_range(0,choices.size()-1)]
+			if g.funnel:g.funnel.eye=Vector2.ZERO
+			remaining=rng.randf_range(HOURS[current].x,HOURS[current].y)
+			next_bolt=rng.randf_range(2.,11.)
+	if not g.blue.sea.water:update_sky()
+func rest():
+	var until_morning=8.-hour
+	if until_morning<=0.:until_morning+=24.
+	light_clock(until_morning*CYCLE/24.)
+	sea_state()
 func wave(p):
 	var z=p.y
 	var h=.6*sin(.43*z+clock*1.58+sin(.18*p.x))+.27*sin(.32*p.x+.17*z-clock*1.23)+.4*sin(.146*z-.083*p.x+clock*.95)
@@ -138,13 +164,17 @@ func soundscape(dt,under):
 	var green=g.park and g.park.index(p)>=0
 	var birds=.0 if g.night or p.y>7 or wet>0. else (.24 if green else .105)
 	fx.mix("birds",surface*birds*(1.-smoothstep(.0,.38,weather.z))*(1.-smoothstep(3.,16.,absf(g.speed))))
-	fx.mix("rain",surface*weather.z*.52,.97)
+	var near=g.funnel.proximity
+	var gust=.76+.13*sin(.96*clock)+.11*sin(2.42*clock)
+	var gale=smoothstep(.22,.96,wind)
+	fx.mix("gale",surface*(.25*gale+.64*near)*gust,.76+.34*near+.07*sin(1.7*clock))
+	fx.mix("rain",surface*weather.z*(.44+.18*near),.95+.13*near)
 	fx.mix("deep",gain*.63 if under else 0.,.9)
 	var scuba=g.blue.sea.active and g.kit[6]>0
 	breathing-=dt
 	for key in ["breath","thunder"]:
 		var v=fx.loops[key]
-		var level=gain*(.43 if key=="breath" and under and scuba else .76 if key=="thunder" and not under else .0)
+		var level=gain*(.43 if key=="breath" and under and scuba else lerpf(.86,.43,smoothstep(80.,600.,strike_range)) if key=="thunder" and not under else .0)
 		if level<=0.:
 			v.stop()
 			continue
@@ -154,21 +184,17 @@ func soundscape(dt,under):
 			v.play()
 			breathing=8./v.pitch_scale+rng.randf_range(.05,.75)
 		if key=="thunder" and thunder>=0. and thunder<=dt:
+			fx.hit("crack",gain*(1.-smoothstep(45.,395.,strike_range))*.62,rng.randf_range(.78,1.08),"Master")
 			v.pitch_scale=rng.randf_range(.81,1.08)
 			v.play()
 	if not under:breathing=0.
-	if thunder>=0.:thunder-=dt
+	if thunder>=0.:thunder=-1. if thunder<=dt else thunder-dt
 func lighting(dt):
 	var env=g.art.env
 	var sky=env.sky.sky_material
 	var sun=g.art.sun
 	var gray=weather.y
-	var night=g.night
-	var dusk=g.evening
-	var fade=dt*(.04 if light<0 else .7)
-	dark_mix=move_toward(dark_mix,float(night),fade)
-	dusk_mix=move_toward(dusk_mix,float(dusk),fade)
-	var shade=Color("8293a4").lerp(Color("202d49"),dark_mix)
+	var shade=Color("8293a4").lerp(Color("202d49"),dark_mix).darkened(weather.z*.30)
 	var flare=flash if flashes else 0.
 	var top=Color("318dce").lerp(Color("392a76"),dusk_mix).lerp(Color("070d20"),dark_mix)
 	var horizon=Color("ffebc8").lerp(Color("ff9343"),dusk_mix).lerp(Color("3a4267"),dark_mix)
@@ -178,11 +204,12 @@ func lighting(dt):
 	env.fog_light_color=Color("82bcdc").lerp(Color("ed9076"),dusk_mix).lerp(Color("111934"),dark_mix).lerp(shade,gray)
 	env.ambient_light_color=Color("d4e4ff").lerp(Color("abb2ef"),dusk_mix).lerp(Color("8aa2d5"),dark_mix)
 	env.ambient_light_energy=lerpf(lerpf(.39,.28,dusk_mix),.21,dark_mix)
-	env.fog_density=(.00052 if g.depot.active and g.depot.index>=7 else .00185)+.005*weather.z
+	env.fog_density=(.00052 if g.depot.active and g.depot.index>=7 else .00185)+.0023*weather.z
 	sun.light_energy=lerpf(.55,.19,dark_mix)*(1.-gray*.74)+flare*.62
 	sun.light_color=Color("fff1d9").lerp(Color("ff9765"),dusk_mix).lerp(Color("abc7ff"),dark_mix)
-	if light<0:sun.rotation_degrees=Vector3(-maxf(8.,sin((hour-6.)*PI/12.)*58.),(hour-12.)*13.,0.)
-	else:sun.rotation_degrees=Vector3(-39,-42,0).lerp(Vector3(-19,-76,0),dusk_mix)
+	# At 06:00 the sun crosses the eastern horizon. The night light follows a lower arc.
+	var arc=sin((hour-6.)*PI/12.)
+	sun.rotation_degrees=Vector3(-maxf(2.,arc*63. if arc>=0. else -arc*32.),(hour-12.)*15.,0.)
 	g.sea.material_override.set_shader_parameter("dusk_mix",dusk_mix)
 	g.sea.material_override.set_shader_parameter("dark_mix",dark_mix)
 	rain.visible=weather.z>.015
@@ -191,27 +218,27 @@ func lighting(dt):
 		rain.material_override.set_shader_parameter("elapsed",clock)
 		rain.material_override.set_shader_parameter("bolt",flare)
 func tick(dt):
+	if g.hud.page in ["","phone"] and not (g.flight.phase or g.depot.active and g.depot.suspended):
+		light_clock(dt)
 	var active=g.hud.page=="" and not g.flight.phase and not g.club.active and not g.inside and g.house<0 and g.intake<0 and not (g.depot.active and g.depot.suspended)
 	if not active:
+		g.funnel.tick(dt,false)
+		if g.hud.page=="phone":
+			sea_state()
+			lighting(dt)
 		rain.hide()
 		for k in ["thunder","breath"]:g.fx.loops[k].stop()
 		return
 	var under=g.blue.sea.water
-	clock+=dt
-	if not under:light_clock(dt)
-	changing-=dt
-	if changing<=0. and mode<0:
-		var options=NEXT[current]
-		current=options[rng.randi_range(0,options.size()-1)]
-		changing=rng.randf_range(70.,146.)
-	weather=weather.move_toward(STATES[current],dt*(.053 if mode<0 else .44))
 	flash=maxf(0.,flash-dt*3.)
 	if weather.z>.69 and current>=3:
 		next_bolt-=dt
 		if next_bolt<=0.:
 			flash=1.
-			thunder=rng.randf_range(.73,3.8)
-			next_bolt=rng.randf_range(13.,31.)
+			strike_range=g.funnel.strike()
+			thunder=maxf(.1,strike_range/343.)
+			next_bolt=rng.randf_range(4.8,11.)*(1.-.4*g.funnel.proximity) if current==4 else rng.randf_range(9.,24.)
+	g.funnel.tick(dt,not under)
 	sea_state()
 	soundscape(dt,under)
 	if not under:lighting(dt)

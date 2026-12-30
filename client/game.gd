@@ -83,7 +83,7 @@ func adapt_view():
 	var ratio=get_viewport().get_visible_rect().size.aspect()
 	cam.keep_aspect=Camera3D.KEEP_WIDTH if ratio<1. else Camera3D.KEEP_HEIGHT
 	if hud:
-		if phone:phone.pointer=-99
+		if phone:phone.prefs.finish(phone);phone.pointer=-99
 		hud.bindings.clear()
 		hud.fire=false
 		hud.brake=false
@@ -95,6 +95,8 @@ var fx
 var powertrain
 var ridge
 var weather
+var funnel
+var anchorage
 var moorings=[]
 var phone
 var beach
@@ -130,6 +132,7 @@ func _ready():
 	add_child(player)
 	for k in TITLES.size():
 		var obj=art.vehicle(k)
+		if is_boat(k):preload("res://boarding.gd").fit(art,obj,k)
 		add_child(obj)
 		obj.hide()
 		fleet.append(obj)
@@ -203,8 +206,8 @@ func _ready():
 	flight=preload("res://expedition.gd").new(self)
 	shore=preload("res://shore.gd").new(self)
 	radio=preload("res://radio.gd").new(self)
-	night=settings.get_value("user","night",false)
-	evening=settings.get_value("user","evening",false)
+	night=false
+	evening=false
 	evening_light()
 	nick=settings.get_value("user","nick",nick)
 	muted=settings.get_value("user","mute",false)
@@ -212,6 +215,8 @@ func _ready():
 	controls=preload("res://controls.gd").new(self)
 	fx=preload("res://acoustics.gd").new(self)
 	weather=preload("res://weather.gd").new(self)
+	funnel=preload("res://waterspout.gd").new(self)
+	anchorage=preload("res://anchorage.gd").new(self)
 	weather.moorings=moorings
 	park=preload("res://promenade.gd").new(self)
 	depot=preload("res://depot.gd").new(self)
@@ -267,14 +272,18 @@ func note(s):
 	message=s
 	msg_time=2.8
 func save_game():
+	if funnel and (funnel.trapped or shore.climb.active):return
 	if depot and depot.active:return
 	if online or ws!=null or (test and not testing_save) or "--capture" in OS.get_cmdline_user_args():return
 	var cfg=ConfigFile.new()
 	for k in ["pos","facing","yaw","cash","own","step","laps","v","last_car","hp","job","stage","timer","records","completed","kills","inside","closet","outfit","guns","weapon","armor","cans","tanks","avatar","house","residence","properties","tour","kit","intake","penalty","cause","face"]:
 		cfg.set_value("city",k,get(k))
 	phone.store(cfg)
+	cfg.set_value("city","pets",park.pets.inventory())
 	flight.store(cfg)
 	shore.store(cfg)
+	weather.store(cfg)
+	cfg.set_value("sky","temporary_boat",anchorage.taken)
 	var path=progress_file()
 	if cfg.save(path+".tmp")!=OK or DirAccess.rename_absolute(path+".tmp",path)!=OK:
 		note("Не удалось сохранить игру. Проверь свободное место")
@@ -325,7 +334,10 @@ func restore():
 	set_vehicle(cfg.get_value("city","v",-1))
 	flight.resume_pad(cfg)
 	phone.load_state(cfg)
+	park.pets.restore(cfg.get_value("city","pets",[[0],0 if settings.get_value("park","pet",false) else -1]))
 	shore.restore(cfg)
+	weather.restore(cfg)
+	anchorage.restore(cfg)
 	yaw=cfg.get_value("city","yaw",facing)
 	hp_list.fill(3)
 	cooldown.fill(0.)
@@ -348,7 +360,7 @@ func _notification(what):
 	if what==NOTIFICATION_APPLICATION_PAUSED or what==NOTIFICATION_WM_CLOSE_REQUEST:
 		if powertrain:powertrain.stop()
 		if radio:radio.disconnect_audio()
-		if hud and hud.page=="phone":phone.pointer=-99
+		if hud and hud.page=="phone":phone.prefs.finish(phone);phone.pointer=-99
 		if hud and hud.page=="" and not online:hud.panel("resume" if club.active or blue.sea.active else "menu")
 		save_game()
 	if what==NOTIFICATION_WM_GO_BACK_REQUEST and hud:
@@ -481,6 +493,7 @@ func exit_point(center,az,width=2.,length=3.35):
 			if ok:return p
 	return null
 func legal(p):
+	if anchorage and is_boat(v) and anchorage.blocked(p,art.HULL[v][1]+.5):return false
 	if (is_boat(v) or shore.swimming) and preload("res://shipping.gd").obstructed(self,p):return false
 	if streets and not streets.clear(p,v>=0):return false
 	if shore.swimming and p.y>=18. and (p.y<200 or flight.metric(p)>.95):return true
@@ -636,6 +649,7 @@ func animate(dt):
 	flight.world.frame(clock)
 	if hp<=0 and intake<0:admit(false,"Травма")
 	blue.pier_tick()
+	anchorage.update()
 	if v<0:
 		player.position=ground(pos,(.295 if house>=0 else .11 if inside or pos.y>8 or (absf(pos.x-snappedf(pos.x,96))>8 and absf(pos.y-snappedf(pos.y,96))>8) else .013)+jump)
 		driving_time+=dt*maxf(0,speed)*1.95
@@ -686,6 +700,7 @@ func animate(dt):
 		lights.rotation=Vector3(-.14,-facing,0)
 
 	sea.material_override.set_shader_parameter("wake_center",pos)
+	sea.material_override.set_shader_parameter("swimming",Vector2(shore.power if shore.afloat() and shore.depth<.32 else .0,shore.phase))
 	sea.material_override.set_shader_parameter("heading",forward(facing))
 	sea.material_override.set_shader_parameter("thrust",clampf(speed*.083,0.,1.) if is_boat(v) else 0.)
 	sea.position=Vector3(pos.x,-.43,pos.y)
@@ -745,6 +760,9 @@ func street_tick(dt):
 		traffic[i].position.y+=art.road_height(ahead)
 		traffic[i].rotation.x=art.incline(ahead,along)
 func update_camera(dt):
+	if shore.climb.active:
+		shore.climb.camera(self,dt)
+		return
 	if ridge.preview and house>=6:
 		ridge.facade(dt)
 		return
@@ -759,7 +777,11 @@ func update_camera(dt):
 		view_pitch-=clampf(ridge.north.slope(pos,yaw),-.31,.31)*.92
 	var view=ground(forward(yaw))*cos(view_pitch)-Vector3.UP*sin(view_pitch)
 	if shore.swimming:
-		focus.y=.04+shore.splash*2.-shore.depth if shore.afloat() else player.position.y+1.53
+		var buoy=smoothstep(1.02,1.47,shore.bottom(pos))
+		if shore.splash>.0:buoy=1.
+		focus.y=lerpf(player.position.y+1.53,-.16+shore.splash*2.-shore.depth,buoy)
+		focus+=ground(forward(facing))*.66*buoy*shore.power
+		dist=lerpf(dist,3.54,buoy)
 		if shore.depth>.33:
 			cam.position=focus-view*3.4
 			if shore.shelf:
@@ -966,12 +988,17 @@ func _process(delta):
 		hud.queue_redraw()
 		return
 	if hud.page=="phone":phone.raise_hand(dt)
+	if hud.page=="pets":park.pets.frame(dt)
 	if hud.page=="shop":
 		show_model(delta)
 		if gallery_tab==2:model.get_meta("ap").advance(delta)
 	if hud.page!="" and not online and not ws:
 		powertrain.stop()
 		if engine.playing:engine.stop()
+		hud.queue_redraw()
+		return
+	if funnel.trapped:
+		funnel.lift(minf(delta,.1))
 		hud.queue_redraw()
 		return
 	clock+=delta
@@ -1237,7 +1264,7 @@ const POINTS=[
 	[0,1,4,7],
 	[Vector2(0,37),Vector2(-351,180),Vector2(10,394),Vector2(410,219),Vector2(97,38)]]
 const TASKS=[
-	["Забери посылку у Marina","Отвези в западный квартал","Заедь на северный склад","Восточные башни","Доставка в City Motors"],
+	["Забери посылку у автосалона","Отвези в западный квартал","Заедь на северный склад","Восточные башни","Доставка в City Motors"],
 	["Сбей дрон над набережной","Сбей дрон у перекрёстка","Сбей дрон в деловом центре","Защити пристань"],
 	["Сядь в лодку у причала","Подбери первый контейнер","Подбери второй контейнер","Подбери третий контейнер","Верни груз в порт"]]
 var job=-1
@@ -1390,13 +1417,13 @@ func evening_light():
 
 # A portable solo profile has no server credentials and stores no executable objects.
 func profile_code():
-	var data=[cash,own,step,laps,records,completed,kills,closet,outfit,guns,weapon,armor,cans,tanks,avatar,properties,residence,kit,face]
+	var data=[cash,own,step,laps,records,completed,kills,closet,outfit,guns,weapon,armor,cans,tanks,avatar,properties,residence,kit,face,park.pets.inventory()]
 	return "SCM1-"+Marshalls.utf8_to_base64(JSON.stringify(data))
 
 func read_profile(code):
 	if not code.begins_with("SCM1-") or code.length()>1024:return []
 	var data=JSON.parse_string(Marshalls.base64_to_utf8(code.substr(5)))
-	if not data is Array or data.size() not in [7,9,14,17,18,19]:return []
+	if not data is Array or data.size() not in [7,9,14,17,18,19,20]:return []
 	for i in [0,6]:
 		if not profile_number(data[i],2147483647):return []
 		data[i]=int(data[i])
@@ -1455,12 +1482,16 @@ func read_profile(code):
 			data[17][i]=int(data[17][i])
 		if data[17][0] and not (data[17][0]&(1<<data[17][1])):return []
 	else:data.append(EMPTY_KIT.duplicate())
-	if data.size()==19:
+	if data.size()>=19:
 		if not data[18] is Array or data[18].size()!=3:return []
 		for i in 3:
 			if not profile_number(data[18][i],[3,portrait.HAIR.size()-1,7][i]):return []
 			data[18][i]=int(data[18][i])
 	else:data.append([0,0,0])
+	if data.size()==20:
+		data[19]=park.pets.checked(data[19])
+		if not data[19]:return []
+	else:data.append([[0],-1])
 	return data
 
 func unique_count(a):
@@ -1491,6 +1522,7 @@ func load_profile(data):
 	residence=data[16]
 	kit=data[17]
 	face=data[18]
+	park.pets.restore(data[19] if data.size()>19 else [[0],-1])
 	if blue.chosen not in own:blue.chosen=3
 	tour=-1
 	change_clothes()
@@ -1789,7 +1821,7 @@ const FULL=[100.,100.,100.,100.,100.,100.,100.,100.,100.,100.,100.,100.,100.,100
 const AVATARS=[0,4,5,6,1,2,3,7]
 const HEROES=["Иван","Мия","Карлос","Анна","Эмма","Андре","Лев","Джеймс"]
 const PLOTS=[64,-128,1024,1216,1408,1696,1088, 1168, 1248, 1328, 1408, 1488, 1568, 1648, 1728, 1808,254,68,-235,180,249,-148]
-const HOMES=["Общежитие","Квартира • Марина","Дача «Янтарь»","Вилла «Волна»","Шале «Сосны»","Вилла «Маяк»","Скайлайн", "Монте", "Атриум", "Ривьера", "Санторини", "Оникс", "Солярис", "Верона", "Горизонт", "Альта","Сосновый бор","Тихая долина","Гранит","Кедровый склон","Облака","Вершина"]
+const HOMES=["Общежитие","Квартира • Центральная","Дача «Янтарь»","Вилла «Волна»","Шале «Сосны»","Вилла «Маяк»","Скайлайн", "Монте", "Атриум", "Ривьера", "Санторини", "Оникс", "Солярис", "Верона", "Горизонт", "Альта","Сосновый бор","Тихая долина","Гранит","Кедровый склон","Облака","Вершина"]
 const VALUES=[0,3200,5900,9800,7600,14500,50000000, 50000000, 50000000, 50000000, 50000000, 50000000, 50000000, 50000000, 50000000, 50000000,42000,89000,165000,310000,650000,1200000]
 const WIDTH=[5.,7.,8.,9.,8.,10.,10.0, 11.0, 12.0, 11.0, 10.0, 10.0, 11.0, 12.0, 11.0, 10.0,7.,8.,8.,9.,9.,10.]
 const TOUR=[Vector2(0,-96),Vector2(480,-96),Vector2(960,-96),Vector2(1248,-96),Vector2(1248,-576),Vector2(960,-576),Vector2(480,-576),Vector2(0,-576),Vector2.ZERO]

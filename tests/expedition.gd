@@ -164,6 +164,12 @@ func run():
 		assert(d.step==i+1 and not d.carrying)
 	assert(g.cash==money+4600)
 	h.trigger("climb")
+	assert(g.shore.climb.active)
+	for frame in 340:
+		g.drive(.05,Vector2.ZERO)
+		g.animate(.05)
+		if not g.shore.climb.active:break
+	assert(g.v>=0 and g.blue.seated)
 	assert(not d.active)
 	var old_avatar=g.avatar
 	for k in g.AVATARS.size():
@@ -342,6 +348,7 @@ func run():
 	check_pass(g,h)
 	check_sea(g,h)
 	check_park(g,h)
+	check_ocean(g,h)
 	print("EXPEDITION_OK")
 	quit()
 
@@ -368,15 +375,16 @@ func check_city(g,h):
 	print("DETAIL_OK")
 	h.panel("menu")
 	h.trigger("settings")
-	h.trigger("credits")
-	assert(h.page=="credits")
+	assert(h.page=="phone" and g.phone.app=="settings")
+	g.phone.launch("credits")
+	assert(h.page=="phone" and g.phone.app=="credits")
 	assert(d.credits.BOOK.size()>=20)
 	for i in d.credits.BOOK.size():
 		assert(d.credits.index==i and d.credits.BOOK[i].size()==6)
-		h.trigger("refNext")
+		g.phone.launch("refNext")
 	assert(d.credits.index==0)
-	h.trigger("refBack")
-	assert(h.page=="settings")
+	g.phone.launch("navBack")
+	assert(h.page=="phone" and g.phone.app=="settings")
 	g.home()
 	print("CREDITS_OK")
 	for j in d.available:
@@ -507,7 +515,7 @@ func check_sea(g,h):
 	g.home()
 	var weather=g.weather
 	weather.volume=80
-	weather.mode=0
+	weather.remaining=9.
 	weather.current=0
 	weather.weather=weather.STATES[0]
 	g.pos=Vector2(12.,23.)
@@ -527,7 +535,21 @@ func check_sea(g,h):
 	g.fx.tick(.05)
 	assert(g.fx.targets.rain==0. and g.fx.targets.deep>0.)
 	g.blue.sea.set_water(false)
-	weather.light=-1
+	weather.rng.seed=879
+	var visited={}
+	for k in 160:
+		weather.light_clock(weather.remaining*weather.CYCLE/24.+.01)
+		visited[weather.current]=true
+		assert(weather.remaining>0. and weather.remaining<=28.)
+		if weather.current==4:assert(weather.remaining>5.99)
+	assert(visited.size()==5)
+	var day=weather.day
+	weather.hour=23.99
+	weather.light_clock(1.)
+	assert(weather.day==day+1 and weather.hour<.1)
+	weather.rest()
+	assert(absf(weather.hour-8.)<.01 and not g.night)
+	print("AUTOMATIC_WEATHER_OK")
 	weather.hour=19.99
 	weather.light_clock(1.)
 	assert(g.night)
@@ -547,7 +569,22 @@ func check_sea(g,h):
 	ph.touch(4,at-Vector2(123,0),false)
 	assert(ph.sheet==1 and ph.pointer==-99)
 	ph.launch("climate")
-	assert(h.page=="climate" and not ph.device.visible and g.cam.near>.07)
+	assert(h.page=="phone" and ph.app=="climate" and ph.device.visible)
+	ph.launch("navHome")
+	ph.launch("settings")
+	ph.launch("graphics")
+	var quality=g.controls.value[3]
+	ph.launch("quality1")
+	assert(g.controls.value[3]==1 and h.page=="phone" and ph.device.visible)
+	ph.launch("quality"+str(quality))
+	ph.launch("navBack")
+	assert(ph.app=="settings")
+	ph.launch("navRecent")
+	assert(ph.app=="recent" and "settings" in ph.recent)
+	ph.launch("navHome")
+	assert(ph.app=="" and h.page=="phone")
+	ph.launch("navBack")
+	assert(h.page=="" and not ph.device.visible and g.cam.near>.07)
 	h.panel("")
 	print("WEATHER_PHONE_OK")
 
@@ -603,8 +640,132 @@ func check_park(g,h):
 	for i in 162:g.drive(.05,Vector2.ZERO)
 	assert(g.park.work==0. and g.hp==80)
 	g.pos=g.park.CENTERS[0]+g.park.PET
-	var original=g.park.adopted
+	var pets=g.park.pets
+	g.cash=3500
 	h.trigger("pet")
-	assert(g.park.adopted!=original)
-	h.trigger("pet")
+	assert(h.page=="pets")
+	for i in 5:
+		pets.select(i)
+		pets.frame(.03)
+		assert(pets.sample.limbs.size()==4 and pets.sample.ears.size()==2)
+	h.trigger("petSlot1")
+	h.trigger("petTake")
+	assert(g.cash==3500 and pets.confirmed)
+	h.trigger("petTake")
+	assert(g.cash==300 and pets.active==1 and h.page=="")
+	var copy=g.read_profile(g.profile_code())
+	assert(copy[19]==[[0,1],1])
+	assert(pets.checked([[0,1,1],1]).is_empty() and pets.checked([[0],3]).is_empty())
+	g.testing_save=true
+	g.save_game()
+	pets.equip(-1)
+	g.restore()
+	g.testing_save=false
+	assert(pets.active==1 and g.cash==300)
+	h.trigger("pets")
+	h.trigger("petSlot2")
+	h.trigger("petTake")
+	assert(g.cash==300 and not pets.feedback.is_empty())
+	h.trigger("petSlot1")
+	h.trigger("petTake")
+	assert(g.cash==300 and pets.active==1)
+	h.trigger("pets")
+	h.trigger("petLeave")
+	assert(pets.active==-1 and pets.owned==[0,1])
+	g.home()
+	g.shore.enter()
+	g.pos=Vector2(45,42)
+	g.yaw=PI
+	g.facing=PI
+	for i in 52:
+		g.drive(.04,Vector2.UP)
+		g.animate(.04)
+		var sk=g.player.get_meta("sk")
+		var space=g.player.global_transform.affine_inverse()*sk.global_transform
+		var left=space*sk.get_bone_global_pose(g.rig.joint(sk,"LeftHand")).origin
+		var right=space*sk.get_bone_global_pose(g.rig.joint(sk,"RightHand")).origin
+		assert(left.is_finite() and right.is_finite() and absf(left.y-right.y)<.12 and left.x<right.x)
+	print("PETS_AND_BREASTSTROKE_OK")
 	print("PARK_AND_WADING_OK")
+
+func check_ocean(g,h):
+	var a=g.anchorage
+	g.home()
+	var w=g.weather
+	w.current=1
+	w.weather=w.STATES[1]
+	var sh=g.shore
+	sh.enter()
+	var owned=g.own.duplicate()
+	for i in [1,0]:
+		g.pos=a.SITES[i]+Vector2(3.55,0).rotated(-a.HEADINGS[i])
+		assert(a.nearby()==i)
+		h.trigger("takeYacht")
+		if i==1:
+			h.trigger("helmYacht")
+			assert(h.page=="" and a.taken<0 and g.v<0)
+			continue
+		assert(h.page=="start_yacht")
+		h.trigger("helmYacht")
+		assert(g.v<0)
+		for j in 3:
+			for n in 4-a.rings[j]:h.trigger("ring"+str(j))
+		h.trigger("helmYacht")
+		assert(sh.climb.active and sh.climb.ladder)
+		for j in 260:
+			g.drive(.05,Vector2.ZERO)
+			g.animate(.05)
+			if not sh.climb.active:break
+		assert(g.v==5 and g.own==owned and not a.hulls[i].visible)
+	for k in [3,4,8,9,11,12,13]:
+		g.home()
+		g.pos=Vector2(0,104)
+		g.set_vehicle(k)
+		h.trigger("exit")
+		for j in 18:g.drive(.05,Vector2.ZERO)
+		h.trigger("reboard")
+		assert(sh.climb.active)
+		for j in 280:
+			g.drive(.05,Vector2.ZERO)
+			g.animate(.05)
+			assert(g.player.position.is_finite())
+			var sk=g.player.get_meta("sk")
+			for bone in ["LeftHand","RightHand","LeftFoot","RightFoot"]:
+				var limb=sk.get_bone_global_pose(g.rig.joint(sk,bone))
+				assert(limb.is_finite() and limb.origin.length()<3. and limb.basis.x.length()<1.25)
+			if not sh.climb.active:break
+		assert(g.v==k)
+	print("BOARDING_AND_SECURITY_OK")
+	g.home()
+	g.set_vehicle(3)
+	var f=g.funnel
+	w.current=4
+	w.weather=w.STATES[4]
+	w.remaining=12.
+	w.next_bolt=0.
+	f.eye=Vector2(88,245)
+	f.tick(.05,true)
+	g.pos=f.center+Vector2(65,0)
+	w.tick(.05)
+	assert(w.thunder>0. and f.column.visible and f.bolt.visible and f.drift.x<0.)
+	var slow=f.drift.length()
+	g.pos=f.center+Vector2(22,0)
+	w.tick(.05)
+	assert(f.drift.length()>slow)
+	g.pos=f.center+Vector2(11,0)
+	w.tick(.05)
+	assert(f.trapped and g.v==-1)
+	for i in 45:f.lift(.05)
+	assert(g.player.position.y>10.)
+	for i in 51:
+		if f.trapped:f.lift(.05)
+	assert(g.intake==0 and g.hp==100 and g.pos==g.SERVICES[0] and g.cause=="Морской смерч")
+	g.release()
+	g.pos=f.center
+	sh.enter()
+	w.tick(.05)
+	assert(f.trapped)
+	f.lift(5.)
+	assert(g.intake==0)
+	g.release()
+	print("STORM_RESCUE_OK")

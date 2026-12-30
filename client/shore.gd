@@ -3,6 +3,8 @@ extends RefCounted
 const RAD=Vector2(213,103)
 const CURB=6.0
 var g
+var phase=0.
+var power=0.
 var swimming=false # Includes the wading zone
 var depth=0.
 var breath=24.
@@ -42,6 +44,7 @@ func enter():
 	g.hud.action=""
 	g.aiming=false
 
+var climb=preload("res://boarding.gd").new()
 var anchor=-1
 var at=Vector2.ZERO
 var heading=0.
@@ -56,6 +59,9 @@ var launch_from=Vector2.ZERO
 func _init(game):
 	g=game
 func reset():
+	climb.cancel()
+	power=0.
+	phase=0.
 	if swimming:submerge(false)
 	depth=0.
 	breath=24.
@@ -154,7 +160,10 @@ func leave():
 	splash=.72
 	g.save_game()
 func near():
-	return anchor>=0 and g.pos.distance_to(at)<radius(at,anchor,heading)+4.2 and splash<=0
+	if anchor<0 or splash>0. or climb.active:return false
+	var delta=(g.pos-at).rotated(heading).abs()
+	var h=g.art.HULL[anchor]
+	return delta.x<h[1]+3. and delta.y<h[0]*.5+3.4
 func board():
 	if not near() or push>0 or depth>.4:return
 	if not afloat() and distance(at)<radius(at,anchor,heading)+1.7:
@@ -162,7 +171,22 @@ func board():
 		push=1.
 		g.facing=atan2(at.x-g.pos.x,g.pos.y-at.y)
 		return
-	helm()
+	if afloat():climb.begin(g)
+	else:helm()
+func from_dive():
+	var k=g.v
+	var offset=g.blue.sea.at
+	var rel=Vector2(offset.x,offset.z).rotated(g.facing)
+	at=g.pos
+	heading=g.facing
+	g.set_vehicle(-1)
+	anchor=k
+	enter()
+	park()
+	var h=g.art.HULL[k]
+	if absf(rel.y)<h[0]*.5+.64 and absf(rel.x)<h[1]+.55:rel.x=(h[1]+.55)*(-1 if rel.x<0 else 1)
+	g.pos=at+rel.rotated(-heading)
+	climb.begin(g,true)
 func helm():
 	var k=anchor
 	g.pos=at
@@ -171,13 +195,23 @@ func helm():
 	g.hud.panel("")
 	g.save_game()
 func tick(dt,stick):
+	if climb.active:
+		climb.tick(g,dt)
+		return
 	if push>0:
 		push=maxf(0.,push-dt)
 		at=launch_from+normal(launch_from)*(1.-smoothstep(0.,.77,push))*3.2
 		if push<=0:helm()
 		return
 	var dir=g.forward(g.yaw)*(-stick.y)+g.forward(g.yaw+PI/2)*stick.x
-	g.speed=dir.length()*(3.65 if afloat() else 2.8)
+	var strength=clampf(dir.length(),0.,1.)
+	power=lerpf(power,strength,1.-exp(-dt*5.4))
+	var pace=.47+.27*power
+	var before=phase
+	phase=fposmod(phase+dt*pace,1.)
+	if afloat() and power>.32 and depth<.2 and before<.29 and phase>=.29:g.fx.hit("splash",.145*power,1.08,"Marine")
+	var thrust=.84+.26*sin(TAU*(phase-.11))+.41*sin(TAU*(phase-.53))**8
+	g.speed=strength*lerpf(2.8,2.38*thrust,smoothstep(1.05,1.74,bottom(g.pos)))
 	if splash>0:
 		splash=maxf(0.,splash-dt)
 		g.pos=origin.lerp(aim,1.-splash/.72)
@@ -201,7 +235,7 @@ func tick(dt,stick):
 		var rel=p-g.phone.point()
 		var dir_car=g.forward(-g.fleet[g.parked].rotation.y)
 		if absf(rel.dot(dir_car))<2.32 and absf(rel.cross(dir_car))<1.15:p=g.pos
-	if depth<3. and preload("res://shipping.gd").obstructed(g,p):p=g.pos
+	if depth<3. and (g.anchorage.blocked(p,.32) or preload("res://shipping.gd").obstructed(g,p)):p=g.pos
 	var b=bottom(p)
 	var buttons=g.hud.bindings.values()
 	var lift=float("down" in buttons or Input.is_key_pressed(KEY_Q))-float("up" in buttons or Input.is_key_pressed(KEY_E))
@@ -223,21 +257,37 @@ func tick(dt,stick):
 		g.save_game()
 func frame(dt):
 	if anchor>=0:park()
+	if climb.active and climb.path.is_empty():
+		climb.pose(g)
+		return
 	if not swimming and push<=0:return
 	var p=g.player
 	var sk=p.get_meta("sk")
 	if push>0:
 		for s in ["Left","Right"]:g.art.turn_bone(sk,s+"Arm",Vector3.RIGHT,-1.62*sin(push*PI))
 		return
-	if not afloat():
-		p.rotation.x=0.
-		p.position.y=-.43-distance(g.pos)*.145
-		return
 	var u=splash/.72
-	var stroke=g.clock*(5.2 if g.speed>.01 else 2.3)
-	var flat=lerpf(.51,1.34,maxf(smoothstep(0.,2.,g.speed),smoothstep(0.,.5,depth)))
-	p.rotation.x=-flat*(1.-u)
-	p.position.y=lerpf(-.264-1.6*cos(flat)-depth,.61,u)+1.14*sin(u*PI)+.061*sin(stroke)+g.weather.wave(g.pos)*(1.-smoothstep(.0,1.3,depth))*(1.-u)
+	var d=bottom(g.pos)
+	var blend=1. if splash>0. else smoothstep(1.02,1.47,d)
+	var lift=sin(PI*smoothstep(.145,.65,phase))**2*power
+	var under=smoothstep(.02,.85,depth)
+	var reach=maxf(power,.89*under)
+	var flat=lerpf(.29,1.385,reach)-.245*lift*(1.-under)
+	var angle=flat*(1.-u)*blend
+	p.rotation.x=-angle
+	var wave=g.weather.wave(g.pos)*(1.-smoothstep(.0,1.3,depth))
+	var surface=-.43+wave
+	var standing=-.43-distance(g.pos)*.145
+	var space=p.global_transform.affine_inverse()*sk.global_transform
+	var shoulder=(space*sk.get_bone_global_pose(g.rig.joint(sk,"LeftArm")).origin).y
+	# Keep the shoulders at water level throughout the pitch change.
+	var level=surface-.052+.113*lift-.035*(1.-power)+.019*sin(TAU*phase)-depth
+	p.position.y=lerpf(standing,level-shoulder*cos(angle),blend)
+	p.position.y=lerpf(p.position.y,.61,u)+1.14*sin(u*PI)
+	if blend>0.:
+		preload("res://swim.gd").stroke(sk,space,phase,power,blend*(1.-u))
+		g.art.turn_bone(sk,"Neck",Vector3.RIGHT,-angle*(.26-.16*under))
+		g.art.turn_bone(sk,"Head",Vector3.RIGHT,-angle*(.46-.31*under)-lift*.15)
 	if depth>.33:
 		for i in shoal.size():
 			var a=g.clock*.34+i*2.35
@@ -247,12 +297,6 @@ func frame(dt):
 			fish.rotation.y=a-PI*.5
 			fish.get_meta("tail").rotation.y=.43*sin(g.clock*5.7+i)
 			fish.visible=bottom(g.pos+offset)>-fish.position.y
-	for s in ["Left","Right"]:
-		var cycle=stroke+(PI if s=="Left" else 0.)
-		g.art.turn_bone(sk,s+"Arm",Vector3.RIGHT,-1.83+1.35*sin(cycle))
-		g.art.turn_bone(sk,s+"ForeArm",Vector3.RIGHT,-.65-.5*cos(cycle))
-		g.art.turn_bone(sk,s+"UpLeg",Vector3.RIGHT,.32*sin(cycle))
-	g.art.turn_bone(sk,"Head",Vector3.RIGHT,flat*.81)
 func elevation(p):
 	if p.y>200:return -.71*clampf((g.flight.metric(p)-.965)/.035,0.,1.)
 	if p.y>24.:return -.52-(p.y-24.)*.145

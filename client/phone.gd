@@ -14,12 +14,38 @@ var start=0
 var tracked=false
 var why=""
 var opened=0.
+var prefs=preload("res://phone_settings.gd").new()
+var history=[]
+var recent=[]
+func describe(k):
+	for entries in PAGES:
+		for item in entries:
+			if item[0]==k:return [item[1],item[2]]
+	return {"settings":["Настройки","4d748b"],"depot":["Техника","536691"],"menu":["Меню","387781"]}.get(k,["Город","426378"])
+func remember(k):
+	if k=="recent":return
+	recent.erase(k)
+	recent.push_front(k)
+	if recent.size()>6:recent.pop_back()
+func navigate(k):
+	prefs.finish(self)
+	prefs.tracks.clear()
+	prefs.copy=[]
+	prefs.message=""
+	app=k
+	slide=0.
+	refresh()
+func panel_app(k):
+	if g.hud.page!="phone":open()
+	if g.hud.page=="phone":launch(k)
+
 func _init(game):
 	g=game
 func eligible():
 	return g.v<0 and not g.inside and not g.online and not g.ws and not g.on_wheel and not g.club.active and g.intake<0 and not g.flight.phase and not g.shore.swimming and g.house<0 and g.jump<.02
 func open(garage=false):
 	if not eligible():return
+	history.clear()
 	cars.clear()
 	for k in g.CARS:
 		if k in g.own:cars.append(k)
@@ -220,12 +246,23 @@ func icon(h,p,k):
 		h.ring(wheel,6,Color("a5b2bf"),2.6)
 		h.draw_circle(wheel,2,PALE)
 func paint(h):
+	contents(h)
+	# Android navigation strip, with separated full finger-width targets.
+	h.draw_rect(Rect2(0,599,410,63),Color("08151f"))
+	h.buttons["navBack"]=Rect2(0,599,137,63)
+	h.buttons["navHome"]=Rect2(137,599,136,63)
+	h.buttons["navRecent"]=Rect2(273,599,137,63)
+	h.draw_polyline(PackedVector2Array([Vector2(74,619),Vector2(63,630),Vector2(74,641)]),PALE,3.8,true)
+	h.ring(Vector2(205,630),10.7,PALE,3.4)
+	for j in 3:h.draw_line(Vector2(332+j*9,621),Vector2(332+j*9,639),PALE,3.4,true)
+func contents(h):
 	var w=410.
 	var x=0.
 	var y=0.
 	h.draw_rect(Rect2(0,0,w,662),INK)
 	if app!="garage":
-		launcher(h)
+		if app=="":launcher(h)
+		else:prefs.draw(h,self)
 		return
 	h.rect(x+9,y+9,w-18,154,Color("14354a"),39)
 	h.rect(x+9,y+119,w-18,60,Color("14354a"),0)
@@ -239,7 +276,7 @@ func paint(h):
 	h.label(x+32,y+157,"Мои автомобили   •   %d"%cars.size(),17,MUTED)
 	for i in range(start,mini(start+3,cars.size())):
 		var k=cars[i]
-		var sy=y+190+(i-start)*87
+		var sy=y+184+(i-start)*82
 		var active=k==selected
 		h.buttons["my_car"+str(k)]=Rect2(x+23,sy,364,79)
 		h.rect(x+23,sy,364,79,Color("193948") if active else Color("132638"),17,MINT if active else Color("254050"))
@@ -249,16 +286,16 @@ func paint(h):
 	if cars.size()>3:h.button("car_page",x+202,y+127,174,45,"Дальше  ›" if not start else "‹  Назад",Color("215165"),PALE,17)
 	elif cars.size()==1:
 		h.label(x+30,y+343,"Пополнить гараж можно",18,MUTED,350)
-		h.button("shop",x+59,y+365,292,57,"Открыть автосалон",Color("213a4b"),MINT,18)
+		h.button("shop",x+59,y+361,292,57,"Открыть автосалон",Color("213a4b"),MINT,18)
 	var lot=g.ridge.lot_at(g.pos)
 	var info="Гараж виллы  •  "+g.HOMES[lot] if lot>=6 and lot in g.properties else "Доставка рядом  •  Бесплатно"
 	if g.parked>=0:
 		info=g.TITLES[g.parked]+"  •  %d м"%ceili(point().distance_to(g.pos))
-		h.button("find_car",x+23,y+499,176,53,"Показать",Color("20364a"),PALE,18)
-		h.button("stash",x+207,y+499,180,53,"В гараж",Color("20364a"),PALE,18)
-	h.label(x+15,y+481,why if why else info,17,h.WARM if why else MUTED,380)
+		h.button("find_car",x+23,y+475,176,50,"Показать",Color("20364a"),PALE,18)
+		h.button("stash",x+207,y+475,180,50,"В гараж",Color("20364a"),PALE,18)
+	h.label(x+15,y+464,why if why else info,17,h.WARM if why else MUTED,380)
 	var near_car=selected==g.parked and close_enough()
-	h.button("pickup" if near_car else "deliver_car",x+23,y+562,364,64,"Сесть за руль" if near_car else "Вызвать • "+g.TITLES[selected],MINT,INK,21)
+	h.button("pickup" if near_car else "deliver_car",x+23,y+532,364,59,"Сесть за руль" if near_car else "Вызвать • "+g.TITLES[selected],MINT,INK,21)
 	h.rect(x+133,y+638,144,5,PALE,4)
 
 # The launcher and garage render on one physical touchscreen. Inputs use its local UVs.
@@ -266,7 +303,7 @@ const GLASS=Vector2(.084,.145)
 const PX=Vector2(410,662)
 const PAGES=[
 	[["garage","Гараж","3180e6"],["shop","Автосалон","df603d"],["store1","Яхты","1baba5"],["store2","Одежда","a060d6"],["store3","Оружие","53687c"],["store4","Снаряжение","209370"],["store5","Рыбалка","1687ae"],["homes","Жильё","ca8c36"],["gesture","Жесты","c54c85"]],
-	[["jobs","Работа","3787cf"],["map","Карта","218a7b"],["climate","Погода","477ed5"],["beach","Пляж","d39130"],["island","Космопорт","8850ce"],["north","Перевал","309794"],["dive","Погружение","146494"],["backup","Прогресс","476588"],["settings","Настройки","526375"]]]
+	[["jobs","Работа","3787cf"],["map","Карта","218a7b"],["climate","Погода","477ed5"],["beach","Пляж","d39130"],["island","Космопорт","8850ce"],["north","Перевал","309794"],["dive","Погружение","146494"],["backup","Прогресс","476588"],["pets","Питомцы","a066ce"]]]
 var device
 var display
 var screen
@@ -316,6 +353,7 @@ func build():
 	device.add_child(glass)
 func lower():
 	if not device or not memory:return
+	prefs.finish(self)
 	device.hide()
 	display.render_target_update_mode=SubViewport.UPDATE_DISABLED
 	g.cam.global_transform=memory[0]
@@ -400,11 +438,12 @@ func pixel(pt):
 	var hit=p-ray*p.z/ray.z
 	return (Vector2(hit.x,-hit.y)/GLASS+Vector2.ONE*.5)*PX
 func back():
-	if app!="":app="";refresh()
+	if app!="":navigate(history.pop_back() if history else "")
 	else:g.hud.panel("")
 func drag(i,p):
 	if pointer!=i:return
 	motion=pixel(p)-origin
+	if prefs.current>=0:prefs.change(self,origin.x+motion.x);return
 	if app=="":slide=clampf(motion.x,-410.,410.)
 func touch(i,pt,on):
 	if opened<.72:return
@@ -414,10 +453,12 @@ func touch(i,pt,on):
 		pointer=i
 		origin=p
 		motion=Vector2.ZERO
+		prefs.begin(self,p)
 	elif pointer==i:
 		refresh()
 		drag(i,pt)
 		pointer=-99
+		if prefs.current>=0:prefs.finish(self);return
 		if not Rect2(Vector2.ZERO,PX).has_point(origin):
 			if motion.length()<22.:back()
 			return
@@ -425,25 +466,45 @@ func touch(i,pt,on):
 			if app=="":
 				sheet=1-sheet
 				slide-=signf(slide)*410.
-			elif cars.size()>3:cmd("car_page")
+			elif app=="garage" and cars.size()>3:cmd("car_page")
 			else:back()
 			return
 		if motion.length()>32.:return
-		if p.y>627:back();return
+		if p.y>=599. and origin.y>=599.:
+			launch("navBack" if p.x<137 else "navHome" if p.x<273 else "navRecent")
+			return
 		for k in screen.buttons:
 			if screen.buttons[k].has_point(p) and screen.buttons[k].has_point(origin):
 				launch(k)
 				return
 func launch(k):
 	refresh()
-	if k=="home":back()
-	elif k=="garage":
-		if cars:app="garage"
-		else:g.hud.trigger("shop")
-	elif k=="next":sheet=1-sheet;slide=410.
+	if k in ["home","navBack"]:back();return
+	if k=="navHome":
+		history.clear()
+		navigate("")
+		return
+	if k=="navRecent":
+		if app=="recent":back()
+		else:
+			if app!="":history.append(app)
+			navigate("recent")
+		return
+	if prefs.command(self,k):return
+	if app=="recent":history.clear()
+	if app=="settings" and k in prefs.SECTIONS:
+		history.append("settings")
+		navigate(k)
+		return
+	if k in ["settings","climate","backup","garage"]:
+		remember(k)
+		navigate(k)
+		return
+	if k=="next":sheet=1-sheet;slide=410.
 	elif app=="garage" and k!="shop":cmd(k)
 	elif k=="close":g.hud.panel("")
 	else:
+		remember(k)
 		g.hud.panel("")
 		if k=="dive":g.hud.trigger("scuba")
 		else:g.hud.trigger(k)
@@ -468,13 +529,17 @@ func launcher(h):
 			h.rect(x-37,y-37,74,74,Color(data[2]),21,Color("ffffff56"))
 			glyph(h,Vector2(x,y),j*9+i)
 			h.label(x-65,y+63,data[1],18,PALE,130)
-	h.button("next",115,477,180,51,"",Color("ffffff0b"))
+	h.button("next",115,477,180,49,"",Color("ffffff0b"))
 	for j in 2:h.draw_circle(Vector2(192+j*26,502),6,MINT if sheet==j else MUTED)
-	h.button("map",16,545,119,63,"Карта",Color("26465c"),PALE,20)
-	h.button("menu",145,545,119,63,"Меню",Color("26465c"),PALE,20)
-	h.button("close",274,545,119,63,"Убрать",MINT,INK,19)
+	h.button("settings",16,532,119,58,"Настройки",Color("26465c"),PALE,17)
+	h.button("menu",145,532,119,58,"Меню",Color("26465c"),PALE,20)
+	h.button("close",274,532,119,58,"Убрать",MINT,INK,19)
 	h.rect(137,637,136,6,PALE,3)
 func glyph(h,p,k):
+	if k==17:
+		h.draw_circle(p+Vector2(0,8),12,PALE)
+		for j in 4:h.draw_circle(p+Vector2(-17+j*11.3,-7 if j in [0,3] else -16),5.3,PALE)
+		return
 	var paths=[
 		"-21,17 -21,-6 0,-20 21,-6 21,17 13,17 13,-3 -13,-3 -13,17 -21,17",
 		"-21,10 -21,-3 -15,-6 -10,-16 10,-16 15,-6 21,-3 21,10 -21,10|-15,-6 15,-6|-14,10 -14,16|14,10 14,16",
