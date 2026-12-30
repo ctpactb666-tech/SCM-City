@@ -891,40 +891,8 @@ func bulb_material(hex):
 		cache[id]=m
 	return cache[id]
 
-func sidearm(k):
-	var node=Node3D.new()
-	var black=Color("191f28")
-	var steel=Color("536175")
-	var grip=[Color("35373b"),Color("303840"),Color("625c48")][k]
-	var l=[.208,.68,.51][k]
-	box(Vector3(0,.037,.044-l*.5),Vector3(.051,.062,l),steel,Basis.IDENTITY,.89)
-	box(Vector3(0,-.045,.009),Vector3(.044,.144,.065),grip,Basis(Vector3.RIGHT,-.18))
-	box(Vector3(0,-.021,-.054),Vector3(.026,.015,.083),black)
-	for i in 7:
-		box(Vector3(0,.04,.021-.008*i),Vector3(.054,.036,.004),black)
-		box(Vector3(0,-.025-i*.013,.005+.002*i),Vector3(.046,.004,.067),black)
-	link(Vector3(0,.043,-l+.06),Vector3(0,.043,-l-.03),.018,black,16)
-	box(Vector3(0,.076,-l+.055),Vector3(.011,.022,.021),black)
-	if k>0:
-		box(Vector3(0,.022,.19),Vector3(.052,.085,.31),grip,Basis(Vector3.RIGHT,.12))
-		box(Vector3(0,-.002,.345),Vector3(.06,.148,.031),black)
-		box(Vector3(0,-.073,-.147),Vector3(.042,.19,.077),black,Basis(Vector3.RIGHT,.16))
-		box(Vector3(0,.018,-l*.66),Vector3(.068,.084,.24),grip)
-		for i in 10:box(Vector3(0,.001,-l*.66-.094+i*.021),Vector3(.07,.058,.006),black)
-		link(Vector3(0,.115,-.04),Vector3(0,.115,-.212),.034,black,16)
-		link(Vector3(0,.115,-.21),Vector3(0,.115,-.22),.027,Color("368bb3"),16)
-		box(Vector3(0,.083,-.115),Vector3(.042,.06,.105),black)
-		for j in 17:box(Vector3(0,.072,-.021*j),Vector3(.038,.009,.012),steel)
-		for side in [-1,1]:
-			for j in 7:box(Vector3(.035*side,.041,-l*.66-.082+j*.027),Vector3(.004,.02,.018),Color("0c151c"))
-			box(Vector3(.023*side,-.088,-.156),Vector3(.006,.116,.044),steel,Basis(Vector3.RIGHT,.16))
-			link(Vector3(.032*side,.033,.269),Vector3(.032*side,-.033,.337),.009,steel)
-		for j in 4:tube(Vector3(0,.044,-l+.013*j),.023,.008,steel,Basis(Vector3.RIGHT,PI*.5),14)
-		box(Vector3(0,.014,.366),Vector3(.064,.151,.02),Color("111820"))
-	link(Vector3(0,-.021,-.08),Vector3(0,-.048,-.066),.005,steel)
-	link(Vector3(0,-.048,-.066),Vector3(0,-.048,0),.005,black)
-	part(node)
-	return node
+func sidearm(k,display=false):
+	return preload("res://arsenal.gd").new().build(self,k,display)
 
 func archipelago(plots,titles):
 	for x in range(-480,1920,96):

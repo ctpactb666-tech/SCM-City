@@ -2,7 +2,7 @@ extends RefCounted
 
 # Public moorings are world instances, never inventory entries.
 const TYPES=[5,13,13,5]
-const SITES=[Vector2(45,68),Vector2(-81,75),Vector2(201,124),Vector2(1332,79)]
+const SITES=[Vector2(45,86),Vector2(-69,112),Vector2(223,96),Vector2(1332,79)]
 const SECURITY=[false,true,false,true]
 const HEADINGS=[2.92,-2.61,1.9,2.38]
 var g

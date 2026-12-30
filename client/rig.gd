@@ -132,7 +132,7 @@ func sling(body,gun,mode,shoulder):
 			var p=shoulder+Vector3(.112 if i==0 else -.13,.095,-.066)
 			var q=gun.transform*Vector3(0,.04,.22 if i==0 else -.28)
 			piece.transform=Transform3D(Basis.looking_at((q-p).normalized(),Vector3.UP).scaled_local(Vector3(1,1,p.distance_to(q))),p)
-func hold(body,weapon,posture,dt,angle=0.,kick=0.):
+func hold(body,weapon,posture,dt,angle=0.,kick=0.,loading=0.):
 	var gun=body.get_meta("gun")
 	var sk=body.get_meta("sk")
 	var space=body.global_transform.affine_inverse()*sk.global_transform
@@ -149,17 +149,23 @@ func hold(body,weapon,posture,dt,angle=0.,kick=0.):
 	gun.visible=true
 	var pistol=weapon==0
 	var idle=Basis(Vector3.RIGHT,-1.47) if pistol else Basis(Vector3.UP,1.52)*Basis(Vector3.RIGHT,-.94)
-	var ready=Basis(Vector3.UP,.76)*Basis(Vector3.RIGHT,-.41)
+	var ready=Basis(Vector3.UP,.65+.21*loading)*Basis(Vector3.RIGHT,-.38+.5*loading)*Basis(Vector3.FORWARD,.49*loading)
 	var up=Basis(Vector3.RIGHT,clampf(angle+kick*.086,-.72,.59))
 	var hip=space*sk.get_bone_global_pose(joint(sk,"Hips")).origin
 	var p=hip+Vector3(.205,.012,.0) if pistol else shoulder+Vector3(.089,-.23,-.216)
 	var low=shoulder+Vector3(.084,-.18,-.286)
-	var sight=shoulder+Vector3(.076,.056,-.058)+up*Vector3(0,0,(-.454 if pistol else -.29)+kick*.036)
+	var sight=shoulder+Vector3(.083 if pistol else .124,.082 if pistol else .042,-.058)+up*Vector3(0,0,(-.454 if pistol else -.29)+kick*.036)
 	var orient=idle.slerp(ready,grip).slerp(up,aim)
 	var scale=.89 if not pistol else 1.
 	gun.transform=Transform3D(orient.scaled(Vector3.ONE*scale),p.lerp(low,grip).lerp(sight,aim))
 	var rear=Vector3(.021,-.054,.004)
 	var front=Vector3(-.028,-.076,.007) if pistol else Vector3(-.017,-.015,-.335 if weapon==1 else -.306)
+	if loading>0.:
+		var rest=Vector3(-.022,-.129,.016) if pistol else Vector3(-.028,-.113,-.16)
+		front=front.lerp(rest,smoothstep(.15,.83,loading))
+	if aim>.01:
+		g.art.turn_bone(sk,"Neck",Vector3.FORWARD,aim*(.033 if pistol else .108))
+		g.art.turn_bone(sk,"Head",Vector3.RIGHT,aim*(.045 if pistol else .089))
 	var along=(-orient.z+orient.x*.45).normalized()
 	var normal=orient.x if pistol else orient.y
 	if grip>.001:

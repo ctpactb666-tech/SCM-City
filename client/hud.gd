@@ -49,6 +49,12 @@ func input_axis():
 	keys+=Vector2(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)),int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W)))
 	return (keys+joy).limit_length()
 func trigger(key):
+	if key=="pack":
+		g.buy_pack(g.selection)
+		return
+	if key=="reload":
+		g.reload_start()
+		return
 	if key in ["takeYacht","helmYacht","ring0","ring1","ring2"]:
 		g.anchorage.command(key)
 		return
@@ -343,6 +349,7 @@ func _input(e):
 			if e.keycode==KEY_ENTER:trigger("launch")
 			if e.keycode==KEY_SPACE:trigger("jumpout" if g.flight.phase==g.flight.FLY else "open")
 			return
+		if e.keycode==KEY_R and page=="" and g.carry and g.v<0:g.reload_start()
 		if e.keycode==KEY_P and page in ["","phone"]:
 			if page=="phone":panel("")
 			else:trigger("phone")
@@ -659,6 +666,10 @@ func play():
 		if shop_id>=0:button("store"+str(shop_id),w/2-122,h-157,244,64,g.STORES[shop_id],MINT,INK)
 		button("carry",32,231,184,52,"Убрать" if g.carry else g.GEAR[0][g.weapon],INK,MINT,17)
 		if g.carry:
+			if not g.online:
+				var ammo=g.ammo[g.weapon]
+				var count="%s    %d  /  %d"%[g.Arsenal.IDS[g.weapon],ammo[0],ammo[1]]
+				button("reload",32,290,184,48,"Перезарядка…" if g.reload_time>0. else count,INK,WARM if ammo[0]<=4 else ICE,17)
 			var cross=size*.5
 			if g.patrol.victim>=0:ring(cross,21,RED,3.)
 			if g.target>=0:
@@ -886,6 +897,17 @@ func gallery():
 	label(w*.5-200,61,g.STORES[t].to_upper(),23,ICE,400)
 	label(w-295,60,"%d E"%g.cash,22,WARM,140)
 	button("",w-138,21,111,56,"Закрыть",INK,ICE,17)
+	if t==3:
+		var mag=g.ammo[k]
+		var total=mag[0]+mag[1]
+		var count=mini(g.Arsenal.PACK[k],g.Arsenal.LIMIT[k]-total)
+		var price=ceili(float(g.Arsenal.PRICE[k]*count)/g.Arsenal.PACK[k])
+		rect(w-337,117,302,132,Color("081522ed"),18)
+		label(w-318,149,g.Arsenal.CAPTION[k]+"   /   "+g.Arsenal.IDS[k],19,MINT)
+		label(w-318,176,"В магазине %d   ·   Запас %d"%[mag[0],mag[1]] if owned else "В комплекте %d патронов"%(g.Arsenal.SIZE[k]+g.Arsenal.PACK[k]),17,ICE)
+		if owned and count>0:
+			button("pack",w-325,187,278,51,("Купить %d шт.  ·  %d E" if confirm==40+k else "+%d патронов  ·  %d E")%[count,price],WARM if confirm==40+k else MINT,INK,18)
+		else:label(w-318,221,"Боезапас полный" if owned else "Пачка %d шт.  ·  %d E"%[count,price],18,WARM)
 	if wear:
 		button("portrait",w-271,183,233,59,"Внешность",MINT,INK,20)
 		button("hero",w-271,117,233,54,"Герой    "+g.HEROES[g.avatar]+"    ›",INK,MINT,18)

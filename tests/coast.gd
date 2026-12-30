@@ -178,5 +178,53 @@ func run():
 	assert(g.read_profile(g.profile_code())[18]==g.face)
 	DirAccess.remove_absolute(g.progress_file())
 	g.testing_save=false
+	check_stock(g,hud)
 	print("COAST_OK")
 	quit()
+
+func check_stock(g,h):
+	g.home()
+	g.cash=11000
+	g.shop_at(3)
+	for i in 3:
+		g.browse(3,i)
+		if i not in g.guns:
+			h.trigger("pack")
+			assert(g.ammo[i]==[0,0])
+			h.trigger("choose")
+			h.trigger("choose")
+		else:h.trigger("choose")
+		var before=g.ammo.duplicate(true)
+		var money=g.cash
+		h.trigger("pack")
+		assert(before==g.ammo and g.cash==money)
+		h.trigger("pack")
+		assert(g.cash==money-g.Arsenal.PRICE[i])
+		before[i][1]+=g.Arsenal.PACK[i]
+		assert(before==g.ammo and i==g.weapon)
+	var saved=g.read_profile(g.profile_code())
+	assert(saved[20]==g.ammo)
+	for n in [19,20]:
+		var data=saved.slice(0,n)
+		var copy=g.read_profile("SCM1-"+Marshalls.utf8_to_base64(JSON.stringify(data)))
+		assert(copy[20]==g.Arsenal.initial(g.guns))
+	var broken=saved.duplicate(true)
+	broken[20][1][0]=-1
+	assert(g.read_profile("SCM1-"+Marshalls.utf8_to_base64(JSON.stringify(broken))).is_empty())
+	var old=g.ammo[2][1]
+	g.cash=0
+	h.trigger("pack")
+	h.trigger("pack")
+	assert(g.ammo[2][1]==old)
+	g.home()
+	g.ammo[2]=[1,8]
+	g.shot=0.
+	g.shoot()
+	assert(g.ammo[2][0]==0 and g.reload_time>0.)
+	g.reload_tick(2.)
+	assert(g.ammo[2]==[8,0])
+	g.ammo[2]=[0,0]
+	g.shot=0.
+	g.shoot()
+	assert(g.shot==0. and g.ammo[2]==[0,0])
+	print("AMMO_OK")

@@ -276,7 +276,7 @@ func save_game():
 	if depot and depot.active:return
 	if online or ws!=null or (test and not testing_save) or "--capture" in OS.get_cmdline_user_args():return
 	var cfg=ConfigFile.new()
-	for k in ["pos","facing","yaw","cash","own","step","laps","v","last_car","hp","job","stage","timer","records","completed","kills","inside","closet","outfit","guns","weapon","armor","cans","tanks","avatar","house","residence","properties","tour","kit","intake","penalty","cause","face"]:
+	for k in ["pos","facing","yaw","cash","own","step","laps","v","last_car","hp","job","stage","timer","records","completed","kills","inside","closet","outfit","guns","weapon","ammo","armor","cans","tanks","avatar","house","residence","properties","tour","kit","intake","penalty","cause","face"]:
 		cfg.set_value("city",k,get(k))
 	phone.store(cfg)
 	cfg.set_value("city","pets",park.pets.inventory())
@@ -305,6 +305,9 @@ func restore():
 	tour=cfg.get_value("city","tour",-1)
 	guns=cfg.get_value("city","guns",[0])
 	weapon=cfg.get_value("city","weapon",0)
+	ammo=Arsenal.checked(cfg.get_value("city","ammo",[]),guns)
+	if ammo.is_empty():ammo=Arsenal.initial(guns)
+	reload_time=0.
 	cans=cfg.get_value("city","cans",0)
 	armor=cfg.get_value("city","armor",0)
 	tanks=cfg.get_value("city","tanks",FULL.duplicate())
@@ -640,7 +643,9 @@ func pose(body,angle,walk,aim=false,dt=.016):
 	if body==player and body.has_meta("gun"):
 		var visible_gear=not (inside or house>=0 or shore.swimming or on_wheel or intake>=0 or club.active or beach.action>=0 or (park and park.work>0) or flight.phase)
 		if visible_gear:
-			rig.hold(body,weapon,2 if aim else (1 if carry else 0),dt,-pitch,recoil)
+			var loading=reload_time>0. and carry
+			var motion=sin(PI*reload_time/[1.06,1.56,1.38][weapon]) if loading else .0
+			rig.hold(body,weapon,1 if loading else 2 if aim else (1 if carry else 0),dt,-pitch,recoil if not loading else .0,motion)
 		else:
 			body.get_meta("gun").hide()
 			for strap in body.get_meta("webbing",[]):strap.hide()
@@ -822,9 +827,55 @@ func update_camera(dt):
 	elif art.road_height(eye_pt)>0:cam.position.y=maxf(cam.position.y,art.road_height(eye_pt)+1.4)
 	cam.look_at(focus+view*1.5)
 	patrol.aim()
+func buy_pack(i):
+	if online or hud.page!="shop" or gallery_tab!=3 or selection!=i:return
+	if i not in guns:
+		note("Сначала приобрети "+GEAR[0][i])
+		return
+	var count=mini(Arsenal.PACK[i],Arsenal.LIMIT[i]-ammo[i][0]-ammo[i][1])
+	if count<=0:
+		note("Боезапас полный")
+		return
+	var cost=ceili(float(Arsenal.PRICE[i]*count)/Arsenal.PACK[i])
+	if cash<cost:
+		note("Не хватает %d E"%(cost-cash))
+		return
+	if hud.confirm!=40+i:
+		hud.confirm=40+i
+		return
+	hud.confirm=-1
+	ammo[i][1]+=count
+	cash-=cost
+	note("%s   •   +%d патронов"%[Arsenal.IDS[i],count])
+	save_game()
+func reload_start():
+	if reload_time>0. or ammo[weapon][1]<=0 or ammo[weapon][0]>=Arsenal.SIZE[weapon]:return
+	reload_time=[1.06,1.56,1.38][weapon]
+	if not test:fx.hit("lock",.31,1.17)
+func reload_tick(dt):
+	empty_notice=maxf(.0,empty_notice-dt)
+	if reload_time<=0.:return
+	reload_time=maxf(.0,reload_time-dt)
+	if reload_time>0.:return
+	var stock=ammo[weapon]
+	var add=mini(Arsenal.SIZE[weapon]-stock[0],stock[1])
+	stock[0]+=add
+	stock[1]-=add
+	if not test:fx.hit("lock",.35,.86)
 func shoot():
 	if shore.swimming or shore.push>0 or flight.phase or depot.active:return
 	if intake>=0 or inside or on_wheel or club.active or v>=0 or shot>0:return
+	if not online:
+		if reload_time>0.:return
+		if ammo[weapon][0]<=0:
+			if ammo[weapon][1]>0:reload_start()
+			elif empty_notice<=0.:
+				note("Нет патронов %s • телефон → Оружие"%Arsenal.IDS[weapon])
+				empty_notice=3.
+				if not test:fx.hit("lock",.17,1.7)
+			return
+		ammo[weapon][0]-=1
+		if ammo[weapon][0]==0:reload_start()
 	shot=.115 if weapon==2 else .24
 	flash=.041
 	recoil=1.
@@ -832,7 +883,7 @@ func shoot():
 	player.rotation.y=-facing
 	rig.hold(player,weapon,2,.016,-pitch,1.)
 	if not test:fx.hit("shot"+str(weapon),.76,randf_range(.963,1.03))
-	var start=player.get_meta("gun").to_global(Vector3(0,.044,-[.24,.72,.55][weapon]))
+	var start=player.get_meta("gun").to_global(Vector3(0,.044,-[.213,.72,.55][weapon]))
 	var end=cam.position-cam.global_basis.z*65
 	if patrol.victim>=0 and not online:
 		end=walkers[patrol.victim].position+Vector3.UP*1.12
@@ -1005,6 +1056,7 @@ func _process(delta):
 	auto_camera-=dt
 	hurt-=dt
 	shot-=dt
+	reload_tick(dt)
 	flash-=dt
 	beam.visible=flash>0
 	if ws:network()
@@ -1132,7 +1184,7 @@ func self_test():
 	assert(read_profile("not a save").is_empty())
 	assert(read_profile("SCM1-"+Marshalls.utf8_to_base64("[1,[],2]")).is_empty())
 	var profile=read_profile(code)
-	assert(profile.size()==19)
+	assert(profile.size()==21 and profile[19]==park.pets.inventory() and profile[20]==ammo)
 	cash=0
 	own=[0,3]
 	load_profile(profile)
@@ -1417,13 +1469,13 @@ func evening_light():
 
 # A portable solo profile has no server credentials and stores no executable objects.
 func profile_code():
-	var data=[cash,own,step,laps,records,completed,kills,closet,outfit,guns,weapon,armor,cans,tanks,avatar,properties,residence,kit,face,park.pets.inventory()]
+	var data=[cash,own,step,laps,records,completed,kills,closet,outfit,guns,weapon,armor,cans,tanks,avatar,properties,residence,kit,face,park.pets.inventory(),ammo]
 	return "SCM1-"+Marshalls.utf8_to_base64(JSON.stringify(data))
 
 func read_profile(code):
 	if not code.begins_with("SCM1-") or code.length()>1024:return []
 	var data=JSON.parse_string(Marshalls.base64_to_utf8(code.substr(5)))
-	if not data is Array or data.size() not in [7,9,14,17,18,19,20]:return []
+	if not data is Array or data.size() not in [7,9,14,17,18,19,20,21]:return []
 	for i in [0,6]:
 		if not profile_number(data[i],2147483647):return []
 		data[i]=int(data[i])
@@ -1488,10 +1540,14 @@ func read_profile(code):
 			if not profile_number(data[18][i],[3,portrait.HAIR.size()-1,7][i]):return []
 			data[18][i]=int(data[18][i])
 	else:data.append([0,0,0])
-	if data.size()==20:
+	if data.size()>=20:
 		data[19]=park.pets.checked(data[19])
 		if not data[19]:return []
 	else:data.append([[0],-1])
+	if data.size()==21:
+		data[20]=Arsenal.checked(data[20],data[9])
+		if not data[20]:return []
+	else:data.append(Arsenal.initial(data[9]))
 	return data
 
 func unique_count(a):
@@ -1514,6 +1570,8 @@ func load_profile(data):
 	outfit=data[8]
 	guns=data[9]
 	weapon=data[10]
+	ammo=data[20].duplicate(true) if data.size()>20 else Arsenal.initial(guns)
+	reload_time=0.
 	armor=data[11]
 	cans=data[12]
 	tanks=data[13]
@@ -1563,14 +1621,19 @@ func browse(t,index):
 		var look=outfit.duplicate()
 		look[part_id]=index
 		model=portrait.make(avatar,look,face)
-	elif t==3:model=art.sidearm(index)
+	elif t==3:
+		model=Node3D.new()
+		var prop=art.sidearm(index,true)
+		prop.position.z=[.076,.181,.097][index]
+		model.add_child(prop)
 	else:model=art.vehicle(LISTS[t][index])
 	art.stage_root.add_child(model)
 	model.position.y=.044 if t!=1 else .58
 	if t==3:
-		model.position.y=1.04
-		model.scale=Vector3.ONE*(5. if index==0 else 2.45)
-		spin=1.5
+		model.position.y=1.255 if index==0 else 1.16
+		model.scale=Vector3.ONE*[6.12,2.77,3.21][index]
+		spin=1.41
+		drag_pause=2.
 	show_model(0.)
 func open_gallery(wear=false):
 	camera_memory=[cam.transform,cam.fov]
@@ -1584,7 +1647,7 @@ func open_gallery(wear=false):
 	else:browse(0,CARS.find(last_car))
 func show_model(dt):
 	drag_pause-=dt
-	if drag_pause<=0:spin+=dt*.42
+	if drag_pause<=0:spin+=dt*(.24 if gallery_tab==3 else .42)
 	model.rotation.y=spin
 	art.turntable.rotation.y=spin
 	var platform=[1.11,1.45,2.77,1.95,1.39,1.95,3.2,.91][selection] if gallery_tab==1 else 1.
@@ -1599,8 +1662,8 @@ func show_model(dt):
 		lift=h+.056
 	elif gallery_tab==3:
 		distance=4.05
-		lift=1.45
-		h=1.19
+		lift=1.41
+		h=1.17
 	elif gallery_tab==2:
 		distance=4.85
 		lift=1.28
@@ -1737,6 +1800,10 @@ const GEAR=[["Пистолет P9","Карабин R4","Автомат M6"],["А
 const EFFECT=[["3 попадания по дрону","2 попадания по дрону","Повышенная скорострельность"],["Восстановить здоровье до 100","Защита от пяти попаданий","Запас топлива на 25% бака"]]
 const PRICES=[[0,1800,2700],[65,250,90]]
 var tanks=FULL.duplicate()
+const Arsenal=preload("res://arsenal.gd")
+var ammo=[[18,36],[0,0],[0,0]]
+var reload_time=0.
+var empty_notice=0.
 var guns=[0]
 var weapon=0
 var armor=0
@@ -1766,6 +1833,7 @@ func purchase(t,j):
 	if online:return
 	var price=PRICES[t][j]
 	if t==0 and j in guns:
+		reload_time=0.
 		weapon=j
 	elif t==1 and ((j==0 and hp>=100) or (j==1 and armor>=5) or (j==2 and cans>=3)):
 		note("Запас уже полный")
@@ -1776,6 +1844,8 @@ func purchase(t,j):
 		cash-=price
 		if t==0:
 			guns.append(j)
+			ammo[j]=[Arsenal.SIZE[j],Arsenal.PACK[j]]
+			reload_time=0.
 			weapon=j
 		elif j==0:hp=100
 		elif j==1:armor=5
