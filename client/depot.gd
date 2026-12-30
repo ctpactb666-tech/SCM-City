@@ -200,12 +200,15 @@ func exit_vehicle(return_home=false):
 	g.hud.panel("")
 	g.animate(0.)
 	g.save_game()
-func wheels(obj,roll,turn):
+func wheels(obj,metres,turn):
 	for p in obj.get_children():
 		var key=str(p.name)
-		if key.begins_with("wheel_"):p.basis=Basis(Vector3.UP,-turn*.47 if key.ends_with("f") else 0.)*Basis(Vector3.RIGHT,-roll)
+		if key.begins_with("wheel_"):
+			var angle=-turn*.47 if key.ends_with("f") else 0.
+			if angle!=0.:angle*=1.+signf(p.position.x*turn)*.106*absf(turn)
+			p.basis=Basis(Vector3.UP,angle)*Basis(Vector3.RIGHT,-metres/p.get_meta("radius",.48))
 		elif key.begins_with("rudder"):p.rotation.y=-turn*.51
-		elif key.begins_with("static_prop"):p.rotation.z=roll*2.7
+		elif key.begins_with("static_prop"):p.rotation.z=metres*5.2
 func tick(dt):
 	if not active:
 		g.drag_pause-=dt
@@ -271,7 +274,7 @@ func tick(dt):
 	frame.position=g.ground(g.pos,altitude+.04)
 	frame.rotation=Vector3(0,-g.facing,0)
 	travel+=g.speed*dt
-	wheels(model,travel/(.36 if index in [0,1] else .52),g.rudder)
+	wheels(model,travel,g.rudder)
 	if index<6:frame.get_node("Contact").visible=not water
 	if water:
 		frame.rotation.z=.026*sin(g.clock*1.6)-.07*g.rudder*absf(g.speed)/top
@@ -279,7 +282,11 @@ func tick(dt):
 	elif index!=9:
 		frame.position.y+=g.art.road_height(g.pos)
 		frame.rotation.x=g.art.incline(g.pos,g.forward(g.facing))
-		if index==1:frame.rotation.z=-g.rudder*clampf(g.speed*.034,-.2,.54)
+		if g.pos.y< -766 and g.pos.x<900:
+			frame.rotation.x+=g.ridge.north.slope(g.pos,g.facing)
+			frame.rotation.z+=g.ridge.north.slope(g.pos,g.facing+PI*.5)
+		if index==1:frame.rotation.z-=g.rudder*clampf(g.speed*.034,-.2,.54)
+		else:frame.rotation.z+=g.rudder*clampf(g.speed*.0023,-.033,.056)
 		g.shore.suspension(frame)
 	amount=move_toward(amount,1. if operating else 0.,dt*.38)
 	if trailer:
@@ -287,7 +294,7 @@ func tick(dt):
 		trailer.rotation.y=swing
 		var hitch=Vector3(0,trailer.position.y,1.46)
 		trailer.position=hitch+trailer.basis.z*4.24
-		wheels(trailer,travel/.51,0.)
+		wheels(trailer,travel,0.)
 	if index==2:
 		var bed=model.get_node("tiltbed")
 		bed.rotation.x=.22*sin(amount*PI)

@@ -11,6 +11,7 @@ var a
 var model=Node3D.new()
 var gear=Node3D.new()
 var port=Node3D.new()
+var lane_lights=[]
 var ramp
 var glow=[]
 var fans=[]
@@ -121,6 +122,9 @@ func _init(g):
 	a.box(Vector3(0,1.4,1.5),Vector3(3.18,.145,13),DARK)
 	var hull=a.part(model)
 	hull.name="PressureHull"
+	var finish=ShaderMaterial.new()
+	finish.shader=preload("res://aeroshell.gdshader")
+	hull.material_override=finish
 	shield=hull.duplicate()
 	shield.name="Reentry"
 	model.add_child(shield)
@@ -262,6 +266,7 @@ func _init(g):
 		a.tube(Vector3(0,3,-22-j),3.12,.42,EDGE,AX,24)
 		a.tube(Vector3(0,3,-23.5-j),2.88,2.94,TILE,AX,24)
 	a.part(port)
+	build_dock()
 	for s in [-1,1]:
 		for j in range(-21,22,3):
 			a.tube(Vector3(s*19,.12,j),.17,.23,TILE)
@@ -281,6 +286,8 @@ func _init(g):
 func frame(t,burn,opening):
 	var dt=clampf(t-previous_time,0.,.1)
 	previous_time=t
+	if port.visible:
+		for i in lane_lights.size():lane_lights[i].visible=i==posmod(floori(6.*t),lane_lights.size())
 	thrust=lerpf(thrust,burn,1.-exp(-dt*5.2)) if t>0 else burn
 	burn=thrust
 	plume_material.set_shader_parameter("clock",t)
@@ -319,3 +326,69 @@ func lift(value):
 func heat(value):
 	shield.visible=value>.001
 	heat_mat.set_shader_parameter("intensity",value)
+
+# Hinged paired photovoltaic wings and pressurised port. The entire apron and
+# the approach from +Z remain clear, including the swept volume of the wings.
+func build_dock():
+	port.name="OrbitalPort"
+	var copper=Color("df933b")
+	var spar=Color("c6ccd4")
+	var tip=Vector3(0,29,-54)
+	for j in 3:
+		var root=Vector3(j*3-3,3,-42)
+		a.link(root,tip,.31,WHITE,12)
+		for k in 6:
+			var p=root.lerp(tip,k/6.)
+			a.link(p,p+Vector3(1.73,2.,-.9),.086,EDGE)
+	a.link(Vector3(0,9,-45),Vector3(0,9,-65),2.02,WHITE,22)
+	for s in [-1,1]:
+		var right=Vector3.RIGHT*s
+		for i in 15:
+			var p=Vector3(i*5.*s,8.,-46.)
+			for h in [-1.,1.]:
+				var w=Vector3(0,h*1.5,0)
+				a.link(p+w,p+w+right*5.,.172,WHITE)
+				a.link(p+w,p-w+right*5.,.093,EDGE)
+			if i%3==1:a.tube(p,1.76,.49,EDGE,Basis(Vector3.BACK,PI*.5),16)
+		for j in 2:
+			var hub=Vector3(s*(28.+j*23.),9.,-31.+j*3.)
+			a.tube(hub,3.25,24.,TILE,AX,28)
+			for k in 8:
+				a.tube(hub+Vector3.BACK*(k*3.-10.),3.42,.34,EDGE,AX,24)
+			a.tube(hub+Vector3.BACK*12.7,3.21,1.46,WHITE,AX,24,1.86)
+			a.tube(hub+Vector3.BACK*13.53,1.86,.34,DARK,AX,24)
+			a.tube(hub+Vector3.BACK*13.75,1.48,.13,GLASS,AX,26)
+			a.link(hub+Vector3.FORWARD*12.,hub+Vector3.FORWARD*19.,1.35,EDGE,16)
+			for h in [-1.,1.]:
+				var axis=Basis(Vector3.RIGHT,-.41)
+				var pivot=Vector3((39.+j*23.)*s,8.,-46.)
+				a.link(pivot,pivot+axis.y*h*32.,.27,spar)
+				for m in 2:
+					for k in 15:
+						var at=pivot+axis*Vector3((m-.5)*8.57,h*(3.+k*1.94),0)
+						a.box(at,Vector3(8.13,1.83,.112),copper if k%4 else Color("ad5623"),axis)
+						a.box(at+axis.y*.932,Vector3(8.25,.042,.17),spar,axis)
+						for c in [-3,-2,-1,0,1,2,3]:
+							a.box(at+Vector3(c,0,0),Vector3(.034,1.8,.151),DARK,axis)
+		for z in [-17,16]:
+			var p=Vector3(21.33*s,0.,z)
+			a.link(p,p+Vector3.UP*3.1,.139,TILE)
+			a.box(p+Vector3.UP*3.17,Vector3(.71,.61,.77),INK)
+	a.part(port).name="Helios"
+	for s in [-1,1]:
+		for z in [-17,16]:
+			a.box(Vector3(s*20.94,3.17,z),Vector3(.137,.39,.62),WHITE)
+		for j in 2:
+			var p=Vector3(s*(28.+23*j),9.,-31.+j*3.)
+			for k in 12:
+				var turn=Basis(Vector3.BACK,TAU*k/12.)
+				a.box(p+turn*Vector3.UP*1.664+Vector3.BACK*13.88,Vector3(.59,.104,.104),WHITE,turn)
+	a.part(port).material_override=a.bulb_material("ffdfaa")
+	for i in 6:
+		for s in [-1,1]:
+			for j in 2:
+				var z=20.-i*2.7-j*16.
+				a.link(Vector3(13.71*s,.114,z),Vector3(12.16*s,.114,z-1.42),.134,WHITE)
+		var pulse=a.part(port)
+		pulse.material_override=a.bulb_material("5ffff1")
+		lane_lights.append(pulse)

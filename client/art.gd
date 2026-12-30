@@ -122,6 +122,15 @@ func block(k):
 		box(start+r*Vector3(0,0,7.9),Vector3(74,.02,.15),line,r)
 	for x in [32,64]:
 		for z in [32,64]:
+			if k in [30,31,32]:
+				var p=Vector3(x,0,z)
+				var h=2.+(x+z+k)%5
+				blob(p,Vector3(14.,h,14.),Color("58764e"),10)
+				for m in 5:
+					var v=Vector3(sin(m*2.+k)*8,h*.64,cos(m*2.+k)*8)
+					tree(p+v)
+				if k==31:blob(p+Vector3(5.,h*.65,5.),Vector3(5.,h,5.),Color("817f73"),8)
+				continue
 			var h=5+4*rng.randi_range(1,5 if k<5 else 14)
 			var p=Vector3(x,0,z)
 			if k in [20,21,22] and x==64 and z==64:continue
@@ -149,10 +158,14 @@ func world():
 			if z==-1 and x in [0,-2]:k=20
 			if z==-2 and x in [-3,2]:k=22
 			if (x==0 and z==-2) or (x==-4 and z==-5):k=12
+			if z<=-7 or (z==-6 and (x+z)%2==0):k=30+posmod(x+z,3)
 			var key="block"+str(k)
 			if not cache.has(key):block(k)
 			var b=part(scene,Vector3(x*96,0,z*96),key)
 			b.visibility_range_end=265.
+			if k>=30:
+				b.visibility_range_end=595.
+				continue
 			var distant_key="far"+str(k)
 			if not cache.has(distant_key):
 				for u in [32,64]:
@@ -247,7 +260,7 @@ void vertex(){
  pos=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
  float wave=.135*sin(pos.z*.73+TIME*1.63+sin(pos.x*.35))+.084*sin(pos.x*.61+pos.z*.29-TIME*1.4);
  VERTEX.y+=wave*smoothstep(19.,33.,pos.z);
- pos.y+=wave;
+ pos.y+=wave*smoothstep(19.,33.,pos.z);
 }
 void fragment(){
  vec2 u=pos.xz;
@@ -267,7 +280,18 @@ void fragment(){
  vec3 r=reflect(-view,n);
  float fres=pow(1.-clamp(dot(view,n),0.,1.),3.);
  vec3 sky=mix(evening?vec3(.94,.52,.36):vec3(.83,.91,.94),evening?vec3(.19,.16,.34):vec3(.17,.5,.78),smoothstep(.0,.57,r.y));
- vec3 deep=mix(vec3(.029,.62,.62),vec3(.016,.195,.32),smoothstep(20.,131.,u.y+12.*a));
+ // Refracted sand bars and irregular darker eelgrass beds on the littoral shelf.
+ float shore=min(abs(u.x),abs(u.x-1440.));
+ float coast=mix(u.y-19.,120.,smoothstep(479.,494.,shore));
+ float shoal=min(coast,(length((u-vec2(600.,370.))/vec2(213.,103.))-1.)*135.);
+ vec2 floor_uv=u+clamp(shoal*.24,.15,2.4)*n.xz;
+ float bed=noise21(.075*floor_uv+vec2(.4,.1)*noise21(.28*floor_uv));
+ float depth=max(.0,shoal-.91*a+7.*(bed-.47));
+ vec3 deep=mix(vec3(.014,.56,.52),vec3(.006,.114,.215),smoothstep(4.,118.,depth));
+ vec3 sand=vec3(.57,.59,.36)*(.93+.054*cos(floor_uv.x*8.+sin(2.4*floor_uv.y)));
+ sand=mix(sand,vec3(.04,.21,.115),smoothstep(.64,.82,bed+.09*c)*smoothstep(1.,9.,depth));
+ deep=mix(deep,sand,exp(-depth*.17)*.87);
+ deep+=vec3(.016,.043,.043)*sin(bed*9.+a);
  vec3 water=mix(deep*(evening?vec3(.58,.42,.65):vec3(1.))*(.77+.38*a),sky,.07+.75*fres);
  float sun=max(dot(r,normalize(vec3(.83,evening?.27:.65,-.48))),0.);
  water+=vec3(1.,.81,.57)*(1.55*pow(sun,230.)+.24*pow(sun,17.));
@@ -278,16 +302,26 @@ void fragment(){
  float foam=thrust*smoothstep(-1.,3.,back)*(1.-smoothstep(5.,26.,back))*(1.-smoothstep(.03,1.8,rail)+.58*(1.-smoothstep(1.,3.,x)));
  foam+=(1.-smoothstep(18.9,21.7,u.y+a+sin(t+u.x)*.5))*(1.-smoothstep(480.,483.,min(abs(u.x),abs(u.x-1440.))));
  float island=(length((u-vec2(600.,370.))/vec2(213.,103.))-1.)*135.;
- water=mix(water,vec3(.04,.67,.67)*(.75+.25*b),.68*(1.-smoothstep(0.,25.,island)));
+ float tide=.55*sin(.48*u.x+1.1*t)+a;
+ float wash=sin(1.34*shoal+1.62*t+1.3*tide);
+ foam+=smoothstep(.5,.96,wash)*(1.-smoothstep(.7,12.,shoal))*(.36+.56*c);
  foam+=1.-smoothstep(.6,3.1,island+a+sin(t*.72+u.x*.3));
- water=mix(water,vec3(.87,.98,1.),clamp(foam*(.45+b*.61+c*.39),0.,.94));
+ water=mix(water,vec3(.87,.98,1.),clamp(foam*smoothstep(.35,1.36,.63*a+b+c*.7),0.,.94));
  float surf=max(0.,island)+a*.92;
  float breaker=sin(.94*surf+t*1.6+sin(u.x*.52)+.62*b);
  water=mix(water,vec3(.85,.96,.96),.69*smoothstep(.6,.95,breaker)*(1.-smoothstep(1.,16.,surf))*b);
  float swell=sin(.59*u.x+.24*u.y+t*.87)+.47*sin(.74*u.y-t*.81);
  water+=vec3(.09,.23,.22)*smoothstep(.48,1.32,swell)*(.25+.75*a);
  water+=vec3(.46,.51,.51)*smoothstep(1.23,1.49,swell)*smoothstep(.41,.9,b+c*.2)*near_factor;
- if(submerged){water=mix(vec3(.015,.20,.26),vec3(.35,.91,.89),clamp(.24+a*.38+.45*max(0.,-view.y)+.08*swell,0.,1.));}
+ if(submerged){
+  float radial=clamp(dot(-view,n),0.,1.);
+  float window=smoothstep(.61,.71,radial);
+  vec3 reflected=mix(vec3(.006,.062,.105),vec3(.024,.273,.297),.25+.75*a);
+  vec3 through=mix(vec3(.12,.48,.56),vec3(.45,.85,.96),.54*radial+.46*b);
+  float dazzle=pow(max(0.,dot(-view,normalize(vec3(.32,.85,-.29)+n*.7))),88.);
+  water=mix(reflected,through,window)+vec3(1.,.96,.79)*dazzle*.95;
+  water=mix(water,vec3(.013,.18,.245),smoothstep(8.,40.,d));
+ }
  ALBEDO=mix(water,sky,smoothstep(240.,780.,d))*(night?vec3(.11,.22,.38):vec3(1.));
 }"""
 	sea.mesh=sheet
@@ -421,31 +455,7 @@ func auto_model(k,road):
 			var id=tag+str(k) if tag=="paint" or tag=="rim" else tag
 			if not cache.has(id):
 				var m=ShaderMaterial.new()
-				if not coat:
-					coat=Shader.new()
-					coat.code="""shader_type spatial;
-render_mode cull_disabled;
-uniform vec3 tint : source_color;
-uniform float gloss;
-uniform float light;
-void fragment(){
- vec3 n=normalize(NORMAL);
- vec3 r=mat3(INV_VIEW_MATRIX)*reflect(-VIEW,n);
- float edge=pow(1.-clamp(dot(n,VIEW),0.,1.),3.);
- float sky=smoothstep(-.08,.22,r.y);
- vec3 env=mix(vec3(.045,.054,.072),vec3(.39,.54,.74),sky);
- float studio=1.-step(-2500.,CAMERA_POSITION_WORLD.z);
- float strip=smoothstep(.88,.985,cos(r.x*12.+r.z*3.))*smoothstep(.15,.43,r.y);
- float band=1.-smoothstep(.018,.064,abs(r.y-.23));
- float win=smoothstep(.93,.99,cos(r.z*23.+r.x*4.))*(1.-smoothstep(.12,.35,abs(r.y)));
- float lamps=strip*.63+band*.45+win*.34;
- ALBEDO=tint;
- METALLIC=.37*gloss;
- CLEARCOAT=.87*gloss;
- CLEARCOAT_ROUGHNESS=.13;
- ROUGHNESS=.72-.56*gloss;
- EMISSION=tint*(light+gloss*.10)+gloss*(env*(.087+.68*edge)+vec3(.91,.97,1.)*mix(.04*band,lamps,studio));
-}"""
+				if not coat:coat=preload("res://autopaint.gdshader")
 				m.shader=coat
 				m.set_shader_parameter("tint",Color({0:"be1622",1:"c77722",2:"00899c",6:"375780",7:"466852",10:"ff4608"}[k] if tag=="paint" else ("38414a" if tag=="rim" and k!=1 else FINISH[tag])))
 				m.set_shader_parameter("gloss",{"paint":.81,"chrome":1.,"rim":.68,"lens":.66,"glass":.98,"tyre":.015,"black":.08,"grille":.05}.get(tag,.39))
@@ -861,6 +871,10 @@ func mountains():
 				if r.z.x<-.8:row.append(r*Vector3(x,h,-492-z*8)+Vector3(1440,0,-384))
 				elif r.z.x>.8:row.append(r*Vector3(x,h,-492-z*8)+Vector3(0,0,-384))
 				else:row.append(r*Vector3(x,h,-492-z*8)+Vector3(1440 if r.z.x<0 else 0,0,-384))
+				# Replace the old impassable backdrop along the new northern road.
+				var tip=row[-1]
+				if tip.z< -752. and tip.x<919.:
+					row[-1].y=lerpf(tip.y,-29.,smoothstep(752.,781.,-tip.z))
 			if last:
 				for z in 42:
 					var n=(row[z]-last[z]).cross(row[z+1]-row[z]).normalized()
@@ -917,10 +931,11 @@ func sidearm(k):
 func archipelago(plots,titles):
 	for x in range(-480,1920,96):
 		if x>=480 and x<960:continue
-		for i in range(9,87,2):
+		for i in range(0,96,2):
 			var p=Vector3(x+i,.097,19.)
-			if absf(p.x+58)<9 or absf(p.x-119)<17:continue
+			var closed=i<9 or i>=87 or absf(p.x+58)<9 or absf(p.x-119)<17
 			for j in 3:
+				if closed:break
 				var slope=Vector3(0,-.208,2.)
 				var q=p+j*slope
 				var side=Vector3.RIGHT*2.
@@ -931,7 +946,11 @@ func archipelago(plots,titles):
 				var slope=Vector3(0,-.29-.34*(maxf(0.,z-32.)-maxf(0.,z-34.)),2.)
 				var side=Vector3.RIGHT*2.
 				quad(q,q+side,q+side+slope,q+slope,Color("d4b68c").darkened(.035*sin(i*j)),Vector3.UP)
-	part(scene)
+	var coast=part(scene)
+	var mat=ShaderMaterial.new()
+	mat.shader=preload("res://sand.gdshader")
+	mat.set_shader_parameter("shore",true)
+	coast.material_override=mat
 	var edge=Color("ded1b2")
 	var road=Color("414959")
 	var bay=Vector3(1440,0,-384)
@@ -952,10 +971,14 @@ func archipelago(plots,titles):
 			if z==-1 and plots.has(x*96+64):k=21
 			elif z==-1:k=posmod(x,5)
 			elif z==-2 or z==-3:k=14+posmod(x+z,3)
+			if z<=-7 or (z==-6 and (x+z)%2==0):k=30+posmod(x+z,3)
 			var key="block"+str(k)
 			if not cache.has(key):block(k)
 			var b=part(scene,Vector3(x*96,0,z*96),key)
 			b.visibility_range_end=292.
+			if k>=30:
+				b.visibility_range_end=595.
+				continue
 			var far_key="skyline"+str(k)
 			if not cache.has(far_key):
 				for u in [32,64]:

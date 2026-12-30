@@ -8,6 +8,21 @@ var depth=0.
 var breath=24.
 var recovering=false
 var shoal=[]
+var reef_patch
+var shelf
+func reef_frame():
+	if reef_patch and g.pos.distance_to(shelf.origin)<29.:return
+	if reef_patch:reef_patch.queue_free()
+	reef_patch=Node3D.new()
+	g.add_child(reef_patch)
+	reef_patch.name="CoastalGarden"
+	reef_patch.position=g.ground(g.pos)
+	shelf=preload("res://seabed.gd").new()
+	shelf.coast=weakref(self)
+	shelf.origin=g.pos
+	var rng=RandomNumberGenerator.new()
+	rng.seed=roundi(g.pos.x*936.+g.pos.y*231.)
+	shelf.build(reef_patch,g.art,rng,[])
 func bottom(p):
 	var d=distance(p)
 	if p.y<200 and not g.on_land(p.x):return 13.
@@ -16,6 +31,8 @@ func afloat():
 	return swimming and (bottom(g.pos)>1.24 or splash>0)
 func submerge(on):
 	g.blue.sea.set_water(on)
+	if on:reef_frame()
+	if reef_patch:reef_patch.visible=on
 	if on and shoal.is_empty():
 		for i in 12:shoal.append(g.blue.sea.animal(i%6,g))
 	for f in shoal:f.visible=on
@@ -185,7 +202,7 @@ func tick(dt,stick):
 	# Exhaustion overrides held dive input until the swimmer breathes and releases it.
 	if breath<=0.:recovering=true
 	if recovering and depth<=0. and breath>=6. and lift<=0.:recovering=false
-	depth=clampf(depth+dt*(-5. if recovering else lift*3.6),0.,maxf(0.,b-1.19))
+	depth=clampf(depth+dt*(-5. if recovering else lift*3.6),0.,maxf(0.,minf(12.,b)-1.19))
 	if depth>.33:breath=maxf(0.,breath-dt)
 	else:breath=minf(24.,breath+dt*6.)
 	submerge(depth>.33)

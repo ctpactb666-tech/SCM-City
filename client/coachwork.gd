@@ -71,6 +71,10 @@ func build(art,k,road):
 						a.link(p*.185+rot*Vector3.UP*.058,p*.174+rot*Vector3(0,r*.689,.051),.021 if sport else .033,SILVER,6)
 					a.tube(p*.186,.087,.031,INK,CROSS,16)
 					if not road:
+						for j in 24:
+							var spin=Basis(Vector3.RIGHT,TAU*j/24.)
+							a.tube(p*.171+spin*Vector3.UP*r*.412,.008,.006,INK,CROSS,5)
+							a.box(spin*Vector3(0,r-.001,0),Vector3(.228,.009,.014),INK,spin)
 						for j in 6:a.tube(p*.203+Basis(Vector3.RIGHT,PI*j/3.)*Vector3.UP*.057,.011,.014,ALLOY,CROSS,6)
 			wheels.append(a.part(car,Vector3(s*(w-.158),r,z),id))
 	car.set_meta("wheels",wheels)
@@ -91,7 +95,7 @@ func shell(s,road):
 		var row=[]
 		for uv in [[.74,0],[.96,0],[.98,.09],[1,.56],[1,.78],[.976,.91],[.921,.985],[.81,1],[.55,.98],[0,.98]]:
 			var q=Vector3(s*b*uv[0],lerpf(lower,crown,uv[1]),z)
-			if uv[0]<.8:q.y=upper-.019
+			if uv[0]<.8 and uv[1]>.8:q.y=upper-.019
 			var j=row.size()
 			if j and last:
 				var n=(q-row[-1]).cross(q-last[j]).normalized()*s
@@ -119,10 +123,18 @@ func cabin(s,road):
 	var last=Vector3(s*low,y,rear)
 	var n=Vector3(s,.36,0).normalized()
 	a.quad(first,front,back,last,GLASS,n)
-	a.quad(first,front,Vector3(0,high,lead-.105),Vector3(0,y,start-.14),GLASS,Vector3(0,.79,-.61))
-	a.quad(last,back,Vector3(0,high,end+.051),Vector3(0,y,rear+.064),GLASS,Vector3(0,.49,.87))
-	a.quad(front,back,Vector3(0,high,end+.051),Vector3(0,high,lead-.105),paint,Vector3.UP)
-	for pair in [[first,front],[front,back],[back,last],[last,first],[front,Vector3(0,high,lead-.105)],[back,Vector3(0,high,end+.051)]]:
+	var prev=[first,front,back,last]
+	for i in range(1,9):
+		var u=i/8.
+		var curve=1.-pow(1.-u,2.)
+		var d=1.-u
+		var row=[Vector3(s*low*d,y,start-.14*curve),Vector3(s*top*d,front.y+.065*curve,lead-.105*curve),Vector3(s*top*d,back.y+.065*curve,end+.051*curve),Vector3(s*low*d,y,rear+.064*curve)]
+		for j in 3:
+			var normal=(prev[j+1]-prev[j]).cross(row[j]-prev[j]).normalized()*-s
+			a.quad(prev[j],prev[j+1],row[j+1],row[j],paint if j==1 else GLASS,normal)
+		for j in [1,2]:a.link(prev[j],row[j],.031,paint)
+		prev=row
+	for pair in [[first,front],[front,back],[back,last],[last,first]]:
 		a.link(pair[0],pair[1],.035 if sport else .052,paint)
 	a.link(first,last,.017,SILVER)
 	a.link(first+Vector3(s*.13,-.023,.39),first+Vector3(s*.19,.16,.32),.034,INK)

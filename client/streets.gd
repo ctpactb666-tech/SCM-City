@@ -84,14 +84,12 @@ func heli_visible(on):
 	if helicopter:helicopter.visible=on
 func clear(p,driving):
 	var extra=1.16 if driving else .37
+	if not g.flight.clear(p,extra):return false
 	if p.y>260 and p.y<475:
 		if p.distance_to(Vector2(525,324))<6.+extra:return false
 		for x in [570,619,668]:
 			if absf(p.x-x)<22+extra and absf(p.y-313)<20+extra:return false
 		if helicopter and not deployed and p.distance_to(BASE)<5.+extra:return false
-		if absf(p.y-370)<2.35+extra and p.x>475-extra and p.x<496+extra:return false
-		if absf(p.y-370)<4.68+extra and p.x>475-extra and p.x<487+extra:return false
-		if p.x>477-extra and p.x<483+extra and absf(p.y-370)<9.8+extra:return false
 	if p.y> -210 and p.y<20:
 		for pt in shelters:
 			if absf(p.x-pt.x)<2.8+extra and absf(p.y-pt.y)<.8+extra:return false

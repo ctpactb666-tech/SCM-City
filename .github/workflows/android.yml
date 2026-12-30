@@ -2,7 +2,7 @@ name: SCM City Android
 on:
   push:
     branches: [main]
-    paths: ['android/**', 'assets.py', 'effects.py', 'tests/**', 'client/**', '.github/workflows/android.yml', 'server/**']
+    paths: ['android/**', 'assets.py', 'effects.py', 'pass_art.py', 'tests/**', 'client/**', '.github/workflows/android.yml', 'server/**']
   workflow_dispatch:
 permissions:
   contents: read

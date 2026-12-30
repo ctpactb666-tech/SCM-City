@@ -54,6 +54,7 @@ func set_season():
 	season=setting if setting>=0 else floori((Time.get_date_dict_from_system().month%12)/3.)
 	trees.visible=season==0
 	snow.set_shader_parameter("season",season)
+	g.ridge.north.surface.set_shader_parameter("season",season)
 	if alps.get_child_count():
 		for n in alps.get_children():n.queue_free()
 		cloud.clear()

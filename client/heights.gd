@@ -7,6 +7,7 @@ const HEIGHT=52.
 const STONE=Color("eae4d7")
 const METAL=Color("253443")
 const BRASS=Color("dbab66")
+var north
 var preview=false
 var arc=0.
 var g
@@ -39,7 +40,8 @@ func _init(game):
  NORMAL=normalize(NORMAL+.065*vec3(sin(14.*q.x+t),a,cos(q.z*9.+t)));
  }"""
 	landscape()
-	for i in range(6,g.PLOTS.size()):build(i)
+	for i in range(6,16):build(i)
+	north=preload("res://north.gd").new(game)
 func facade(dt):
 	arc+=dt
 	var target=g.ground(g.room_center(g.house),2.85)
@@ -47,18 +49,22 @@ func facade(dt):
 	g.cam.position=target+Vector3(sin(angle)*29.,6.+2.*cos(arc*.6),cos(angle)*29.)
 	g.cam.look_at(target)
 func level(pt):
+	if north and pt.x<930. and pt.y< -766.:return north.level(pt)
 	if pt.x<1030. or pt.x>1866. or pt.y> -766.:return 0.
 	# Keep the entire eastern runway and its verges at sea level.
 	var apron=maxf(absf(pt.x-1536.)-28.,absf(pt.y+824.)-70.)
 	return HEIGHT*smoothstep(766.,962.,-pt.y)*smoothstep(0.,54.,apron)
 func bay(i):
+	if i>=16:return north.bay(i)
 	return Vector2(g.PLOTS[i]+19.,CENTRE+9.4)
 func lot_at(p):
+	if p.x<930.:return north.lot_at(p)
 	if p.y< -997 or p.y>ROAD-7.:return -1
-	for i in range(6,g.PLOTS.size()):
+	for i in range(6,16):
 		if absf(p.x-bay(i).x)<4.8:return i
 	return -1
 func valid(p,foot):
+	if p.x<930.:return north.valid(p,foot)
 	var lot=lot_at(p)
 	if lot>=6 and lot in g.properties and p.y>=CENTRE+(5. if foot else 7.) and absf(p.x-bay(lot).x)<(3.43 if foot else 2.48):return true
 	var m=10.4 if foot else 7.6

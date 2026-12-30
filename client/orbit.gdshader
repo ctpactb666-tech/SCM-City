@@ -8,6 +8,10 @@ uniform float horizon;
 uniform float transit;
 uniform float heat;
 uniform float phase_time;
+uniform float axis;
+uniform float opacity;
+uniform float overcast;
+uniform vec2 path;
 varying vec3 world_dir;
 float star(vec2 v){
  vec3 p=fract(vec3(v.xyx)*.1031);
@@ -28,10 +32,14 @@ void fragment(){
  screen/=min(1.,VIEWPORT_SIZE.x/VIEWPORT_SIZE.y);
  bool chart=horizon<.1;
  vec3 ray=normalize(world_dir);
- vec3 pole=normalize(vec3(.32,-.32,-1.));
+ float turn=cos(axis), side=sin(axis);
+ ray.xz=mat2(vec2(turn,-side),vec2(side,turn))*ray.xz;
+ float arc=smoothstep(.03,1.,1.-transit);
+ float radius=mix(.986,.802,arc);
+ vec3 pole=normalize(vec3(.04,-mix(4.5,1.58,arc),-1.));
  vec3 east=normalize(cross(pole,vec3(0,1,0)));
  vec3 north=cross(east,pole);
- vec2 p=chart?screen/.402:vec2(dot(ray,east),-dot(ray,north))/.543;
+ vec2 p=chart?screen/.402:vec2(dot(ray,east),-dot(ray,north))/radius;
  float r=length(p);
  if(!chart && dot(ray,pole)<0.) r=3.;
  vec3 sun=normalize(vec3(-.84,.32,.21));
@@ -57,7 +65,7 @@ void fragment(){
   float z=sqrt(max(0.,1.-r*r));
   vec3 n=vec3(p.x,-p.y,z);
   if(!chart){
-   float d=dot(ray,pole)-.543*z;
+   float d=dot(ray,pole)-radius*z;
    vec3 norm=normalize(ray*d-pole);
    n=vec3(dot(norm,east),dot(norm,north),dot(norm,-pole));
   }
@@ -76,8 +84,22 @@ void fragment(){
   c+=vec3(.11,.40,1.)*pow(r,12.)*(.25+.84*smoothstep(-.61,.24,f));
   c+=vec3(.82,.36,.09)*exp(-abs(f)*29.)*(.07+.21*cloud);
  }
- float trail=noise2(screen*vec2(6.,16.)+vec2(0.,-phase_time*.28));
- vec3 air=mix(vec3(.055,.175,.42),vec3(.68,.85,.98),smoothstep(-.56,.62,screen.y+trail*.27));
- c=mix(c,air,transit);
- ALBEDO=c+heat*vec3(1.,.34,.04)*(.16+2.6*length(screen));
+ if(!chart && transit>.0001){
+  float t=phase_time*.052;
+  vec2 q=ray.xz/(abs(ray.y)+.185)+path*3.+vec2(t,.61*t);
+  float large=noise2(q*.83);
+  float middle=noise2(q*2.35+large+vec2(.73*t,0.));
+  float fine=noise2(q*6.7+middle-t);
+  float detail=large*.52+middle*.33+fine*.15;
+  float billows=smoothstep(.33,.66,detail+.12*overcast);
+  vec3 air=mix(vec3(.67,.85,.98),vec3(.039,.162,.40),smoothstep(-.16,.63,ray.y));
+  vec3 clouds=mix(vec3(.34,.48,.66),vec3(.97,.989,1.),smoothstep(.26,.71,detail+.09*ray.x));
+  air=mix(air,clouds,billows*(1.-smoothstep(.02,.74,ray.y)));
+  air+=vec3(.82,.68,.48)*(.014/(sd*sd+.01));
+  float veil=overcast*(.36+.44*detail);
+  air=mix(air,vec3(.85,.91,.98),veil);
+  c=mix(c,air,pow(transit,1.+.62*max(0.,ray.y)));
+ }
+ ALBEDO=c+heat*vec3(1.,.34,.04)*(.06+1.65*length(screen));
+ ALPHA=chart?1.:opacity;
 }

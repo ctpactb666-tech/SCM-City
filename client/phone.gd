@@ -43,6 +43,9 @@ func place(k,pt,az):
 	var car=g.fleet[k]
 	car.position=g.ground(pt,.017+g.art.road_height(pt))
 	car.rotation=Vector3(0,-az,0)
+	if pt.y< -766. and pt.x<900:
+		car.rotation.x=g.ridge.north.slope(pt,az)
+		car.rotation.z=g.ridge.north.slope(pt,az+PI*.5)
 	car.show()
 	tracked=true
 func stash():
@@ -80,6 +83,7 @@ func candidate_slots():
 		slots.append([g.ridge.bay(bay),PI])
 		return slots
 	if p.y< -766 and g.ridge.valid(p,true):
+		if p.x<900.:return g.ridge.north.slots(p)
 		for step in [-7.,7.,-14.,14.]:
 			for side in [-1,1]:
 				if absf(p.y-g.ridge.ROAD)<12:

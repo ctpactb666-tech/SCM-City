@@ -299,3 +299,5 @@ if __name__=='__main__':engines()
 if __name__=="__main__":
  from effects import build
  build()
+ from pass_art import build as build_north
+ build_north()

@@ -48,6 +48,9 @@ func input_axis():
 	return (keys+joy).limit_length()
 func trigger(key):
 	if g.depot.command(key):return
+	if key=="north":
+		g.ridge.north.go()
+		return
 	if key=="settings":
 		panel(key)
 		return
@@ -171,7 +174,7 @@ func trigger(key):
 			g.ridge.preview=not g.ridge.preview
 			g.ridge.arc=0.
 			confirm=-1
-		"district":homes_tab=(homes_tab+1)%3
+		"district":homes_tab=(homes_tab+1)%4
 		"settle":g.live_here()
 		"return":g.inspect_house(g.residence)
 		"tour":g.intercity()
@@ -264,7 +267,7 @@ func press(idx,pt,on):
 		return
 	for k in buttons:
 		if buttons[k].has_point(pt):
-			if k in ["up","down"]:bindings[idx]=k
+			if k in ["up","down","stopjet"]:bindings[idx]=k
 			elif k=="fire":
 				bindings[idx]=k
 				fire=true
@@ -352,8 +355,8 @@ func radar(full):
 	var x=(size.x-w)*.5 if full else 32.
 	var y=(size.y-h)*.5 if full else 28.
 	var center=Vector2(x+w*.5,y+h*.5)
-	var scale_m=.267 if full else .81
-	var origin=Vector2(720,-330) if full else g.pos
+	var scale_m=.182 if full else .68
+	var origin=Vector2(720,-540) if full else g.pos
 	var mid=center-origin*scale_m
 	var area=Rect2(x+6,y+6,w-12,h-12)
 	rect(x-3,y-3,w+6,h+6,INK,20,Color("ffffff66"))
@@ -368,9 +371,10 @@ func radar(full):
 			if row.has_area():draw_rect(row,Color("968262"))
 		var strip=Rect2(mid+Vector2(447,348)*scale_m,Vector2(306,44)*scale_m).intersection(area)
 		if strip.has_area():draw_rect(strip,Color("40485b"))
-		for dest_pt in [g.flight.PAD,g.beach.SPOT]:
+		for dest_pt in [g.beach.SPOT]:
 			var pin=mid+dest_pt*scale_m
 			if area.has_point(pin):draw_circle(pin,5,MINT)
+	if not g.online:g.ridge.north.draw_map(self,mid,area,scale_m,full)
 	for shift in [0,1440]:
 		var land=Rect2(mid+Vector2(shift-480,-768)*scale_m,Vector2(960,787)*scale_m).intersection(area)
 		if land.has_area():
@@ -380,7 +384,7 @@ func radar(full):
 				if a.x>land.position.x and a.x<land.end.x:draw_line(Vector2(a.x,land.position.y),Vector2(a.x,land.end.y),Color("668094"),3.)
 				if a.y>land.position.y and a.y<land.end.y:draw_line(Vector2(land.position.x,a.y),Vector2(land.end.x,a.y),Color("668094"),3.)
 			if full:
-				label(land.position.x,land.position.y-14,"МАРИНА" if shift==0 else "ЛАЗУРНЫЙ",19,ICE,land.size.x)
+				label(land.position.x,land.position.y+26,"МАРИНА" if shift==0 else "ЛАЗУРНЫЙ",19,ICE,land.size.x)
 	for stop in g.streets.shelters:
 		var dot=mid+stop*scale_m
 		if area.has_point(dot):
@@ -408,6 +412,10 @@ func radar(full):
 			var c=MINT if i in g.properties else ICE
 			draw_rect(Rect2(a-Vector2(5,3),Vector2(10,9)),c)
 			draw_colored_polygon(PackedVector2Array([a+Vector2(-7,-3),a+Vector2(7,-3),a-Vector2(0,10)]),c)
+	var ship_pin=mid+g.flight.hangar*scale_m
+	if area.has_point(ship_pin):
+		var bow=g.forward(g.flight.mooring)
+		draw_colored_polygon(PackedVector2Array([ship_pin+bow*11,ship_pin-bow*8+bow.orthogonal()*7,ship_pin-bow*5,ship_pin-bow*8-bow.orthogonal()*7]),WARM)
 	for i in g.drones.size():
 		var a=mid+Vector2(g.drones[i].position.x,g.drones[i].position.z)*scale_m
 		if area.has_point(a) and g.hp_list[i]>0:draw_circle(a,4.,RED)
@@ -445,6 +453,7 @@ func radar(full):
 		label(x+22,y+41,"SCM  /  CITY",23)
 		label(x+22,y+89,"Два моста  ·  +6 900 Е",17,WARM)
 		if not g.online:
+			button("north",x+247,y+9,307,47,"К перевалу   ·   4,6 км",MINT,INK,18)
 			button("beach",x+16,y+117,178,57,"Пляж",INK,MINT)
 			button("alps",x+16,y+190,178,57,"Полёт в горах",MINT,INK,18)
 			button("island",x+16,y+261,178,57,"Космодром",WARM,INK,19)
@@ -525,6 +534,9 @@ func play():
 	if g.inside:
 		label(251,52,g.HOMES[g.house] if g.house>=0 else "MARINA",16,WARM)
 		label(251,80,"Выход   ·   %d м"%g.pos.distance_to(g.goal()),20)
+	elif g.pos.y< -771 and g.pos.x<808 and not g.online and not g.mission() and g.tour<0:
+		label(251,52,g.ridge.north.title(g.pos),16,WARM)
+		label(251,80,"Высота   %d м"%roundi(g.ridge.level(g.pos)),20)
 	elif g.tour>=0:
 		label(251,52,"ДВА МОСТА   /   +6 900 E",16,WARM)
 		label(251,80,"Точка %d/9    ·    %d м"%[g.tour+1,g.pos.distance_to(g.goal())],20)
@@ -537,6 +549,7 @@ func play():
 		label(251,52,"РЕГАТА" if g.is_boat(g.v) else "ГОРОДСКОЙ ЗАЕЗД",16,WARM)
 		label(251,80,"Точка %d/6    ·    %d м"%[g.step[g.mode()]+1,g.pos.distance_to(g.goal())],20)
 	var az=g.pos.angle_to_point(g.goal())+PI/2-g.yaw
+	if g.pos.y< -771 and g.pos.x<808 and not g.inside and not g.online and not g.mission() and g.tour<0:az=g.pos.angle_to_point(g.ridge.north.PAD)+PI/2-g.yaw
 	var p=Vector2(485,60)
 	draw_colored_polygon(PackedVector2Array([p+g.forward(az)*13,p+g.forward(az+2.35)*12,p+g.forward(az-2.35)*12]),WARM)
 	rect(w-387,26,195,66,INK)
@@ -562,12 +575,12 @@ func play():
 			if g.house>=6:button("facade",w-211,h-198,179,73,"Внутрь" if g.ridge.preview else "Фасад",INK,MINT)
 			var price=g.VALUES[g.house]
 			var title="Здесь мой дом" if g.residence==g.house else "Сделать домом"
-			if g.house not in g.properties:title=("Подтвердить  " if confirm==g.house else "Купить  ")+("50 000 000 E" if g.house>=6 else "%d E"%price)
+			if g.house not in g.properties:title=("Подтвердить  " if confirm==g.house else "Купить  ")+("50 000 000 E" if g.house>=6 and g.house<16 else "%d E"%price)
 			button("settle",w*.5-176,h-111,352,70,title,WARM,INK,18)
 		if g.display_car()>=0:button("view",w-211,h-204,179,74,"Осмотр",MINT,INK)
 		return
 	if g.v<0:
-		if not g.online and g.pos.distance_to(g.flight.PAD+Vector2(-11,0))<9:button("boardplane",w*.5-157,h-165,314,72,"В космоплан",WARM,INK,23)
+		if not g.online and g.flight.approach():button("boardplane",w*.5-157,h-165,314,72,"В космоплан",WARM,INK,23)
 		if g.pos.distance_to(g.club.DOOR)<5.:button("pulse",w/2-130,h-157,260,64,"Войти в PULSE",MINT,INK)
 		if g.blue.on_pier(g.pos):
 			button("summon",w/2-132,h-230,264,60,"Сменить судно")
@@ -690,14 +703,14 @@ func dialog():
 		"homes":
 			label(x,y+26,"Недвижимость   /   %d E"%g.cash,22,WARM)
 			button("return",x+497,y-11,192,50,"Домой",MINT,INK)
-			var offset=[0,6,11][homes_tab]
-			button("district",x,y+47,690,51,["Марина и Лазурный    /    К виллам на Высотах  ›","Высоты   •   01 – 05    /    Следующие виллы  ›","Высоты   •   06 – 10    /    К обычному жилью  ›"][homes_tab],Color("364152"),WARM,19)
-			for i in range(offset,offset+(6 if homes_tab==0 else 5)):
+			var offset=[0,6,11,16][homes_tab]
+			button("district",x,y+47,690,51,["Марина и Лазурный    /    К виллам на Высотах  ›","Высоты   •   01 – 05    /    Следующие виллы  ›","Высоты   •   06 – 10    /    К шале на перевале  ›","Северный перевал    /    К побережью  ›"][homes_tab],Color("364152"),WARM,19)
+			for i in range(offset,offset+(6 if homes_tab in [0,3] else 5)):
 				var sy=y+109+(i-offset)*54
 				button("house"+str(i),x,sy,690,50,"",Color("19364f"))
 				label(x+15,sy+36,g.HOMES[i],20)
-				label(x+283,sy+36,"Марина" if i<2 else ("Лазурный" if i<6 else "Вилла %02d"%(i-5)),17,SOFT)
-				var val="Мой дом" if i==g.residence else ("Куплено" if i in g.properties else ("50 000 000 E" if i>=6 else "%d E"%g.VALUES[i]))
+				label(x+283,sy+36,"Марина" if i<2 else ("Лазурный" if i<6 else ("Вилла %02d"%(i-5) if i<16 else "%d м"%g.ridge.north.HEIGHTS[i-16])),17,SOFT)
+				var val="Мой дом" if i==g.residence else ("Куплено" if i in g.properties else ("50 000 000 E" if i>=6 and i<16 else "%d E"%g.VALUES[i]))
 				label(x+418,sy+36,val,17,MINT if i in g.properties else WARM)
 				label(x+572,sy+36,"Осмотр  ›",17)
 		"stores":

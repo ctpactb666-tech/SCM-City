@@ -1,13 +1,44 @@
 extends RefCounted
 const PORT=Vector2(600,370)
 const PAD=Vector2(484,370)
-const FIELD=[Vector2(-288,-824),Vector2(1536,-824),Vector2(673,370)]
-const NAMES=["Марина","Восточный","Космодром"]
-const LON=[-1.6,-3.82,-5.75]
-const LAT=[.38,-.24,.08]
-const ORBIT=Vector3(0,6000,0)
+const FIELD=[Vector2(-288,-824),Vector2(1536,-824),Vector2(673,370),Vector2(42,-1665)]
+const NAMES=["Марина","Восточный","Космодром","Перевал"]
+const LON=[-1.6,-3.82,-5.75,-2.61]
+const LAT=[.38,-.24,.08,.71]
+var bearing=0.
+const SPACE_LAYER=1<<8
+var surface_mask=0
+var ORBIT=Vector3(0,6000,0)
 const RATE=TAU/240.
+var hangar=PAD
+var mooring=PI*.5
 var pilot
+func ramp():
+	return hangar-g.forward(mooring)*11.3
+func approach():
+	return g.pos.distance_to(ramp())<8.7 and g.pos.distance_to(hangar)<=19.
+func store(cfg):
+	cfg.set_value("city","meridian",[hangar,mooring])
+func resume_pad(cfg):
+	var data=cfg.get_value("city","meridian",[])
+	hangar=PAD
+	mooring=PI*.5
+	if data is Array and data.size()==2 and data[0] is Vector2 and data[1] is float and is_finite(data[1]):
+		for goal in FIELD:
+			if data[0].distance_to(goal)<8.4:
+				hangar=data[0]
+				mooring=data[1]
+				break
+	park()
+func clear(p,extra):
+	if phase!=CITY or p.distance_squared_to(hangar)>256.:return true
+	var local_point=(p-hangar).rotated(-mooring)
+	var x=absf(local_point.x)
+	var z=local_point.y
+	if x<2.22+extra and z> -12.-extra and z<10.1+extra:return false
+	if x<4.64+extra and z> -3.-extra and z<8.67+extra:return false
+	if x<10.+extra and z> -4.+x*.76-extra and z<6.9+extra:return false
+	return true
 enum {CITY,CLIMB,SPACE,RETURN,FLY,FALL,GLIDE,LANDED,BAY,DECK}
 var ship
 var local=Vector3.ZERO
@@ -56,6 +87,11 @@ func _init(game):
 	sky.material_override=m
 	g.add_child(sky)
 	sky.hide()
+	# Leave the rest of the city untouched. Above the opaque cloud layer only
+	# orbital geometry is submitted, even when looking straight down.
+	sky.layers=SPACE_LAYER
+	for branch in [ship.model,ship.port,ship.suit,body.station]:
+		for mesh in branch.find_children("*","GeometryInstance3D",true,false):mesh.layers=SPACE_LAYER
 func metric(p):
 	return ((p-PORT)/Vector2(213,103)).length()
 func park():
@@ -63,8 +99,8 @@ func park():
 	body.jet.hide()
 	ship.suit.hide()
 	jet=ship.model
-	jet.position=g.ground(PAD,2.42)
-	jet.rotation=Vector3(0,-PI/2,0)
+	jet.position=g.ground(hangar,2.42)
+	jet.rotation=Vector3(0,-mooring,0)
 	jet.show()
 	ship.glass.show()
 	ship.ground()
@@ -76,6 +112,9 @@ func cmd(key):
 	if key=="island" or key=="alps":
 		if g.online:return
 		g.home()
+		hangar=PAD
+		mooring=PI*.5
+		park()
 		g.pos=Vector2(469,366)
 		g.facing=1.84
 		g.yaw=g.facing
@@ -84,12 +123,13 @@ func cmd(key):
 		g.save_game()
 		if key=="island":return
 	if key=="alps" or key=="boardplane":
-		if g.online or g.pos.distance_to(PAD)>18:return
+		if g.online or not approach():return
 		g.hud.panel("")
 		g.player.hide()
 		g.lights.hide()
 		g.marker.hide()
 		g.engine.stop()
+		surface_mask=g.cam.cull_mask
 		g.cam.far=1900.
 		suspended=false
 		side=false
@@ -129,6 +169,8 @@ func cmd(key):
 		g.hud.panel("")
 		return
 	if key=="leave":
+		hangar=PAD
+		mooring=PI*.5
 		finish(PAD+Vector2(-10,-12))
 		return
 	if phase==BAY:
@@ -138,10 +180,9 @@ func cmd(key):
 			else:
 				var p=jet.to_global(Vector3(0,0,12.6))
 				if pilot.touchdown:
-					var fwd=g.forward(pilot.heading)
-					var exit_pt=FIELD[target]-fwd*12.6
-					finish(exit_pt if g.legal(exit_pt) else FIELD[target]+Vector2(6,5))
-				else:finish(Vector2(p.x,p.z))
+					hangar=pilot.point
+					mooring=pilot.heading
+				finish(Vector2(p.x,p.z))
 		return
 	if phase==DECK:
 		if key=="reenter" and local.distance_to(pilot.ramp_point())<3.6:
@@ -198,10 +239,10 @@ func space(on):
 		t=0.
 		g.art.sun.light_energy=1.1
 		g.art.sun.light_color=Color("f6f7ff")
-		body.station.position=ORBIT+Vector3(0,9,-38)
-		body.station.rotation=Vector3(.06,.17,0)
+		body.station.position=ORBIT+Vector3(0,9,-38).rotated(Vector3.UP,-bearing)
+		body.station.rotation=Vector3(.06,.17-bearing,0)
 		ship.port.position=ORBIT
-		jet.rotation=Vector3.ZERO
+		ship.port.rotation.y=-bearing
 		sky.position=ORBIT
 	else:
 		g.evening_light()
@@ -226,6 +267,7 @@ func finish(pt):
 	world.alps.hide()
 	body.canopy.hide()
 	park()
+	g.cam.cull_mask=surface_mask
 	g.cam.far=850.
 	g.cam.fov=65.
 	g.player.rotation=Vector3.ZERO
@@ -235,7 +277,7 @@ func finish(pt):
 	phase=CITY
 	g.hud.panel("")
 	g.save_game()
-	g.note("Посадка • "+NAMES[target] if pt.y<0 else "Космодром • остров")
+	g.note("Посадка • "+NAMES[target] if pilot.touchdown else "Космодром • остров")
 func tick(dt):
 	if suspended:return
 	t+=dt
@@ -314,7 +356,7 @@ func draw(h):
 		if pilot.docked:h.button("maporbit",w-371,24,190,62,"К станции")
 		h.rect(24,22,289,72,h.INK)
 		h.label(42,66,"SCM    /    ОРБИТА   408 км",19,h.MINT)
-		for i in 3:
+		for i in FIELD.size():
 			var phi=angle+LON[i]
 			if cos(phi)>.05:
 				var p=h.size*.5+.402*minf(w,y)*Vector2(sin(phi)*cos(LAT[i]),-sin(LAT[i]))
@@ -323,7 +365,7 @@ func draw(h):
 				h.buttons["point"+str(i)]=Rect2(p-Vector2.ONE*30,Vector2.ONE*60)
 				h.rect(p.x-71,p.y+22,142,36,h.INK)
 				h.label(p.x-71,p.y+47,NAMES[i],17,h.ICE,142)
-			h.button("pick"+str(i)+"",24,y-325+i*74,220,63,NAMES[i],h.MINT if i==target else h.INK,h.INK if i==target else h.ICE)
+			h.button("pick"+str(i)+"",24,y-396+i*74,220,63,NAMES[i],h.MINT if i==target else h.INK,h.INK if i==target else h.ICE)
 		h.button("faster",24,y-97,220,66,"Время  ×18" if fast else "Ускорить  ×18")
 		var secs=ceili(fposmod(-angle-LON[target]-.29,TAU)/RATE/(18. if fast else 1.))
 		if pilot.returning:h.button("land",w-356,y-97,330,66,"Спуск • "+NAMES[target] if ready() else "Окно посадки через %d с"%secs,h.WARM if ready() else h.INK,h.INK if ready() else h.ICE)

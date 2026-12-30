@@ -264,6 +264,7 @@ func save_game():
 	for k in ["pos","facing","yaw","cash","own","step","laps","v","last_car","hp","job","stage","timer","records","completed","kills","inside","closet","outfit","guns","weapon","armor","cans","tanks","avatar","house","residence","properties","tour","kit","intake","penalty","cause","face"]:
 		cfg.set_value("city",k,get(k))
 	phone.store(cfg)
+	flight.store(cfg)
 	shore.store(cfg)
 	var path=progress_file()
 	if cfg.save(path+".tmp")!=OK or DirAccess.rename_absolute(path+".tmp",path)!=OK:
@@ -313,6 +314,7 @@ func restore():
 	parked=-1
 	v=-1
 	set_vehicle(cfg.get_value("city","v",-1))
+	flight.resume_pad(cfg)
 	phone.load_state(cfg)
 	shore.restore(cfg)
 	yaw=cfg.get_value("city","yaw",facing)
@@ -432,6 +434,14 @@ func ride(k):
 		if bay>=6 and bay in properties:
 			pos=ridge.bay(bay)
 			facing=PI
+		elif pos.x<930:
+			var slots=ridge.north.slots(pos)
+			if slots:
+				pos=slots[0][0]
+				facing=slots[0][1]
+			elif absf(pos.x+288.)>22.:
+				var lane=ridge.north.sample(pos)
+				if lane.w<150:pos=Vector2(lane.x,lane.z)
 		elif absf(pos.y-ridge.ROAD)<12:
 			pos.y=ridge.ROAD+5.
 			facing=PI*.5 if pos.x<1448 else -PI*.5
@@ -623,6 +633,8 @@ func animate(dt):
 			if pos.y< -766:
 				var edge=forward(facing)
 				fleet[v].rotation.x+=atan((ridge.level(pos+edge)-ridge.level(pos-edge))*.5)
+				var right=Vector2(-edge.y,edge.x)
+				fleet[v].rotation.z+=atan((ridge.level(pos+right)-ridge.level(pos-right))*.5)
 			driving_time+=absf(speed)*dt
 		if is_boat(v):
 			if fleet[v].has_meta("screw"):fleet[v].get_meta("screw").rotate_z(dt*(1.9+speed*2.7))
@@ -711,12 +723,18 @@ func update_camera(dt):
 	var focus=ground(pos,1.62+jump if v<0 else (3.4 if v in [5,13] else 1.65))
 	if not shore.swimming and not is_boat(v):focus.y+=art.road_height(pos)
 	var right=ground(forward(yaw+PI/2))
-	var view=ground(forward(yaw))*cos(pitch)-Vector3.UP*sin(pitch)
+	var view_pitch=pitch
+	if pos.y< -766. and pos.x<900 and v in CARS:
+		view_pitch-=clampf(ridge.north.slope(pos,yaw),-.31,.31)*.92
+	var view=ground(forward(yaw))*cos(view_pitch)-Vector3.UP*sin(view_pitch)
 	if shore.swimming:
 		focus.y=.04+shore.splash*2.-shore.depth if shore.afloat() else player.position.y+1.53
 		if shore.depth>.33:
 			cam.position=focus-view*3.4
-			cam.position.y=clampf(cam.position.y,-shore.bottom(Vector2(cam.position.x,cam.position.z))-.16,-.86)
+			if shore.shelf:
+				var patch=shore.reef_patch.position
+				cam.position=patch+shore.shelf.camera_safe(focus-patch,cam.position-patch)
+			cam.position.y=clampf(cam.position.y,maxf(-11.25,-shore.bottom(Vector2(cam.position.x,cam.position.z))-.16),-.86)
 			cam.look_at(focus+view*1.5)
 			return
 	elif v<0:focus+=right*.58
@@ -740,6 +758,8 @@ func update_camera(dt):
 	cam.position=focus+offset
 	cam.position.y=maxf(.55,cam.position.y)
 	var eye_pt=Vector2(cam.position.x,cam.position.z)
+	if not inside and eye_pt.y< -766 and eye_pt.x<900 and not is_boat(v):
+		cam.position.y=maxf(cam.position.y,ridge.level(eye_pt)+1.09)
 	if shore.swimming or is_boat(v):shore.limit_camera(focus)
 	elif art.road_height(eye_pt)>0:cam.position.y=maxf(cam.position.y,art.road_height(eye_pt)+1.4)
 	cam.look_at(focus+view*1.5)
@@ -1736,10 +1756,10 @@ const LISTS=[CARS,BOATS,[0,1,2,3],[0,1,2]]
 const FULL=[100.,100.,100.,100.,100.,100.,100.,100.,100.,100.,100.,100.,100.,100.]
 const AVATARS=[0,4,5,6,1,2,3,7]
 const HEROES=["Иван","Мия","Карлос","Анна","Эмма","Андре","Лев","Джеймс"]
-const PLOTS=[64,-128,1024,1216,1408,1696,1088, 1168, 1248, 1328, 1408, 1488, 1568, 1648, 1728, 1808]
-const HOMES=["Общежитие","Квартира • Марина","Дача «Янтарь»","Вилла «Волна»","Шале «Сосны»","Вилла «Маяк»","Скайлайн", "Монте", "Атриум", "Ривьера", "Санторини", "Оникс", "Солярис", "Верона", "Горизонт", "Альта"]
-const VALUES=[0,3200,5900,9800,7600,14500,50000000, 50000000, 50000000, 50000000, 50000000, 50000000, 50000000, 50000000, 50000000, 50000000]
-const WIDTH=[5.,7.,8.,9.,8.,10.,10.0, 11.0, 12.0, 11.0, 10.0, 10.0, 11.0, 12.0, 11.0, 10.0]
+const PLOTS=[64,-128,1024,1216,1408,1696,1088, 1168, 1248, 1328, 1408, 1488, 1568, 1648, 1728, 1808,254,68,-235,180,249,-148]
+const HOMES=["Общежитие","Квартира • Марина","Дача «Янтарь»","Вилла «Волна»","Шале «Сосны»","Вилла «Маяк»","Скайлайн", "Монте", "Атриум", "Ривьера", "Санторини", "Оникс", "Солярис", "Верона", "Горизонт", "Альта","Сосновый бор","Тихая долина","Гранит","Кедровый склон","Облака","Вершина"]
+const VALUES=[0,3200,5900,9800,7600,14500,50000000, 50000000, 50000000, 50000000, 50000000, 50000000, 50000000, 50000000, 50000000, 50000000,42000,89000,165000,310000,650000,1200000]
+const WIDTH=[5.,7.,8.,9.,8.,10.,10.0, 11.0, 12.0, 11.0, 10.0, 10.0, 11.0, 12.0, 11.0, 10.0,7.,8.,8.,9.,9.,10.]
 const TOUR=[Vector2(0,-96),Vector2(480,-96),Vector2(960,-96),Vector2(1248,-96),Vector2(1248,-576),Vector2(960,-576),Vector2(480,-576),Vector2(0,-576),Vector2.ZERO]
 var house=-1
 var residence=0
@@ -1781,6 +1801,7 @@ func room_ok(p):
 	if house>=6 and z>6.38:
 		if z<7.6:return a<1.46
 		return a<4.4 and z<13.45 and (z<12.5 or a<2.8)
+	if house>=16 and z< -5.52 and a<2.2:return false
 	var w=WIDTH[house]
 	if a>w-.44 or absf(z)>6.38:return false
 	if z<-2.15 and a>w-3.27:return false
@@ -1788,6 +1809,7 @@ func room_ok(p):
 		if p.x>PLOTS[house]+w-3.51 or p.x<PLOTS[house]-w+2.36:return false
 	return true
 func room_center(i):
+	if i>=16:return ridge.north.center(i)
 	return Vector2(PLOTS[i],-32. if i<6 else ridge.CENTRE)
 func entrance(i):
 	return room_center(i)+Vector2(0,17.)

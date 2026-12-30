@@ -10,7 +10,7 @@ func run():
 	var f=g.flight
 	h.trigger("island")
 	assert(g.legal(g.pos))
-	for j in 3:
+	for j in f.FIELD.size():
 		h.trigger("island")
 		h.trigger("boardplane")
 		assert(f.phase==f.BAY)
@@ -26,16 +26,41 @@ func run():
 		assert(f.pilot.height>4 and f.pilot.point.distance_to(f.PAD)<.1)
 		h.trigger("mode")
 		h.joy=Vector2.UP
-		for i in 470:
+		var last=f.jet.position
+		var eye=g.cam.position
+		h.trigger("assist")
+		for i in 540:
 			f.tick(.05)
+			assert(last.distance_to(f.jet.position)<11.)
+			assert(eye.distance_to(g.cam.position)<12.)
+			last=f.jet.position
+			eye=g.cam.position
 			if f.phase==f.SPACE:break
 		assert(f.phase==f.SPACE and not f.pilot.docked and not f.ship.gear.visible)
-		f.tick(.05)
-		h.joy=Vector2.UP
+		assert(f.pilot.forward_mode and f.speed>28 and h.bindings.has(1))
+		assert(f.pilot.point.length()>600. and absf(f.pilot.heading-PI/2.)<.003)
+		h.bindings.clear()
+		h.joy=Vector2.ZERO
 		for i in 410:
 			f.tick(.05)
-			if f.pilot.point.length()<4:break
+			if f.pilot.point.length()<21:break
+		h.bindings[4]="stopjet"
+		for i in 15:f.tick(.05)
+		assert(not f.pilot.cruise and f.speed<.5)
+		h.bindings.clear()
+		h.trigger("mode")
+		for i in 3:h.trigger("view")
+		assert(f.pilot.camera==3)
+		for i in 320:
+			h.joy=(-f.pilot.point).rotated(-f.pilot.heading).limit_length()
+			f.tick(.05)
+			if f.pilot.point.length()<3:break
 		h.joy=Vector2.ZERO
+		h.trigger("assist")
+		assert(f.pilot.precision)
+		for i in 8:f.tick(.05)
+		h.trigger("assist")
+		h.trigger("view")
 		h.bindings[2]="down"
 		for i in 220:
 			f.tick(.05)
@@ -60,13 +85,13 @@ func run():
 		assert(f.chart)
 		h.trigger("pick"+str(j))
 		h.trigger("faster")
-		for i in 330:
+		for i in 385:
 			f.tick(.05)
 			if f.ready():break
 		assert(f.ready())
 		h.trigger("land")
 		h.bindings[1]="down"
-		for i in 300:
+		for i in 630:
 			f.tick(.05)
 			if not f.sky.visible:break
 		assert(not f.sky.visible)
@@ -86,6 +111,12 @@ func run():
 		for i in 125:f.tick(.05)
 		h.trigger("backout")
 		assert(not f.phase and g.pos.distance_to(f.FIELD[j])<18 and g.legal(g.pos))
+		assert(f.approach() and f.hangar.distance_to(f.FIELD[j])<8.4)
+		assert(absf(f.jet.position.y-(233.42 if j==3 else 2.42))<.04)
+		h.trigger("boardplane")
+		assert(f.phase==f.BAY and not f.pilot.touchdown)
+		h.trigger("backout")
+		assert(not f.phase and f.approach())
 	print("VTOL_RETURN_OK")
 	h.trigger("alps")
 	h.trigger("aircraft")
@@ -111,6 +142,11 @@ func run():
 	h.trigger("dive2")
 	var d=g.blue.sea
 	assert(d.active and d.quest==2)
+	assert(d.root.has_node("SandBars") and d.root.has_node("SeaGrass2"))
+	assert(d.spots[0].position.distance_to(d.spots[1].position)>9.)
+	assert(d.spots[1].position.distance_to(d.spots[2].position)>9.)
+	check_kit(d)
+
 	var money=g.cash
 	for i in 3:
 		d.at=d.goal()+Vector3.UP
@@ -127,6 +163,14 @@ func run():
 	assert(g.cash==money+4600)
 	h.trigger("climb")
 	assert(not d.active)
+	var old_avatar=g.avatar
+	for k in g.AVATARS.size():
+		g.avatar=k
+		d.start(2)
+		check_kit(d)
+		d.stop()
+	g.avatar=old_avatar
+	print("SCUBA_GEAR_OK")
 	h.trigger("beach")
 	assert(g.legal(g.pos))
 	for j in 6:
@@ -293,6 +337,7 @@ func run():
 	print("SHORE_AND_CONTROLS_OK")
 	g.home()
 	await check_city(g,h)
+	check_pass(g,h)
 	print("EXPEDITION_OK")
 	quit()
 
@@ -373,3 +418,80 @@ func check_city(g,h):
 	print("BUS ",s.routes[0].count," ",s.routes[0].stops," ",s.routes[1].count," ",s.routes[1].stops)
 	assert(s.routes[0].stops>=2 and s.routes[1].stops>=2)
 	print("BUS_OK")
+
+func check_pass(g,h):
+	var r=g.ridge.north
+	g.home()
+	g.set_vehicle(0)
+	h.trigger("north")
+	assert(g.v==0 and g.legal(g.pos) and not h.page)
+	for line in r.routes:
+		g.pos=Vector2(line[0].x,line[0].z)
+		for j in range(1,line.size()):
+			var q=line[j]
+			var p=Vector2(q.x,q.z)
+			g.speed=21.
+			g.shore.roll(p-g.pos,.133)
+			assert(g.pos.distance_to(p)<.02)
+			assert(absf(g.ground(p).y-q.y)<.22)
+			if j%55==0:
+				g.facing=atan2(q.x-line[j-1].x,line[j-1].z-q.z)
+				assert(g.exit_point(p,g.facing)!=null)
+	g.home()
+	h.trigger("homes")
+	for n in 3:h.trigger("district")
+	assert(h.homes_tab==3)
+	g.cash=3500000
+	for k in range(16,22):
+		h.trigger("house"+str(k))
+		assert(g.house==k and g.legal(g.pos))
+		assert(absf(g.ground(g.pos).y-r.HEIGHTS[k-16])<.01)
+		h.trigger("facade")
+		g.animate(.05)
+		assert(g.ridge.preview)
+		h.trigger("facade")
+		var before=g.cash
+		h.trigger("settle")
+		assert(before==g.cash)
+		h.trigger("settle")
+		assert(g.cash==before-g.VALUES[k] and g.residence==k)
+		h.trigger("settle")
+		assert(g.cash==before-g.VALUES[k])
+		h.trigger("carport")
+		assert(g.legal(g.pos) and h.page=="phone")
+		h.trigger("deliver_car")
+		assert(g.parked==0 and g.phone.point()==r.bay(k))
+		g.pos=g.phone.point()+Vector2(0,3.)
+		h.trigger("pickup")
+		assert(g.v==0 and g.legal(g.pos))
+		for j in 35:g.drive(.04,Vector2.UP)
+		assert(g.pos.y>r.Z[k-16]-7.7)
+		g.ride(-1)
+		assert(g.legal(g.pos))
+	assert(21 in g.read_profile(g.profile_code())[15])
+	g.testing_save=true
+	g.save_game()
+	g.restore()
+	assert(g.residence==21 and g.legal(g.pos))
+	g.testing_save=false
+	print("NORTH_PASS_OK")
+
+func check_kit(d):
+	var sk=d.rig.get_meta("sk")
+	assert(d.fins.size()==2)
+	assert(sk.has_node("TankMount/Tank") and sk.has_node("MaskMount/Mask"))
+	d.at.y=-6.
+	for j in 17:
+		d.frame(.052)
+		for i in 2:
+			var side=["Left","Right"][i]
+			var fin=d.fins[i]
+			var mount=fin.get_parent()
+			var bone=sk.find_bone("mixamorig_"+side+"Foot")
+			assert(mount is BoneAttachment3D and mount.bone_idx==bone)
+			assert(fin.transform.is_equal_approx(fin.get_meta("socket")))
+			var joint=sk.global_transform*sk.get_bone_global_pose(bone)
+			var pose=joint*fin.transform
+			assert(pose.origin.distance_to(joint.origin)<.001)
+			var tip=sk.to_global(sk.get_bone_global_pose(sk.find_bone("mixamorig_"+side+"ToeBase")).origin)
+			assert((-pose.basis.z).dot((tip-pose.origin).normalized())>.68)
