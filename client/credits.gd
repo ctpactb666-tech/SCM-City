@@ -28,6 +28,10 @@ const BOOK=[
 ["Земля и облака","NASA  /  three-globe и webgl-earth","Карты поверхности и ночных огней — NASA.","Облака — Bjørn Sandvik.","Текстуры оптимизированы для мобильных устройств.",[["Земля","https://github.com/vasturiano/three-globe/tree/master/example/img"],["Облака","https://github.com/turban/webgl-earth"]]],
 ["Звуки двигателей","Racing car engine sound loops  /  OpenGameArt","Шесть записей из набора Border Run.","В SCM City добавлены сведение и смена передач.","CC0",[["Записи","https://opengameart.org/content/racing-car-engine-sound-loops"],["Border Run","https://github.com/yashimosh/border-run/blob/main/CREDITS.md"]]],
 ["Звуки моря и погоды","SCM City  /  Sound","Прибой, волны у корпуса, дождь и гром.","Подводная среда и дыхание через регулятор.","Оригинальные звуковые эффекты для игры.",[]],
+["Зои","L4DZoey  /  скин.zip",UNKNOWN,"Перенесены сетка и текстуры. Привязка SCM City.",PRIVATE,[]],
+["Обои телефона","Real Phones v1  /  LibertyCity","T9X69","Три фона, оболочка и приложения SCM City.",PRIVATE,[]],
+["Побережье и горы","Secret Beach House  ·  Mr.Vill","Galileo Michael Mansion и Cave Villa  ·  mixtro","Адаптация для SCM City. Исходные карты не включены.","",[]],
+["Недвижимость","Penthouse, Luxury Mansion, Small Modern House 7","Sun Valley 1.3, Two-Car Garages",UNKNOWN,"Новые постройки и логика гаражей SCM City.",[]],
 ["Звуки улицы","SCM City  /  Sound","Шаги по тротуару, птицы в кронах деревьев.","Захлопывание двери при выходе из машины.","Записи смонтированы и сведены для игры.",[]]
 ]
 var index=0

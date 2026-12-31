@@ -40,6 +40,7 @@ func _init(game):
  NORMAL=normalize(NORMAL+.065*vec3(sin(14.*q.x+t),a,cos(q.z*9.+t)));
  }"""
 	landscape()
+	valley()
 	for i in range(6,16):build(i)
 	north=preload("res://north.gd").new(game)
 func facade(dt):
@@ -65,6 +66,8 @@ func lot_at(p):
 	return -1
 func valid(p,foot):
 	if p.x<930.:return north.valid(p,foot)
+	var width=8. if foot else 6.7
+	if p.x>=1056-width and p.x<=1840+width and (absf(p.y+1104)<width or (p.y>=-1104 and p.y<=ROAD and minf(absf(p.x-1056.),absf(p.x-1840.))<width)):return true
 	var lot=lot_at(p)
 	if lot>=6 and lot in g.properties and p.y>=CENTRE+(5. if foot else 7.) and absf(p.x-bay(lot).x)<(3.43 if foot else 2.48):return true
 	var m=10.4 if foot else 7.6
@@ -72,7 +75,7 @@ func valid(p,foot):
 func terrain_pt(x,z):
 	var h=level(Vector2(x,z))
 	var d=minf(absf(x-RAMP),absf(z-ROAD))
-	if z<=-965. and z>=-1021.:return Vector3(x,HEIGHT-.32,z)
+	if z<=-965. and z>=-1130.:return Vector3(x,HEIGHT-.32,z)
 	if absf(x-1536.)<=32. and z>=-894.:return Vector3(x,-.54,z)
 	var w=smoothstep(12.,61.,d)
 	return Vector3(x,h-.41+w*(6.*sin(x*.057)+5.*sin(x*.12+z*.089)+3.*cos(z*.112)-9.+maxf(0.,-z-1022.)*.55),z)
@@ -89,7 +92,7 @@ func landscape():
 	for j in 52:
 		var x=1040.+j*16.
 		for z in [-1050.-21.*sin(x*.09),-932.+18.*cos(x*.08),-871.+11.*sin(x*.07)]:
-			if absf(x-RAMP)>21 and (absf(x-1536)>30 or z< -900):a.tree(terrain_pt(x,z))
+			if absf(x-1056)>12 and absf(x-1840)>12 and absf(x-RAMP)>21 and (absf(x-1536)>30 or z< -900):a.tree(terrain_pt(x,z))
 	a.part(g).visibility_range_end=460.
 	var asphalt=Color("38414b")
 	for j in 105:
@@ -217,7 +220,7 @@ func build(i):
 	for n in 8:a.box(Vector3(0,.031,14.4+n*.39),Vector3(3.21,.09,.34),STONE)
 	a.box(Vector3(3.71,1.1,14.16),Vector3(4.27,2.18,.27),METAL)
 	for n in range(-16,17):
-		if abs(n)<3 or (n>=7 and n<=12):continue
+		if abs(n)<3 or (n>=7 and n<=12) or absf(absf(n*2)-32.)<9.:continue
 		a.blob(Vector3(n*2,.53,14.1),Vector3(1.55,1.04,1.27),Color("326049").lightened(.073*(n%3)),6)
 	# Recessed carport next to the garden. Driveway joins the upper road.
 	a.box(Vector3(19,-.04,10.43),Vector3(8.7,.11,15.87),Color("727981"))
@@ -228,6 +231,7 @@ func build(i):
 		a.box(Vector3(19+s*4.06,1.95,7.74),Vector3(.32,3.9,8.1),METAL)
 		a.box(Vector3(19+s*3.1,.025,8.56),Vector3(.08,.02,6.6),STONE)
 	for n in 17:a.box(Vector3(19,.16+.22*n,4.),Vector3(7.86,.035,.038),METAL)
+	preload("res://estate.gd").summit(a,i)
 	a.part(node).visibility_range_end=350
 	for n in 12:
 		a.box(u+Vector3((n-5.5)*length*.16,6.4,5.64),Vector3(.038,3.41,.039),STONE)
@@ -242,3 +246,23 @@ func build(i):
 		a.box(Vector3(0,y,9.21) if y<5 else u+Vector3(0,y,7.24),Vector3(w*2+3 if y<5 else length*2+1,.044,.04),BRASS)
 	a.part(node).material_override=lamps
 	a.signboard(p+Vector3(3.71,1.1,14.32),"%02d"%(j+1),BRASS)
+
+func valley():
+	var road=Color("39454e")
+	for x in [1056,1840]:
+		a.box(Vector3(x,HEIGHT-.15,-1040),Vector3(17,.3,128),road)
+		for j in 15:a.box(Vector3(x,HEIGHT+.02,-988-j*7),Vector3(.17,.02,3.8),BRASS)
+	a.box(Vector3(1448,HEIGHT-.15,-1104),Vector3(801,.3,17),road)
+	for j in 98:
+		var x=1060+j*8
+		a.box(Vector3(x,HEIGHT+.017,-1104),Vector3(3.75,.02,.17),BRASS)
+		for s in [-1,1]:a.box(Vector3(x,HEIGHT+.013,-1104+s*7.8),Vector3(8,.018,.12),STONE)
+		if j%4==0:
+			a.tube(Vector3(x,HEIGHT+3.,-1113),.096,6.,METAL)
+			a.box(Vector3(x,HEIGHT+6,-1112),Vector3(.34,.18,2.4),STONE)
+	a.part(g)
+	for q in preload("res://estate.gd").points(22):
+		var z=-1068+q[1]*18.
+		a.tree(Vector3(1448+q[0]*366.,HEIGHT-.34,z))
+	a.part(g).visibility_range_end=470.
+	a.signboard(Vector3(1056,HEIGHT+4.,-1025),"СОЛНЕЧНАЯ ДОЛИНА",BRASS)

@@ -4,12 +4,15 @@ var g
 var draft=[]
 var editing=false
 const MEN=[0,2,5,6,7]
-const WOMEN=[1,3,4]
+var WOMEN=[1,3,4]
+var wardrobe=preload("res://wardrobe.gd").new()
+func count():return MEN.size()+WOMEN.size()
 const FACES=["Исходная","Широкая","Узкая","Округлая"]
 const HAIR=["Своя","Короткие","Каре","Длинные","Хвост","Высокий пучок","Волнистые","Две косы"]
 const COLORS=["191722","553128","ab643a","e3bc75","d4d2cc","932642","363489","cc5992"]
 func _init(game):
 	g=game
+	if FileAccess.file_exists(wardrobe.PATH):WOMEN.append(8)
 func start():
 	if g.hud.page!="shop":g.hud.panel("shop")
 	draft=[g.avatar]+g.face
@@ -52,6 +55,7 @@ func make(index,outfit,style,fitting=true):
 	var a=g.art
 	var body=a.person(g.AVATARS[index],outfit,fitting)
 	var sk=body.get_meta("sk")
+	if index==8:wardrobe.dress(sk,outfit)
 	var face=style[0]
 	var cut=style[1]
 	var color=Color(COLORS[style[2]])
@@ -65,9 +69,9 @@ func make(index,outfit,style,fitting=true):
 	var attach=BoneAttachment3D.new()
 	sk.add_child(attach)
 	attach.bone_name="mixamorig_Head"
-	var z=[.019,-.041,.019,-.047,-.044,.02,.025,.02][index]
-	var top=[1.816,1.74,1.822,1.75,1.75,1.811,1.819,1.815][index]
-	var width=[.105,.101,.108,.103,.098,.091,.098,.111][index]
+	var z=[.019,-.041,.019,-.047,-.044,.02,.025,.02,-.04][index]
+	var top=[1.816,1.74,1.822,1.75,1.75,1.811,1.819,1.815,1.71][index]
+	var width=[.105,.101,.108,.103,.098,.091,.098,.111,.1][index]
 	var base=Vector3(0,top-.128,z)
 	var low=outfit[3]!=3
 	var dark=color.darkened(.29)
@@ -173,3 +177,24 @@ func ui(h):
 	h.button("applyface",x,y+369,280,67,"Сохранить",h.MINT,h.INK)
 	h.rect(w/2-195,height-82,390,56,h.INK)
 	h.label(w/2-195,height-47,"Проведи по модели для поворота",18,h.ICE,390)
+
+# Local eyelid movement in the parent's basis. Never integrate over a previous blink.
+func expression(body,t,aim):
+	var sk=body.get_meta("sk")
+	if not body.has_meta("lids"):
+		var keys=[]
+		for side in ["L","R"]:
+			for edge in ["Top","Bottom"]:
+				var n=sk.find_bone("Bip01 "+side+"EyeBlink"+edge)
+				if n<0:continue
+				var inv=sk.get_bone_global_rest(sk.get_bone_parent(n)).basis.inverse()
+				keys.append([n,sk.get_bone_rest(n).origin,inv*Vector3.UP*(-.009 if edge=="Top" else .004)])
+		body.set_meta("lids",keys)
+		body.set_meta("pace",float(body.get_instance_id()%129)*.037)
+	var offset=body.get_meta("pace")
+	var phase=fposmod(t+offset,3.54+.35*sin(offset))
+	var blink=sin(PI*minf(1.,phase/.153))
+	for eye in body.get_meta("lids"):
+		sk.set_bone_pose_position(eye[0],eye[1]+eye[2]*blink)
+	if not aim and body!=g.player and sk.find_bone("mixamorig_Head")>=0:
+		g.art.turn_bone(sk,"Head",Vector3.UP,.085*sin(t*1.65+offset))

@@ -1,0 +1,100 @@
+extends RefCounted
+var g
+
+func travel(z):
+	g.yaw=0.
+	var dz=signf(z-g.pos.y)
+	for n in 180:
+		if absf(g.pos.y-z)<.15:break
+		g.drive(.025,Vector2(0,dz*.7))
+	if absf(g.pos.y-z)>=.16:print("BLOCK ",g.pos," target ",z," house ",g.house," open ",g.doors.opening)
+	return absf(g.pos.y-z)<.16
+func wait_ticks(frames):
+	for j in frames:g.drive(.05,Vector2.ZERO)
+func run(game):
+	g=game
+	g.test=true
+	g.set_process(false)
+	g.home()
+	var h=g.hud
+	var a=g.atlas
+	g.cash=1200000000
+	for i in g.HOMES.size():
+		var p=g.room_center(i)
+		var prev=g.pos
+		h.trigger("house"+str(i))
+		assert(g.house==-1 and g.pos==prev and a.name!="" and a.path.size()>=2)
+		g.pos=p+Vector2(0,19.)
+		var d=11. if i==0 else 7.
+		var before=g.cash
+		assert(travel(p.y+d+1.35),"walk to "+str(i))
+		assert(not g.legal(p+Vector2(0,d)))
+		if i not in g.properties:
+			h.trigger("door")
+			assert(i not in g.properties and g.cash==before)
+			h.trigger("door")
+			assert(i in g.properties and g.cash==before-g.VALUES[i])
+		h.trigger("door")
+		wait_ticks(14)
+		if i==0:
+			assert(travel(p.y+9.))
+			h.trigger("door")
+			wait_ticks(60)
+			assert(g.doors.height()>3. and g.doors.height()<21.)
+			wait_ticks(80)
+		assert(travel(p.y+2.),"entry "+str(i))
+		assert(g.inside and g.house==i and g.legal(g.pos))
+		wait_ticks(20)
+		assert(travel(p.y+5.5))
+		if i==0:
+			assert(travel(p.y+9.))
+			h.trigger("door")
+			wait_ticks(144)
+			assert(g.doors.height()==0.)
+		else:
+			h.trigger("door")
+			wait_ticks(15)
+		assert(travel(p.y+18.),"exit "+str(i))
+		assert(g.house==-1 and not g.inside)
+		wait_ticks(18)
+		print("ENTRY_OK ",i)
+	g.pos=Vector2.ZERO
+	a.home_pin(5)
+	var bridge=false
+	for p in a.path:
+		if p.x==480 and p.y in [-96.,-576.]:bridge=true
+	assert(bridge)
+	print("BRIDGE ",a.path)
+	for i in a.places.size():
+		a.select(i)
+		assert(a.path.size()>=3 and a.route_len>0.)
+	for k in 2:
+		g.pos=[a.FOOD,a.MED][k]
+		g.hp=13
+		var amount=g.cash
+		h.trigger("eat"+str(k))
+		assert(g.hp==[38,73][k] and amount-g.cash==[35,90][k])
+	print("ATLAS_OK")
+	g.home()
+	g.own=[0,1,3]
+	var ph=g.phone
+	ph.open(true)
+	ph.launch("slots")
+	ph.selected=0
+	ph.launch("cell0")
+	ph.selected=1
+	ph.launch("cell1")
+	assert(g.bays.places.size()==2)
+	g.testing_save=true
+	g.save_game()
+	h.panel("")
+	g.restore()
+	assert(g.bays.places.size()==2)
+	g.testing_save=false
+	var cell=g.bays.places[1]
+	g.pos=g.bays.spot(cell.x,cell.y)+Vector2(0,3.)
+	g.bays.frame()
+	assert(g.bays.closest==1)
+	g.bays.enter()
+	assert(g.v==1)
+	print("TWO_CARS_OK")

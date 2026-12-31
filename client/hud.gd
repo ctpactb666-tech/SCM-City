@@ -27,6 +27,7 @@ func panel(p):
 	if page=="pets":g.park.pets.close()
 	if page=="phone" and p!="phone":g.phone.lower()
 	if p=="homes":homes_tab=0
+	if p=="map":g.atlas.show()
 	page=p
 	if p=="depot":g.depot.showroom()
 	if p=="shop":g.open_gallery()
@@ -49,6 +50,9 @@ func input_axis():
 	keys+=Vector2(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)),int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W)))
 	return (keys+joy).limit_length()
 func trigger(key):
+	if key.begins_with("@"):g.atlas.command(key.substr(1));return
+	if key=="shortcuts":panel(key);return
+	if key in ["eat0","eat1"]:g.atlas.buy(int(key.right(1)));return
 	if key=="pack":
 		g.buy_pack(g.selection)
 		return
@@ -192,14 +196,15 @@ func trigger(key):
 			g.club.style=move_id if move_id!=g.club.style else -1
 			g.club.look=g.yaw+PI
 		"hero":g.change_hero()
-		"carport":g.garage_exit()
+		"door":g.doors.use()
+		"baycar":g.bays.enter()
 		"facade":
 			g.ridge.preview=not g.ridge.preview
 			g.ridge.arc=0.
 			confirm=-1
 		"district":homes_tab=(homes_tab+1)%4
 		"settle":g.live_here()
-		"return":g.inspect_house(g.residence)
+		"return":g.atlas.home_pin(g.residence)
 		"tour":g.intercity()
 		"aim":g.aiming=not g.aiming
 		"carry":
@@ -255,7 +260,7 @@ func trigger(key):
 			g.browse(g.gallery_tab,posmod(g.selection+(-1 if key=="prev" else 1),g.LISTS[g.gallery_tab].size()))
 		_:
 			var i=int(key.right(1))
-			if key.begins_with("house"):g.inspect_house(int(key.trim_prefix("house")))
+			if key.begins_with("house"):g.atlas.home_pin(int(key.trim_prefix("house")))
 			elif key.begins_with("store"):g.shop_at(i)
 			elif key.begins_with("buy"):g.purchase(int(page=="gear"),i)
 			elif key.begins_with("slot"):
@@ -271,6 +276,7 @@ func press(idx,pt,on):
 	if g.ws!=null and not g.online and on:
 		g.disconnect_game()
 		return
+	if page=="map" and not on:g.atlas.press(idx,pt,on);return
 	if not on:
 		var b=bindings.get(idx,"")
 		if b=="dial":g.radio.remember()
@@ -291,6 +297,7 @@ func press(idx,pt,on):
 				brake=true
 			else:trigger(k)
 			return
+	if page=="map":g.atlas.press(idx,pt,on);return
 	if page=="radio":
 		bindings[idx]="dial"
 		g.radio.pick(pt,size)
@@ -309,6 +316,7 @@ func press(idx,pt,on):
 		joy=((pt-joystick())/82.).limit_length()
 	else:bindings[idx]="look"
 func drag(idx,pt,delta):
+	if page=="map":g.atlas.drag(idx,delta);return
 	if page=="phone":
 		g.phone.drag(idx,pt)
 		return
@@ -490,7 +498,8 @@ func radar(full):
 		label(x,y+59,"ЖИЛЬЁ" if g.house>=0 else "CITY MOTORS",19,MINT,w)
 		label(x,y+95,"Дом" if g.house>=0 else "Автосалон",17,ICE,w)
 		return
-	var dest=mid+(g.ENTRY if g.inside and g.house<0 else g.goal())*scale_m
+	if not full:g.atlas.mini(self,mid,scale_m,area)
+	var dest=mid+(g.atlas.bearing if g.atlas.name!="" else g.ENTRY if g.inside and g.house<0 else g.goal())*scale_m
 	dest=dest.clamp(area.position+Vector2(6,6),area.end-Vector2(6,6))
 	draw_circle(dest,6,WARM)
 	ring(dest,9,WARM)
@@ -592,6 +601,9 @@ func play():
 	if g.inside:
 		label(251,52,g.HOMES[g.house] if g.house>=0 else "CITY MOTORS",16,WARM)
 		label(251,80,"Выход   ·   %d м"%g.pos.distance_to(g.goal()),20)
+	elif g.atlas.name!="":
+		label(251,52,g.atlas.name.left(21),16,MINT)
+		label(251,80,"Путь   ·   %d м"%ceili(g.atlas.route_len),20)
 	elif g.pos.y< -771 and g.pos.x<808 and not g.online and not g.mission() and g.tour<0:
 		label(251,52,g.ridge.north.title(g.pos),16,WARM)
 		label(251,80,"Высота   %d м"%roundi(g.ridge.level(g.pos)),20)
@@ -608,6 +620,7 @@ func play():
 		label(251,80,"Точка %d/6    ·    %d м"%[g.step[g.mode()]+1,g.pos.distance_to(g.goal())],20)
 	var az=g.pos.angle_to_point(g.goal())+PI/2-g.yaw
 	if g.pos.y< -771 and g.pos.x<808 and not g.inside and not g.online and not g.mission() and g.tour<0:az=g.pos.angle_to_point(g.ridge.north.PAD)+PI/2-g.yaw
+	if g.atlas.name!="" and not g.inside:az=g.pos.angle_to_point(g.atlas.bearing)+PI/2-g.yaw
 	var p=Vector2(485,60)
 	draw_colored_polygon(PackedVector2Array([p+g.forward(az)*13,p+g.forward(az+2.35)*12,p+g.forward(az-2.35)*12]),WARM)
 	if g.phone.eligible():
@@ -634,17 +647,15 @@ func play():
 		ring(joypos,56.,Color("ffffff44"))
 		draw_circle(joypos+joy*62,35.,Color("e8ffffc9"))
 	if g.inside:
-		button("visit",w-211,h-110,179,73,"На улицу")
 		if g.house>=0:
-			if g.house>=6 and g.house in g.properties:button("carport",w-211,h-286,179,73,"К гаражу",INK,MINT)
-			if g.house>=6:button("facade",w-211,h-198,179,73,"Внутрь" if g.ridge.preview else "Фасад",INK,MINT)
-			var price=g.VALUES[g.house]
-			var title="Здесь мой дом" if g.residence==g.house else "Сделать домом"
-			if g.house not in g.properties:title=("Подтвердить  " if confirm==g.house else "Купить  ")+("50 000 000 E" if g.house>=6 and g.house<16 else "%d E"%price)
-			button("settle",w*.5-176,h-111,352,70,title,WARM,INK,18)
+			g.doors.ui(self)
+			if g.house!=g.residence:button("settle",w-235,h-112,202,67,"Сделать домом",MINT,INK,18)
+			return
+		button("visit",w-211,h-110,179,73,"На улицу")
 		if g.display_car()>=0:button("view",w-211,h-204,179,74,"Осмотр",MINT,INK)
 		return
 	if g.v<0:
+		g.atlas.kiosk(self)
 		var act=g.park.action()
 		if act!="":
 			var count=int(g.park.work/1.6)
@@ -656,8 +667,7 @@ func play():
 			button("summon",w/2-132,h-230,264,60,"Сменить судно")
 			button("embark",w/2-132,h-159,264,60,"Сесть • "+g.TITLES[g.blue.chosen],MINT,INK)
 		if g.pos.distance_to(g.DOCK)<6:button("board",w/2-124,h-160,248,65,"В кабину  ·  5 мин",MINT,INK)
-		var plot=g.nearest_plot()
-		if plot>=0:button("house"+str(plot),w/2-148,h-157,296,64,g.HOMES[plot],WARM,INK)
+		g.doors.ui(self)
 		if g.beach.action>=0:button("stopmove",w-188,103,153,57,"Стоп",INK,MINT)
 		if g.park.work>0.:return
 		if g.carry:
@@ -680,7 +690,9 @@ func play():
 			draw_circle(cross,3,ICE)
 			ring(cross,12.,ICE,1.7)
 		if g.shore.near():button("reboard",w*.5-173,h-166,346,64,"Оттолкнуть и сесть",MINT,INK)
-		if g.phone.close_enough():
+		if g.bays.closest>=0:
+			button("baycar",w-345,h-100,157,63,"За руль",MINT,INK)
+		elif g.phone.close_enough():
 			button("pickup",w-345,h-100,157,63,"За руль",MINT,INK)
 		elif not g.blue.on_pier(g.pos) and not g.shore.near() and g.park.index(g.pos)<0 and g.park.action()=="" and g.parked<0:
 			var water=g.pos.y>=10 and g.flight.metric(g.pos)>1.
@@ -754,7 +766,8 @@ func _draw():
 	elif page=="radio":g.radio.draw(self)
 	else:
 		draw_rect(Rect2(Vector2.ZERO,size),Color("031224a0"))
-		if page=="map":radar(true)
+		if page=="map":g.atlas.draw(self)
+		elif page=="shortcuts":radar(true)
 		else:dialog()
 	if g.msg_time>0:
 		var y=h-200 if page=="shop" else (h*.5+116 if page=="" else h*.5-345)
@@ -804,7 +817,7 @@ func dialog():
 				label(x+283,sy+36,"Приморский" if i<2 else ("Лазурный" if i<6 else ("Вилла %02d"%(i-5) if i<16 else "%d м"%g.ridge.north.HEIGHTS[i-16])),17,SOFT)
 				var val="Мой дом" if i==g.residence else ("Куплено" if i in g.properties else ("50 000 000 E" if i>=6 and i<16 else "%d E"%g.VALUES[i]))
 				label(x+418,sy+36,val,17,MINT if i in g.properties else WARM)
-				label(x+572,sy+36,"Осмотр  ›",17)
+				label(x+572,sy+36,"Маршрут  ›",17)
 		"stores":
 			label(x,y+24,"Магазины   /   быстрый переход",24)
 			for i in 6:
@@ -834,7 +847,7 @@ func dialog():
 			if g.depot.available and g.v<0 and not g.inside and g.house<0 and not g.shore.swimming and not g.on_wheel and not g.online:
 				button("depot",x,y-7,337,66,"Спецтранспорт",Color("295268"),MINT)
 			else:label(x,y+27,"Одиночная игра",28)
-			button("homes",x+353,y-7,337,66,"Жильё   /   %d из 16"%g.properties.size(),Color("295268"),MINT)
+			button("homes",x+353,y-7,337,66,"Жильё   /   %d из 22"%g.properties.size(),Color("295268"),MINT)
 			button("jobs",x,y+100,337,68,"Задания",MINT,INK,23)
 			button("climate",x+353,y+100,337,68,"Море и погода",Color("233c54"))
 			button("map",x,y+182,337,64,"Карта",Color("233c54"))
@@ -916,6 +929,7 @@ func gallery():
 	button("prev",265 if wear else 50,h*.5-34,74,74,"‹",INK,ICE,41)
 	button("next",w-124,h*.5-34,74,74,"›",INK,ICE,41)
 	rect(0,h-133,w,133,Color("081522f5"),0)
+	if wear and g.avatar==8 and g.part_id==0:title=["Куртка «Коралл»","Куртка «Кобальт»","Белая куртка","Куртка «Графит»"][k]
 	label(39,h-77,title,30)
 	var sub=g.EFFECT[0][k] if t==3 else g.CLOTHES[g.part_id] if wear else ["Городское купе","Внедорожник","Спорткупе","Прогулочная лодка","Скоростной катер","Моторная яхта","Пикап","Вездеход","Гоночный катер","Экспедиционный RIB","Трековый суперкар","Гидроцикл • 2 места","Круизный катер","Яхта с флайбриджем"][item]+"    /    %d км/ч"%int(g.SPEED[item]*3.6)
 	label(40,h-39,sub,18,SOFT)

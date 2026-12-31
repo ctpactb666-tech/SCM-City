@@ -94,6 +94,9 @@ func adapt_view():
 var fx
 var powertrain
 var ridge
+var doors
+var atlas
+var bays
 var weather
 var funnel
 var anchorage
@@ -219,6 +222,9 @@ func _ready():
 	anchorage=preload("res://anchorage.gd").new(self)
 	weather.moorings=moorings
 	park=preload("res://promenade.gd").new(self)
+	bays=preload("res://garages.gd").new(self)
+	doors=preload("res://doorways.gd").new(self)
+	atlas=preload("res://atlas.gd").new(self)
 	depot=preload("res://depot.gd").new(self)
 	streets=preload("res://streets.gd").new(self)
 	restore()
@@ -279,6 +285,7 @@ func save_game():
 	for k in ["pos","facing","yaw","cash","own","step","laps","v","last_car","hp","job","stage","timer","records","completed","kills","inside","closet","outfit","guns","weapon","ammo","armor","cans","tanks","avatar","house","residence","properties","tour","kit","intake","penalty","cause","face"]:
 		cfg.set_value("city",k,get(k))
 	phone.store(cfg)
+	cfg.set_value("city","slots",bays.places)
 	cfg.set_value("city","pets",park.pets.inventory())
 	flight.store(cfg)
 	shore.store(cfg)
@@ -337,6 +344,8 @@ func restore():
 	set_vehicle(cfg.get_value("city","v",-1))
 	flight.resume_pad(cfg)
 	phone.load_state(cfg)
+	bays.restore(cfg.get_value("city","slots",{}))
+	doors.restore()
 	park.pets.restore(cfg.get_value("city","pets",[[0],0 if settings.get_value("park","pet",false) else -1]))
 	shore.restore(cfg)
 	weather.restore(cfg)
@@ -475,7 +484,7 @@ func ride(k):
 		elif absf(pos.y-ridge.ROAD)<12:
 			pos.y=ridge.ROAD+5.
 			facing=PI*.5 if pos.x<1448 else -PI*.5
-		else:pos.x=ridge.RAMP
+		elif pos.y>ridge.ROAD:pos.x=ridge.RAMP
 	if k>=0 and not is_boat(k) and (v<0 or is_boat(v)) and flight.metric(pos)>1. and pos.y>=-766:
 		var line=pos.snapped(Vector2(96,96))
 		if absf(pos.y-line.y)<absf(pos.x-line.x) or pos.y>9:
@@ -500,7 +509,11 @@ func legal(p):
 	if (is_boat(v) or shore.swimming) and preload("res://shipping.gd").obstructed(self,p):return false
 	if streets and not streets.clear(p,v>=0):return false
 	if shore.swimming and p.y>=18. and (p.y<200 or flight.metric(p)>.95):return true
-	if house>=0:return room_ok(p)
+	if house>=0:return doors.path(house,p)
+	if bays and not inside and not online and not is_boat(v) and bays.apron(p):return true
+	if doors and not inside and v<0 and not online:
+		var lot=doors.nearby(p)
+		if lot>=0 and p.y-room_center(lot).y<16.2:return doors.path(lot,p)
 	if inside:
 		if absf(p.x)>12 or absf(p.y-ROOM.y)>9.7:return false
 		for i in 3:
@@ -538,6 +551,7 @@ func clear_path(a,b):
 func drive(dt,stick):
 	if stick.length()>.02:ridge.preview=false
 	if intake>=0:return
+	if doors.tick(dt):return
 	if park and park.tick(dt,stick):return
 	if shore.swimming or shore.push>0:
 		shore.tick(dt,stick)
@@ -590,6 +604,7 @@ func drive(dt,stick):
 	else:
 		if legal(pos+Vector2(move.x,0)):pos.x+=move.x
 		if legal(pos+Vector2(0,move.y)):pos.y+=move.y
+	if v<0 and not online:doors.crossing()
 	if v>=0 and not is_boat(v) and not online:
 		for car in traffic_points:
 			if pos.distance_to(car)<3.75 and pos.distance_squared_to(car)<prev.distance_squared_to(car):
@@ -633,6 +648,8 @@ func pose(body,angle,walk,aim=false,dt=.016):
 	if ap.current_animation!=clip:ap.play(clip,.17)
 	var stride=clampf(absf(walk)/maxf(.75,1.24*body.scale.y),.56,2.52) if clip=="Walk" else .93
 	ap.advance(dt*stride)
+	if body==player or body.position.distance_squared_to(player.position)<169.:
+		portrait.expression(body,clock,aim)
 	if absf(walk)>2.7:
 		var sk=body.get_meta("sk")
 		var run=smoothstep(2.7,6.,absf(walk))
@@ -657,6 +674,8 @@ func animate(dt):
 	anchorage.update()
 	if v<0:
 		player.position=ground(pos,(.295 if house>=0 else .11 if inside or pos.y>8 or (absf(pos.x-snappedf(pos.x,96))>8 and absf(pos.y-snappedf(pos.y,96))>8) else .013)+jump)
+		player.position.y+=doors.height()
+		if not inside and doors.nearby(pos)>=0:player.position.y+=.16
 		driving_time+=dt*maxf(0,speed)*1.95
 		if not inside and house<0:player.position.y+=shore.elevation(pos)+(0. if shore.swimming else art.road_height(pos))
 		pose(player,facing,0. if shore.afloat() else speed,shot>-.24 or aiming,dt)
@@ -709,8 +728,10 @@ func animate(dt):
 	sea.material_override.set_shader_parameter("heading",forward(facing))
 	sea.material_override.set_shader_parameter("thrust",clampf(speed*.083,0.,1.) if is_boat(v) else 0.)
 	sea.position=Vector3(pos.x,-.43,pos.y)
+	bays.frame()
+	atlas.frame()
 	marker.position=ground(goal(),3.2+sin(clock*3)*.35)
-	marker.visible=not inside and intake<0
+	marker.visible=not inside and intake<0 and atlas.name==""
 	cargo.visible=mission() and job==2 and stage in [1,2,3]
 	if cargo.visible:cargo.position=ground(goal(),.4+sin(clock*2)*.15)
 	if intake<0 and not online and hurt<=-4 and hp<100:
@@ -776,6 +797,17 @@ func update_camera(dt):
 	var dist=(1.68 if zoom else (2.45 if house>=0 else 4.4)) if v<0 else (23. if v==13 else 19. if v==5 else (7.2 if v in CARS else (12. if v in [8,12] else (5.55 if v==11 else 9.5))))
 	var focus=ground(pos,1.62+jump if v<0 else (3.4 if v in [5,13] else 1.65))
 	if not shore.swimming and not is_boat(v):focus.y+=art.road_height(pos)
+	var lot=doors.nearby(pos)
+	if lot>=0:
+		focus.y+=doors.height()+.21
+		var distance=doors.offset(lot).y
+		if lot==0 and distance>6.2 and distance<11.55:
+			var center=ground(room_center(0),doors.height())
+			var view_weight=sin(PI*doors.phase) if doors.lift_inside else 0.
+			var arc=1.38*smoothstep(0.,.42,view_weight)
+			cam.position=center+Vector3(sin(arc)*6.8,2.52,9.+4.2*cos(arc))
+			cam.look_at(player.position+Vector3.UP*.95)
+			return
 	var right=ground(forward(yaw+PI/2))
 	var view_pitch=pitch
 	if pos.y< -766. and pos.x<900 and v in CARS:
@@ -795,13 +827,21 @@ func update_camera(dt):
 			cam.position.y=clampf(cam.position.y,maxf(-11.25,-shore.bottom(Vector2(cam.position.x,cam.position.z))-.16),-.86)
 			cam.look_at(focus+view*1.5)
 			return
-	elif v<0:focus+=right*(.12 if park and park.work>0 else .58)
+	elif v<0 and lot<0:focus+=right*(.12 if park and park.work>0 else .58)
 	var offset=-view*dist
 	for i in range(1,13):
 		if intake>=0:break
 		var check=focus+offset*(float(i)/12)
 		if house>=0:
-			if absf(check.x-PLOTS[house])>WIDTH[house]-.36 or check.z-room_center(house).y>(13.8 if house>=6 else 6.63) or check.z-room_center(house).y< -6.63:
+			var local=Vector2(check.x,check.z)-room_center(house)
+			var through=absf(local.x)<.97 and ((doors.opening==house and doors.fraction>.85) or house==0)
+			if absf(local.x)>WIDTH[house]-.36 or (local.y>6.63 and not through) or local.y< -6.63 or check.y>ground(room_center(house),doors.height()+3.72).y:
+				offset*=maxf(.08,float(i-1)/12)
+				break
+			continue
+		if lot>=0:
+			var offset_z=check.z-room_center(lot).y
+			if offset_z<(11.4 if lot==0 else 7.4):
 				offset*=maxf(.08,float(i-1)/12)
 				break
 			continue
@@ -1042,7 +1082,9 @@ func _process(delta):
 	if hud.page=="pets":park.pets.frame(dt)
 	if hud.page=="shop":
 		show_model(delta)
-		if gallery_tab==2:model.get_meta("ap").advance(delta)
+		if gallery_tab==2:
+			model.get_meta("ap").advance(delta)
+			portrait.expression(model,clock+model.get_meta("ap").current_animation_position,false)
 	if hud.page!="" and not online and not ws:
 		powertrain.stop()
 		if engine.playing:engine.stop()
@@ -1405,6 +1447,7 @@ func release():
 	cause=""
 	save_game()
 func home():
+	if atlas:atlas.clear()
 	beach.start(-1)
 	if online:return
 	if on_wheel:disembark()
@@ -1421,14 +1464,7 @@ func home():
 	note("Ты на набережной. Здесь можно сесть в лодку")
 func visit(entering):
 	if online or v!=-1:return
-	if house>=0:
-		pos=entrance(house)
-		house=-1
-		inside=false
-		facing=PI
-		set_vehicle(-1)
-		save_game()
-		return
+	if house>=0:return
 	inside=entering
 	pos=ROOM+Vector2(0,6) if inside else ENTRY+Vector2(0,1)
 	facing=0. if inside else PI
@@ -1577,6 +1613,7 @@ func load_profile(data):
 	tanks=data[13]
 	avatar=data[14]
 	properties=data[15]
+	bays.restore({})
 	residence=data[16]
 	kit=data[17]
 	face=data[18]
@@ -1813,6 +1850,9 @@ func nearby(arr):
 		if pos.distance_to(arr[j])<6.:return j
 	return -1
 func shop_at(i):
+	if house>=0:
+		note("Сначала выйди из дома")
+		return
 	if online or on_wheel:return
 	hud.panel("")
 	if inside:visit(false)
@@ -1888,12 +1928,12 @@ const CARS=[0,1,2,6,7,10]
 const BOATS=[3,4,5,8,9,12,13,11]
 const LISTS=[CARS,BOATS,[0,1,2,3],[0,1,2]]
 const FULL=[100.,100.,100.,100.,100.,100.,100.,100.,100.,100.,100.,100.,100.,100.]
-const AVATARS=[0,4,5,6,1,2,3,7]
-const HEROES=["Иван","Мия","Карлос","Анна","Эмма","Андре","Лев","Джеймс"]
+const AVATARS=[0,4,5,6,1,2,3,7,1]
+const HEROES=["Иван","Мия","Карлос","Анна","Эмма","Андре","Лев","Джеймс","Зои"]
 const PLOTS=[64,-128,1024,1216,1408,1696,1088, 1168, 1248, 1328, 1408, 1488, 1568, 1648, 1728, 1808,254,68,-235,180,249,-148]
-const HOMES=["Общежитие","Квартира • Центральная","Дача «Янтарь»","Вилла «Волна»","Шале «Сосны»","Вилла «Маяк»","Скайлайн", "Монте", "Атриум", "Ривьера", "Санторини", "Оникс", "Солярис", "Верона", "Горизонт", "Альта","Сосновый бор","Тихая долина","Гранит","Кедровый склон","Облака","Вершина"]
+const HOMES=["Пентхаус «Зенит»","Квартира • Центральная","Тайный пляж","Модерн 7","Шале «Сосны»","Вилла «Мыс»","Галилео", "Панорама", "Атриум", "Ривьера", "Санторини", "Оникс", "Солярис", "Верона", "Горизонт", "Альта","Сосновый бор","Тихая долина","Гранит","Кедровый склон","Облака","Вершина"]
 const VALUES=[0,3200,5900,9800,7600,14500,50000000, 50000000, 50000000, 50000000, 50000000, 50000000, 50000000, 50000000, 50000000, 50000000,42000,89000,165000,310000,650000,1200000]
-const WIDTH=[5.,7.,8.,9.,8.,10.,10.0, 11.0, 12.0, 11.0, 10.0, 10.0, 11.0, 12.0, 11.0, 10.0,7.,8.,8.,9.,9.,10.]
+const WIDTH=[9.,7.,8.,9.,8.,10.,10.0, 11.0, 12.0, 11.0, 10.0, 10.0, 11.0, 12.0, 11.0, 10.0,7.,8.,8.,9.,9.,10.]
 const TOUR=[Vector2(0,-96),Vector2(480,-96),Vector2(960,-96),Vector2(1248,-96),Vector2(1248,-576),Vector2(960,-576),Vector2(480,-576),Vector2(0,-576),Vector2.ZERO]
 var house=-1
 var residence=0
@@ -1929,7 +1969,8 @@ func motor(id):
 		data.encode_s16(j*2,int(30200*y))
 	wav.data=data
 	return wav
-func room_ok(p):
+func room_ok(p,house=-1):
+	if house<0:house=self.house
 	var a=absf(p.x-PLOTS[house])
 	var z=p.y-room_center(house).y
 	if house>=6 and z>6.38:
@@ -1939,7 +1980,7 @@ func room_ok(p):
 	var w=WIDTH[house]
 	if a>w-.44 or absf(z)>6.38:return false
 	if z<-2.15 and a>w-3.27:return false
-	if house>0 and z>-2.37 and z<4.3:
+	if z>-2.37 and z<4.3:
 		if p.x>PLOTS[house]+w-3.51 or p.x<PLOTS[house]-w+2.36:return false
 	return true
 func room_center(i):
@@ -1952,7 +1993,7 @@ func nearest_plot():
 		if pos.distance_to(entrance(i))<5:return i
 	return -1
 func inspect_house(i):
-	if online or on_wheel or i<0 or i>=HOMES.size():return
+	if online or on_wheel or i not in properties:return
 	beach.start(-1)
 	hud.panel("")
 	if v in CARS:
@@ -1963,34 +2004,18 @@ func inspect_house(i):
 	house=i
 	inside=true
 	pos=room_center(i)+Vector2(0,-2)
+	doors.restore()
 	facing=PI
 	set_vehicle(-1)
 	animate(0.)
 	save_game()
-func garage_exit():
-	if house<6 or house not in properties:return
-	var lot=house
-	visit(false)
-	pos=ridge.bay(lot)+Vector2(0,5.7)
-	yaw=0.
-	facing=0.
-	phone.open(true)
-	save_game()
 func live_here():
-	if house<0 or online:return
-	if house not in properties:
-		if VALUES[house]>cash:note("Не хватает %d E"%(VALUES[house]-cash));return
-		if hud.confirm!=house:
-			hud.confirm=house
-			return
-		cash-=VALUES[house]
-		properties.append(house)
+	if house<0 or online or house not in properties:return
 	residence=house
-	hud.confirm=-1
 	save_game()
 	note("Теперь дома • "+HOMES[house])
 func change_hero():
-	avatar=(avatar+1)%AVATARS.size()
+	avatar=(avatar+1)%portrait.count()
 	change_clothes()
 	browse(2,selection)
 	save_game()

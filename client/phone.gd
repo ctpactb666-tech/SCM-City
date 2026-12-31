@@ -122,6 +122,12 @@ func candidate_slots():
 	if bay>=6 and bay in g.properties:
 		slots.append([g.ridge.bay(bay),PI])
 		return slots
+	if p.y< -990 and p.x>1030 and g.ridge.valid(p,true):
+		var near=g.atlas.project(p)[0]
+		for step in [-7.,7.]:
+			var horizontal=absf(near.y+1104.)<1.
+			slots.append([near+Vector2(step,3.7) if horizontal else near+Vector2(3.7,step),PI*.5 if horizontal else 0.])
+		return slots
 	if p.y< -766 and g.ridge.valid(p,true):
 		if p.x<900.:return g.ridge.north.slots(p)
 		for step in [-7.,7.,-14.,14.]:
@@ -260,6 +266,7 @@ func contents(h):
 	var x=0.
 	var y=0.
 	h.draw_rect(Rect2(0,0,w,662),INK)
+	if app=="slots":g.bays.draw(h,self);return
 	if app!="garage":
 		if app=="":launcher(h)
 		else:prefs.draw(h,self)
@@ -272,6 +279,7 @@ func contents(h):
 	for i in 4:h.rect(x+333+8*i,y+37-4*i,5,5+4*i,PALE,2)
 	h.label(x+31,y+80,"SCM    /    МОЙ ТРАНСПОРТ",15,MINT)
 	h.label(x+30,y+124,"Гараж",34,PALE)
+	if cars:h.button("slots",x+161,y+66,146,52,"2 места",Color("2a5667"),MINT,18)
 	h.button("home",x+322,y+65,57,54,"‹",Color("264d62"),PALE,29)
 	h.label(x+32,y+157,"Мои автомобили   •   %d"%cars.size(),17,MUTED)
 	for i in range(start,mini(start+3,cars.size())):
@@ -491,6 +499,7 @@ func launch(k):
 			navigate("recent")
 		return
 	if prefs.command(self,k):return
+	if g.bays.command(self,k):return
 	if app=="recent":history.clear()
 	if app=="settings" and k in prefs.SECTIONS:
 		history.append("settings")
@@ -511,7 +520,11 @@ func launch(k):
 func launcher(h):
 	for j in 52:
 		h.draw_rect(Rect2(0,j*13,410,14),Color("233c65").lerp(Color("07141f"),float(j)/51.))
-	for i in 6:
+	var paper=g.portrait.wardrobe.screen(g.settings.get_value("phone","paper",1))
+	if paper:
+		h.draw_texture_rect(paper,Rect2(-126,0,662,662),false)
+		h.draw_rect(Rect2(0,0,410,662),Color("05132580"))
+	for i in (0 if paper else 6):
 		h.draw_arc(Vector2(276,505),178.+i*17,0.,TAU,72,Color("49c1cc18"),12.,true)
 	h.label(27,36,"%02d:%02d"%[int(g.weather.hour),int(g.weather.hour*60)%60],19,PALE)
 	h.rect(154,12,102,25,Color("020408"),15)

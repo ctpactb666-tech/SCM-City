@@ -55,6 +55,8 @@ func draw(h,p):
 		slider(h,g,9,495)
 	elif a=="graphics":
 		h.label(22,155,"Качество графики",19,SUB)
+		if FileAccess.file_exists(g.portrait.wardrobe.SCREENS):
+			h.button("paper",214,113,176,53,["Без обоев","Волна","Призма","Капли"][g.settings.get_value("phone","paper",1)]+"   ›",ROW,MINT,18)
 		for j in 3:option(h,"quality"+str(j),22,174+72*j,366,62,["Низкая   ·   30 FPS","Средняя   ·   45 FPS","Высокая   ·   60 FPS"][j],cfg.value[3]==j)
 		h.label(22,425,"Ориентация экрана",19,SUB)
 		option(h,"landscape",22,445,366,60,"Горизонтально",not g.free_rotation)
@@ -147,6 +149,9 @@ func command(p,key):
 		g.controls.change(i,int(key.right(1))-g.controls.value[i])
 	elif key in ["landscape","portrait"]:
 		if g.free_rotation!=(key=="portrait"):g.hud.trigger("orientation")
+	elif key=="paper":
+		g.settings.set_value("phone","paper",(g.settings.get_value("phone","paper",1)+1)%4)
+		g.settings.save("user://options.cfg")
 	elif key=="audio":g.hud.trigger("audio")
 	elif key=="bolts":g.weather.command(key)
 	elif key.begins_with("ref"):g.depot.credits.command(g.hud,key)

@@ -80,16 +80,13 @@ func run():
 	for point in g.TOUR:
 		if not travel(point):return
 	assert(g.tour==-1 and g.cash==21000)
-	for i in g.HOMES.size():
-		g.inspect_house(i)
-		assert(g.legal(g.pos))
-		if i==1:
-			g.live_here()
-			assert(g.cash==21000)
-			g.live_here()
-			assert(g.cash==17800 and g.residence==1)
-		g.visit(false)
-		assert(g.legal(g.pos))
+	g.ride(-1)
+	g.pos=g.room_center(1)+Vector2(0,8.4)
+	g.hud.trigger("door")
+	assert(g.cash==21000 and g.house==-1 and not g.legal(g.room_center(1)))
+	g.hud.trigger("door")
+	assert(g.cash==17800 and g.residence==1 and g.house==-1)
+	g.home()
 	g.hud.panel("shop")
 	g.browse(2,1)
 	g.change_hero()
@@ -102,5 +99,7 @@ func run():
 		g.animate(.016)
 	var saved=g.read_profile(g.profile_code())
 	assert(saved[14]==1 and saved[15]==[0,1] and saved[16]==1 and 9 in saved[1])
+	var scenarios=load("res://../tests/addresses.gd").new()
+	scenarios.run(g)
 	print("TRAVEL_OK")
 	quit()
