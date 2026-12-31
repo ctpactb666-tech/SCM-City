@@ -212,6 +212,12 @@ jobs:
           sleep 3
           adb shell input tap 116 92
           sleep 3
+          # Pick a store on the new atlas, inspect the route and open quick actions.
+          adb shell input tap 157 390
+          sleep 3
+          adb exec-out screencap -p > route.png
+          adb shell input tap 159 679
+          sleep 3
           adb shell input tap 982 443
           sleep 3
           adb shell input tap 640 591
