@@ -105,6 +105,14 @@ func building(p,h,style):
 				box(front+r*Vector3(0,k-.27,.34),Vector3(w-.7,.31,1.1),Color("fff2d6"),r)
 		for a in range(-12,13,4):
 			box(front+r*Vector3(a,(h+4)/2,.18),Vector3(.45 if h>29 else .91,h-4,.44),wall,r)
+var districts={}
+func footprint(k,x,z):
+	if k>=30:return "park"
+	if k in [20,21,22] and x==64 and z==64:return "lot"
+	if k in [12,13] and x==64 and z==64:return "chapel"
+	if (k+x/32+z/32)%4==0 and (z==32 or x==64):return "villa"
+	if k>4 and (k+x/32+z/32)%3==0 and x==64:return "tower"
+	return "block"
 func block(k):
 	if k<=4:boulevard()
 	var asphalt=Color("414959")
@@ -135,10 +143,11 @@ func block(k):
 				continue
 			var h=5+4*rng.randi_range(1,5 if k<5 else 14)
 			var p=Vector3(x,0,z)
-			if k in [20,21,22] and x==64 and z==64:continue
-			if k in [12,13] and x==64 and z==64:chapel(p)
-			elif (k+x/32+z/32)%4==0 and (z==32 or x==64):villa(p)
-			elif k>4 and (k+x/32+z/32)%3==0 and x==64:tower(p,float(h+12))
+			var shape=footprint(k,x,z)
+			if shape=="lot":continue
+			if shape=="chapel":chapel(p)
+			elif shape=="villa":villa(p)
+			elif shape=="tower":tower(p,float(h+12))
 			else:building(p,float(h),rng.randi_range(0,5))
 	for j in [14,37,61,82]:
 		if j==61 and k in [12,20,21,22]:continue
@@ -162,6 +171,7 @@ func world():
 			if (x==0 and z==-2) or (x==-4 and z==-5):k=12
 			if z<=-7 or (z==-6 and (x+z)%2==0):k=30+posmod(x+z,3)
 			if Vector2(x*96+48,z*96+48) in preload("res://promenade.gd").CENTERS:k=33
+			districts[Vector2(96*x+48,96*z+48)]=k
 			var key="block"+str(k)
 			if not cache.has(key):block(k)
 			var b=part(scene,Vector3(x*96,0,z*96),key)
@@ -939,6 +949,7 @@ func archipelago(plots,titles):
 			elif z==-2 or z==-3:k=14+posmod(x+z,3)
 			if z<=-7 or (z==-6 and (x+z)%2==0):k=30+posmod(x+z,3)
 			if Vector2(x*96+48,z*96+48) in preload("res://promenade.gd").CENTERS:k=33
+			districts[Vector2(96*x+48,96*z+48)]=k
 			var key="block"+str(k)
 			if not cache.has(key):block(k)
 			var b=part(scene,Vector3(x*96,0,z*96),key)

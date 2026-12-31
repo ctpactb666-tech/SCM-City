@@ -386,7 +386,7 @@ func raise_hand(dt):
 	var hand=shoulder+Vector3(.09,-.092,-.414)
 	var basis=Basis(Vector3.UP,.19)*Basis(Vector3.RIGHT,-.49*lift)*Basis(Vector3.BACK,-.038)
 	var center=rest.lerp(hand,lift)
-	var target=center+basis*Vector3(-.016,-.026,-.008)
+	var target=center+basis*Vector3(-.024,-.026,-.042)
 	var along=(basis.x*.76+basis.y*.65).normalized()
 	var normal=basis.z
 	var adjust=rig.fit(sk,space,inv,"Left",target,along,normal)

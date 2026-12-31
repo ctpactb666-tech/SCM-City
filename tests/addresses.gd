@@ -68,6 +68,12 @@ func run(game):
 	for i in a.places.size():
 		a.select(i)
 		assert(a.path.size()>=3 and a.route_len>0.)
+	assert(g.art.districts.size()==160)
+	assert(a.crossing and a.path[-2]==a.PIER and g.blue.on_pier(a.PIER))
+	g.v=3
+	a.rebuild()
+	assert(a.by_water and not a.crossing and a.path.size()==2)
+	g.v=-1
 	for k in 2:
 		g.pos=[a.FOOD,a.MED][k]
 		g.hp=13

@@ -603,7 +603,7 @@ func play():
 		label(251,80,"Выход   ·   %d м"%g.pos.distance_to(g.goal()),20)
 	elif g.atlas.name!="":
 		label(251,52,g.atlas.name.left(21),16,MINT)
-		label(251,80,"Путь   ·   %d м"%ceili(g.atlas.route_len),20)
+		label(251,80,("Пирс + море" if g.atlas.crossing else "Путь")+"   ·   %d м"%ceili(g.atlas.route_len),18)
 	elif g.pos.y< -771 and g.pos.x<808 and not g.online and not g.mission() and g.tour<0:
 		label(251,52,g.ridge.north.title(g.pos),16,WARM)
 		label(251,80,"Высота   %d м"%roundi(g.ridge.level(g.pos)),20)

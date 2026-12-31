@@ -5,6 +5,8 @@ const ROUTE=Color("1ae7fa")
 const INK=Color("0c1a29")
 const ROW=Color("1c3246")
 const FOOD=Vector2(157,-14)
+const PIER=Vector2(-58,19)
+var crossing=false
 const MED=Vector2(-218,-14)
 const TYPES=["Все места","Магазины","Жильё","Службы","Досуг"]
 var g
@@ -62,11 +64,11 @@ func _init(game):
 	for j in g.STATIONS.size():add(("Морская АЗС " if j in [4,7] else "АЗС ")+str(j+1),g.STATIONS[j],"fuel",3)
 	add("Клуб PULSE",g.club.DOOR,"music",4)
 	add("Городской парк",g.park.CENTERS[0]+Vector2(0,10.6),"tree",4)
-	add("Пирс",Vector2(119,19),"boat",4)
+	add("Пирс 01",PIER,"boat",4)
 	add("Колесо обозрения",g.DOCK,"wheel",4)
 	add("Солнечная долина",Vector2(1440,-1104),"tree",4)
 	add("Высотный аэродром",g.ridge.north.PAD,"plane",4)
-	add("Космодром",g.flight.hangar,"plane",4)
+	add("Космодром",g.flight.PAD,"plane",4)
 	for k in 2:
 		var p=g.ground([FOOD,MED][k],.12)+Vector3.FORWARD*2.7
 		var tint=Color("e1723f") if not k else Color("009c7d")
@@ -107,11 +109,12 @@ func rebuild():
 	last=g.pos
 	path.clear()
 	by_water=g.is_boat(g.v) or g.shore.swimming
-	if by_water or g.flight.metric(g.pos)<1.02 or (g.pos.distance_to(goal)<32. and g.v<0 and g.clear_path(g.pos,goal)):
+	crossing=not by_water and g.flight.metric(g.pos)>1.02 and (g.flight.metric(goal)<=1.02 or goal.y>30.)
+	if by_water or g.flight.metric(g.pos)<=1.02 or (g.pos.distance_to(goal)<32. and g.v<0 and g.clear_path(g.pos,goal)):
 		path=PackedVector2Array([g.pos,goal])
 	else:
 		var from=project(g.pos)
-		var to=project(goal)
+		var to=project(PIER if crossing else goal)
 		var a=ids.size()
 		var b=a+1
 		graph.add_point(a,from[0])
@@ -123,6 +126,7 @@ func rebuild():
 		path.append_array(graph.get_point_path(a,b))
 		graph.remove_point(a)
 		graph.remove_point(b)
+		if crossing:path.append(PIER)
 		path.append(goal)
 	route_len=0.
 	bearing=goal
@@ -231,8 +235,22 @@ func pin(h,p,item,r):
 			for j in 3:h.draw_line(p+Vector2(-.59,.01+j*.23)*r,p+Vector2(.59,.01+j*.23)*r,INK,r*.155,true)
 			return
 		"shirt":pts=[[-.74,-.3],[-.32,-.6],[0,-.38],[.32,-.6],[.74,-.3],[.58,.01],[.4,-.07],[.4,.57],[-.4,.57],[-.4,-.07],[-.58,.01]]
-		"boat","fish":pts=[[-.7,.06],[-.08,.06],[-.08,-.65],[.5,-.05],[.05,-.05],[.05,.06],[.7,.06],[.39,.51],[-.39,.51]]
+		"fish":
+			h.draw_circle(p+Vector2(-.18,0)*r,r*.41,INK)
+			h.draw_circle(p+Vector2(-.34,-.07)*r,r*.09,c)
+			pts=[[.1,0],[.59,-.41],[.59,.41]]
+		"boat":pts=[[-.7,.06],[-.08,.06],[-.08,-.65],[.5,-.05],[.05,-.05],[.05,.06],[.7,.06],[.39,.51],[-.39,.51]]
 		"tree":pts=[[0,-.74],[.56,.04],[.23,.04],[.66,.47],[.1,.47],[.1,.75],[-.1,.75],[-.1,.47],[-.66,.47],[-.23,.04],[-.56,.04]]
+		"fuel":
+			h.draw_rect(Rect2(p-Vector2(.48,.62)*r,Vector2(.78,1.14)*r),INK)
+			h.draw_rect(Rect2(p-Vector2(.34,.48)*r,Vector2(.49,.39)*r),c)
+			pts=[[.23,.04],[.46,.04],[.46,-.25],[.32,-.43],[.42,-.54],[.63,-.31],[.63,.19],[.23,.19]]
+		"pet":
+			h.draw_circle(p+Vector2(0,.23)*r,.35*r,INK)
+			for j in [-1,1]:
+				h.draw_circle(p+Vector2(j*.21,-.37)*r,.167*r,INK)
+				h.draw_circle(p+Vector2(j*.5,-.05)*r,.145*r,INK)
+			return
 		"car":
 			h.draw_rect(Rect2(p-Vector2(.65,.2)*r,Vector2(1.3,.52)*r),INK)
 			for j in [-1,1]:h.draw_circle(p+Vector2(.42*j,.35)*r,r*.14,INK)
@@ -263,8 +281,12 @@ func trail(h,o,s,clip):
 	for j in range(1,path.size()):
 		var p=o+path[j-1]*s
 		var q=o+path[j]*s
-		line(h,p,q,clip,Color("073550"),8)
-		line(h,p,q,clip,ROUTE,4.6)
+		if crossing and j==path.size()-1:
+			var n=clampi(ceili(p.distance_to(q)/16.),1,210)
+			for k in n:line(h,p.lerp(q,float(k)/n),p.lerp(q,(k+.6)/n),clip,MINT,3.8)
+		else:
+			line(h,p,q,clip,Color("073550"),8)
+			line(h,p,q,clip,ROUTE,4.6)
 	var end=o+goal*s
 	if clip.has_point(end):h.ring(end,16,ROUTE,3.)
 func mini(h,o,s,clip):
@@ -287,19 +309,37 @@ func draw(h):
 			for z in range(-768,0,96):
 				var block=Vector2(x+48,z+48)
 				if not area.grow(85*zoom).has_point(mid+block*zoom):continue
-				if block in g.park.CENTERS or z< -576:
-					h.draw_rect(Rect2(mid+(block-Vector2.ONE*38)*zoom,Vector2.ONE*76*zoom),Color("386b57"))
+				var district=g.art.districts[block]
+				var corner=mid+(block-Vector2.ONE*38)*zoom
+				if district>=30:
+					h.draw_rect(Rect2(corner,Vector2.ONE*76*zoom),Color("386b57"))
+					if zoom>.64:
+						for k in 6:h.draw_circle(corner+Vector2(12+k*10,19+posmod(k*41+x+z,39))*zoom,7*zoom,Color("488868"))
 				elif zoom>.43:
-					for k in 4:
-						var pos=block+Vector2(-16+32*(k%2),-16+32*(k/2))
-						var size=Vector2(23+(x+k)%5,22+absi(z+k)%6)
-						h.draw_rect(Rect2(mid+(pos-size*.5)*zoom,size*zoom),Color("405265") if k%2 else Color("344859"))
+					for u in [32,64]:
+						for v in [32,64]:
+							var pos=mid+Vector2(x+u,z+v)*zoom
+							var kind=g.art.footprint(district,u,v)
+							match kind:
+								"tower":
+									h.draw_circle(pos,14*zoom,Color("477188"))
+									h.draw_circle(pos,10*zoom,Color("325569"))
+								"villa":
+									for j in [-1,1]:
+										h.draw_rect(Rect2(pos+Vector2(j*7-6.5,-13)*zoom,Vector2(13,26)*zoom),Color("97796a") if j==1 else Color("75625e"))
+								"chapel":
+									for dim in [Vector2(26,16),Vector2(18,26)]:h.draw_rect(Rect2(pos-dim*zoom*.5,dim*zoom),Color("b8ad89"))
+									h.draw_circle(pos,4*zoom,Color("f4d276"))
+								"block":
+									h.draw_rect(Rect2(pos-Vector2.ONE*14.5*zoom,Vector2.ONE*29*zoom),Color("405265"))
+									if zoom>1.:h.draw_rect(Rect2(pos+Vector2(-3.5,.5)*zoom,Vector2(11,7)*zoom),Color("506578"))
 	for origin in [0,1440]:
 		var surf=mid+Vector2(origin-480,11)*zoom
 		h.draw_rect(Rect2(surf,Vector2(960,10)*zoom),Color("c89b68"))
-		for j in range(8):
-			var pier=mid+Vector2(origin-432+120*j,20)*zoom
-			h.draw_rect(Rect2(pier,Vector2(3,10+(j%3)*6)*zoom),Color("ac9879"))
+		for j in range(origin-480,origin+480,96):
+			h.draw_rect(Rect2(mid+Vector2(j-3,18)*zoom,Vector2(6,7)*zoom),Color("ac9879"))
+	for j in [-58,119]:
+		h.draw_rect(Rect2(mid+Vector2(j-2,18)*zoom,Vector2(4,17 if j<0 else 21)*zoom),Color("d7b283"))
 	for i in g.HOMES.size():
 		var p=mid+g.room_center(i)*zoom
 		if not area.grow(62*zoom).has_point(p):continue
@@ -368,7 +408,7 @@ func draw(h):
 		var width=minf(620.,w-side-26.)
 		var x=side+(w-side-width)*.5
 		h.rect(x,ht-140,width,124,INK,20)
-		h.label(x+17,ht-104,name+"   •   %d м"%roundi(route_len),19,MINT)
+		h.label(x+17,ht-104,name+"   •   %d м"%roundi(route_len)+("   ·   через пирс" if crossing else ""),19,MINT)
 		h.button("@stop",x+12,ht-84,width*.4-17,56,"Снять",ROW)
 		h.button("@go",x+width*.4+6,ht-84,width*.6-18,56,"В путь",MINT,INK)
 	else:
