@@ -1,6 +1,6 @@
 extends RefCounted
 
-const TOP=24.
+var TOP=24.
 const TRAVEL=5.8
 const WOOD=Color("805038")
 const FRAME=Color("202e3c")
@@ -19,6 +19,7 @@ var lift_inside=false
 
 func _init(game):
 	g=game
+	TOP=(g.floor_no-1)*4.
 	var a=g.art
 	for i in g.HOMES.size():
 		var p=g.ground(g.room_center(i),.28)
@@ -65,7 +66,7 @@ func _init(game):
 			a.part(cabin)
 			for s in [-1,1]:a.box(Vector3(s*1.46,1.72,0),Vector3(.018,3.48,4.),Color.WHITE)
 			a.part(cabin).material_override=g.ridge.glass
-			a.signboard(p+Vector3(0,3.23,11.1),"ПЕНТХАУС   •   07",GOLD,0.,null,.0049)
+			a.signboard(p+Vector3(0,3.23,11.1),"ЗЕНИТ   •   %02d"%g.floor_no,GOLD,0.,null,.0049)
 
 func nearby(p):
 	if g.online or g.v>=0 or (g.inside and g.house<0):return -1
@@ -86,6 +87,7 @@ func path(i,p):
 	var q=p-g.room_center(i)
 	var x=absf(q.x)
 	var z=q.y
+	if i==0 and g.house==0 and not lift_inside and (z<=6.34 or q.x>2.):return g.studio.path(q)
 	if g.house==i and z<=6.34:return g.room_ok(p,i)
 	if i==0:
 		if lift_inside:
@@ -108,7 +110,10 @@ func use():
 		phase=0.
 		g.speed=0.
 		return
-	if not at_door(i) or (i==0 and g.house==0):return
+	if i==0 and g.house==0:
+		g.studio.use(q)
+		return
+	if not at_door(i):return
 	if i not in g.properties:
 		if g.cash<g.VALUES[i]:g.note("Не хватает %d E"%(g.VALUES[i]-g.cash));return
 		if ticket!=i:ticket=i;return
@@ -155,6 +160,7 @@ func set_open(i,t):
 		for j in 2:leaves[i][j].position.x=(2*j-1)*(.54+1.07*smoothstep(0.,1.,t))
 
 func tick(dt):
+	if g.house==0:g.studio.tick(dt)
 	var i=nearby(g.pos)
 	if i!=ticket or not at_door(i):ticket=-1
 	if i!=target or (i>=0 and not at_door(i)):target=-1
@@ -201,8 +207,11 @@ func ui(h):
 	var q=offset(i)
 	var text=""
 	var c=h.MINT
-	if lift_inside:text="Этаж   %d  /  7"%roundi(1.+6.*elevation/TOP)
-	elif i==0 and q.y>7.1 and q.y<10.58:text="Лифт  ↓  На улицу" if g.house==0 else "Лифт  ↑  Пентхаус"
+	if g.house==0 and not lift_inside and (q.y<=7.1 or absf(q.x)>1.1):
+		g.studio.ui(h,q)
+		return
+	if lift_inside:text="Этаж   %d  /  %d"%[roundi(1.+elevation/4.),g.floor_no]
+	elif i==0 and q.y>7.1 and q.y<10.58:text="Лифт  ↓  На улицу" if g.house==0 else "Лифт  ↑  Этаж %d"%g.floor_no
 	elif at_door(i) and not (i==0 and g.house==0):
 		if i==0 and target==0 and q.y<11.46:text="Пройди в лифт"
 		elif i not in g.properties:

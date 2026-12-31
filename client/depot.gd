@@ -22,6 +22,7 @@ var amount=0.
 var swing=0.
 var altitude=0.
 var suspended=false
+var enlarged=false
 var close=false
 var message=""
 var timeout=0.
@@ -48,6 +49,8 @@ func showroom():
 		h.panel("menu")
 		g.note("Не удалось прочитать модель")
 		return
+	preload("res://finish.gd").imported(g.art,model,IDS[index])
+	enlarged=false
 	frame=Node3D.new()
 	g.art.stage_root.add_child(frame)
 	frame.add_child(model)
@@ -75,6 +78,8 @@ func close_stage():
 		g.cam.far=restore[2]
 		g.art.env.fog_density=restore[3]
 		restore=[]
+func beside_helicopter():
+	return 9 in available and not active and g.v<0 and not g.online and not g.inside and not g.flight.phase and not g.shore.swimming and g.pos.distance_to(g.streets.BASE)<9.2
 func command(key):
 	if credits.command(g.hud,key):return true
 	match key:
@@ -84,6 +89,12 @@ func command(key):
 			index=available[posmod(available.find(index)+(1 if key=="dpNext" else -1),available.size())]
 			showroom()
 		"dpStart":start()
+		"dpZoom":enlarged=not enlarged
+		"boardHeli":
+			if beside_helicopter():
+				index=9
+				g.hud.panel("depot")
+				start()
 		"dpExit":exit_vehicle()
 		"dpBack":exit_vehicle(true)
 		"dpPause":
@@ -145,7 +156,9 @@ func start():
 	g.yaw=g.facing
 	if index==4:
 		trailer=MeshPack.read_model("tral4")
-		if trailer:frame.add_child(trailer)
+		if trailer:
+			preload("res://finish.gd").imported(g.art,trailer,"tral4")
+			frame.add_child(trailer)
 	if index==2:
 		load_car=g.art.vehicle(0,true)
 		frame.add_child(load_car)
@@ -216,8 +229,9 @@ func tick(dt):
 		frame.rotation.y=g.spin
 		g.art.turntable.rotation.y=g.spin
 		var aspect=g.hud.size.aspect()
-		g.cam.position=g.art.STUDIO+Vector3(0,2.1+spin*.59,7.56*maxf(1.,1.44/aspect))
-		g.cam.look_at(g.art.STUDIO+Vector3.UP*spin*.43)
+		var distance=maxf(7.85,5.25+spin*1.55)*maxf(1.,1.54/aspect)
+		g.cam.position=g.art.STUDIO+Vector3(0,2.1+spin*.64,distance*(.7 if enlarged else 1.))
+		g.cam.look_at(g.art.STUDIO+Vector3.UP*spin*.51)
 		return
 	if suspended:
 		g.powertrain.stop()
@@ -275,6 +289,7 @@ func tick(dt):
 	frame.rotation=Vector3(0,-g.facing,0)
 	travel+=g.speed*dt
 	wheels(model,travel,g.rudder)
+	if model.has_meta("stops"):model.get_meta("stops").visible=g.hud.brake or accel<-.04 and g.speed>0.
 	if index<6:frame.get_node("Contact").visible=not water
 	if water:
 		frame.rotation.z=-.07*g.rudder*absf(g.speed)/top
@@ -307,6 +322,8 @@ func tick(dt):
 		for arm in ["jib15","jib16"]:
 			if model.has_node(arm):model.get_node(arm).rotation.y=(.46 if arm=="jib15" else -.46)*amount
 	if index==9:
+		model.get_node("Slipstream").show()
+		model.get_node("Beacon").visible=fposmod(g.weather.clock,1.55)<.15
 		model.get_node("rotor_main").rotate_y(dt*21.)
 		model.get_node("rotor_rear").rotate_x(dt*37.)
 		frame.rotation.z=-g.rudder*.23
@@ -343,6 +360,7 @@ func draw(h):
 		h.button("menu",w-151,30,114,56,"Назад")
 		h.button("dpPrev",25,y*.5-40,83,80,"‹",h.INK,h.ICE,42)
 		h.button("dpNext",w-108,y*.5-40,83,80,"›",h.INK,h.ICE,42)
+		h.button("dpZoom",36,y-102,173,61,"Общий вид" if enlarged else "Приблизить",h.INK,h.ICE,19)
 		h.button("dpStart",w*.5-172,y-111,344,77,"За штурвал" if index>=5 else "За руль",h.MINT,h.INK,24)
 		return
 	if suspended:

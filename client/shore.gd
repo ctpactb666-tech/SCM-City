@@ -247,6 +247,7 @@ func tick(dt,stick):
 	else:breath=minf(24.,breath+dt*6.)
 	submerge(depth>.33)
 
+	g.speed=p.distance_to(g.pos)/maxf(.0001,dt)
 	g.pos=p
 	if distance(p)<=-1.15 and (p.y>200 or p.y<=18. or strip(p.x)):
 		recovering=false

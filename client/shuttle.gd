@@ -283,6 +283,7 @@ func _init(g):
 	for i in 4:a.box(Vector3(0,1.07+i*.082,.353),Vector3(.32,.048,.03),EDGE)
 	a.part(suit)
 	suit.hide()
+	preload("res://finish.gd").meridian(a,model)
 func frame(t,burn,opening):
 	var dt=clampf(t-previous_time,0.,.1)
 	previous_time=t

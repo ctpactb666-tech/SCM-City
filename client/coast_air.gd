@@ -147,6 +147,7 @@ func frame(t):
 		var b=gulls[i]
 		var phase=t*.33+4*i
 		var point=Vector2(7 if i<6 else 590,25 if i<6 else 417)
+		if i<6 and g.on_land(g.pos.x):point.x=g.pos.x*.94+point.x*.06
 		if g.is_boat(g.v):point=g.pos+g.forward(g.facing)*17.
 		var r=7+i*.95
 		b.position=g.ground(point+Vector2(cos(phase),sin(phase))*r,5+i*.67+sin(phase*3.))

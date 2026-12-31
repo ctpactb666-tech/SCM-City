@@ -662,6 +662,7 @@ func play():
 			var count=int(g.park.work/1.6)
 			var title={"gym":"Стоп   %d / 5"%count if g.park.work>0 else "Подтянуться","rest":"Отель  ·  Отдохнуть","pet":"Зоомаркет"}[act]
 			button(act,w/2-142,h-157,284,64,title,MINT,INK)
+		if g.depot.beside_helicopter():button("boardHeli",w*.5-157,h-165,314,72,"Вертолёт  ·  Сесть",MINT,INK,22)
 		if not g.online and g.flight.approach():button("boardplane",w*.5-157,h-165,314,72,"В космоплан",WARM,INK,23)
 		if g.pos.distance_to(g.club.DOOR)<5.:button("pulse",w/2-130,h-157,260,64,"Войти в PULSE",MINT,INK)
 		if g.blue.on_pier(g.pos):

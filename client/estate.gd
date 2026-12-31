@@ -16,7 +16,8 @@ static func points(i):
 	return rows
 
 static func tower(a,p):
-	for j in 6:
+	for j in 7:
+		if j==a.scene.floor_no-1:continue
 		var y=j*4.
 		a.box(p+Vector3(0,y+1.97,-.2),Vector3(18,3.98,13.93),Color("27495d"))
 		a.box(p+Vector3(0,y+3.89,-.27),Vector3(19.2,.26,14.48),STONE)
@@ -28,7 +29,7 @@ static func tower(a,p):
 			a.box(p+Vector3(s*5.46,y+1.14,8.15),Vector3(7.5,.07,.07),IRON)
 			for k in 12:a.box(p+Vector3(s*(1.88+k*.65),y+.61,8.15),Vector3(.04,1.03,.04),IRON)
 	for s in [-1,1]:
-		for j in 5:a.box(p+Vector3(s*(1.76+.18*j),12,7.11),Vector3(.09,24,.53),WOOD)
+		for j in 5:a.box(p+Vector3(s*(1.76+.18*j),2.*(a.scene.floor_no-1),7.11),Vector3(.09,4.*(a.scene.floor_no-1),.53),WOOD)
 		a.palm(p+Vector3(s*5.7,0,12.5),6.3)
 
 static func suite(a,p,i,w):

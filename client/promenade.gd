@@ -6,10 +6,7 @@ const SPA=Vector2(-10,-13)
 const PET=Vector2(14,-13)
 var g
 var work=0.
-var spray_mesh
-var drops=[]
 var pets
-var emit_time=0.
 
 static func landscape(a):
 	var base=Vector3(48,0,48)
@@ -89,23 +86,6 @@ func _init(game):
 			sign.position=g.ground(c+shop-Vector2(0,1.22),3.12)
 			sign.visibility_range_end=90
 			g.add_child(sign)
-	var spray=MultiMeshInstance3D.new()
-	spray_mesh=MultiMesh.new()
-	spray_mesh.transform_format=MultiMesh.TRANSFORM_3D
-	var bead=SphereMesh.new()
-	bead.radius=.038
-	bead.height=.126
-	bead.radial_segments=5
-	bead.rings=2
-	var mat=StandardMaterial3D.new()
-	mat.albedo_color=Color("cceff7")
-	bead.material=mat
-	spray_mesh.mesh=bead
-	spray_mesh.instance_count=96
-	spray_mesh.visible_instance_count=0
-	spray.multimesh=spray_mesh
-	spray.cast_shadow=0
-	g.add_child(spray)
 func index(p):
 	for i in CENTERS.size():
 		var d=(p-CENTERS[i]).abs()
@@ -191,29 +171,4 @@ func pose():
 		g.art.turn_bone(sk,side+"Leg",Vector3.RIGHT,-.45-.43*lift)
 func spray(dt):
 	pets.follow(dt)
-	if g.v in g.CARS and g.pos.y>20. and g.pos.y<30. and absf(g.speed)>.29:
-		emit_time=minf(.1,emit_time+dt)
-		var amount=floori(emit_time*48.)
-		emit_time-=amount/48.
-		var nose=g.forward(g.facing)
-		var side=Vector2(-nose.y,nose.x)
-		for s in [-1,1]:
-			for z in [-1,1]:
-				var p=g.pos+side*s*.93+nose*z*1.38
-				var sea=-.43+g.weather.wave(p)
-				if sea<g.shore.elevation(p)+.095:continue
-				var rate=minf(1.,absf(g.speed)*.29)
-				for k in amount:
-					if drops.size()>=96:break
-					var vel=side*s*randf_range(1.25,4.2)-nose*signf(g.speed)*randf_range(.1,2.)
-					drops.append([g.ground(p,sea),g.ground(vel,randf_range(1.2,4.4))*rate,0.])
-	var count=0
-	for j in range(drops.size()-1,-1,-1):
-		var d=drops[j]
-		d[2]+=dt
-		d[1].y-=dt*10.
-		d[0]+=d[1]*dt
-		if d[2]>.54 or d[0].y<-.55:drops.remove_at(j);continue
-		spray_mesh.set_instance_transform(count,Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*(1.-d[2])),d[0]))
-		count+=1
-	spray_mesh.visible_instance_count=count
+	g.wash.tick(dt)

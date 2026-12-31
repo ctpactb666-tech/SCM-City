@@ -95,6 +95,9 @@ var fx
 var powertrain
 var ridge
 var doors
+var wash
+var studio
+var floor_no=7
 var atlas
 var bays
 var weather
@@ -113,6 +116,11 @@ var carry=false
 var recoil=0.
 func _ready():
 	test="--test" in OS.get_cmdline_user_args() or "--network-test" in OS.get_cmdline_user_args()
+	if not test:
+		var profile=ConfigFile.new()
+		if profile.load(progress_file())==OK:
+			floor_no=clampi(profile.get_value("city","floor_no",7),5,7)
+		else:floor_no=randi_range(5,7)
 	Engine.max_fps=60
 	art=preload("res://art.gd").new(self)
 	rig=preload("res://rig.gd").new(self)
@@ -218,12 +226,14 @@ func _ready():
 	controls=preload("res://controls.gd").new(self)
 	fx=preload("res://acoustics.gd").new(self)
 	weather=preload("res://weather.gd").new(self)
+	wash=preload("res://wash.gd").new(self)
 	funnel=preload("res://waterspout.gd").new(self)
 	anchorage=preload("res://anchorage.gd").new(self)
 	weather.moorings=moorings
 	park=preload("res://promenade.gd").new(self)
 	bays=preload("res://garages.gd").new(self)
 	doors=preload("res://doorways.gd").new(self)
+	studio=preload("res://studio.gd").new(self)
 	atlas=preload("res://atlas.gd").new(self)
 	depot=preload("res://depot.gd").new(self)
 	streets=preload("res://streets.gd").new(self)
@@ -284,6 +294,7 @@ func save_game():
 	var cfg=ConfigFile.new()
 	for k in ["pos","facing","yaw","cash","own","step","laps","v","last_car","hp","job","stage","timer","records","completed","kills","inside","closet","outfit","guns","weapon","ammo","armor","cans","tanks","avatar","house","residence","properties","tour","kit","intake","penalty","cause","face"]:
 		cfg.set_value("city",k,get(k))
+	studio.store(cfg)
 	phone.store(cfg)
 	cfg.set_value("city","slots",bays.places)
 	cfg.set_value("city","pets",park.pets.inventory())
@@ -345,6 +356,7 @@ func restore():
 	flight.resume_pad(cfg)
 	phone.load_state(cfg)
 	bays.restore(cfg.get_value("city","slots",{}))
+	studio.restore(cfg)
 	doors.restore()
 	park.pets.restore(cfg.get_value("city","pets",[[0],0 if settings.get_value("park","pet",false) else -1]))
 	shore.restore(cfg)
@@ -569,7 +581,8 @@ func drive(dt,stick):
 		jump=maxf(0,jump+vertical*dt)
 		if jump==0:vertical=0.
 		dir=forward(yaw)*(-stick.y)+forward(yaw+PI/2)*stick.x
-		speed=dir.length()* (8. if stick.length()>.81 and not Input.is_key_pressed(KEY_SHIFT) else 4.2)
+		var run=0. if Input.is_key_pressed(KEY_SHIFT) else smoothstep(.72,1.,stick.length())
+		speed=minf(dir.length(),1.)*lerpf(2.65,7.6,run)
 		if dir.length()>.05:facing=lerp_angle(facing,atan2(dir.x,-dir.y),minf(1,dt*15))
 		if shot>-.2 or hud.fire or aiming:facing=yaw
 		dir=dir.normalized()
@@ -604,6 +617,7 @@ func drive(dt,stick):
 	else:
 		if legal(pos+Vector2(move.x,0)):pos.x+=move.x
 		if legal(pos+Vector2(0,move.y)):pos.y+=move.y
+	if v<0:speed=prev.distance_to(pos)/maxf(.0001,dt)
 	if v<0 and not online:doors.crossing()
 	if v>=0 and not is_boat(v) and not online:
 		for car in traffic_points:
@@ -647,7 +661,13 @@ func pose(body,angle,walk,aim=false,dt=.016):
 	var clip="Walk" if absf(walk)>.01 else "Idle"
 	if ap.current_animation!=clip:ap.play(clip,.17)
 	var stride=clampf(absf(walk)/maxf(.75,1.24*body.scale.y),.56,2.52) if clip=="Walk" else .93
+	if body==player and clip=="Walk":
+		# Two foot contacts per animation loop. Lengthen the stride into a run.
+		var gait=smoothstep(2.55,6.,walk)
+		var cadence=lerpf(1.02,1.87,gait)*clampf(walk/1.82,.33,1.)
+		stride=ap.current_animation_length*cadence
 	ap.advance(dt*stride)
+	if body==player and v<0 and fx and park:fx.footfall(ap,clip=="Walk")
 	if body==player or body.position.distance_squared_to(player.position)<169.:
 		portrait.expression(body,clock,aim)
 	if absf(walk)>2.7:
@@ -656,7 +676,13 @@ func pose(body,angle,walk,aim=false,dt=.016):
 		art.turn_bone(sk,"Spine",Vector3.RIGHT,.21*run)
 		for side in ["Left","Right"]:
 			art.turn_bone(sk,side+"ForeArm",Vector3.RIGHT,-.91*run)
-			art.turn_bone(sk,side+"Leg",Vector3.RIGHT,.23*run)
+			var lift=0.
+			if body==player:
+				var phase=TAU*ap.current_animation_position/ap.current_animation_length
+				lift=sin(phase)*(1. if side=="Left" else -1.)
+				art.turn_bone(sk,side+"UpLeg",Vector3.RIGHT,-lift*.28*run)
+				if not aim and not carry:art.turn_bone(sk,side+"Arm",Vector3.RIGHT,lift*.21*run)
+			art.turn_bone(sk,side+"Leg",Vector3.RIGHT,(.23+.28*maxf(0.,-lift))*run)
 	if body==player and body.has_meta("gun"):
 		var visible_gear=not (inside or house>=0 or shore.swimming or on_wheel or intake>=0 or club.active or beach.action>=0 or (park and park.work>0) or flight.phase)
 		if visible_gear:
@@ -801,7 +827,7 @@ func update_camera(dt):
 	if lot>=0:
 		focus.y+=doors.height()+.21
 		var distance=doors.offset(lot).y
-		if lot==0 and distance>6.2 and distance<11.55:
+		if lot==0 and absf(doors.offset(lot).x)<1.36 and distance>6.2 and distance<11.55:
 			var center=ground(room_center(0),doors.height())
 			var view_weight=sin(PI*doors.phase) if doors.lift_inside else 0.
 			var arc=1.38*smoothstep(0.,.42,view_weight)
@@ -834,6 +860,11 @@ func update_camera(dt):
 		var check=focus+offset*(float(i)/12)
 		if house>=0:
 			var local=Vector2(check.x,check.z)-room_center(house)
+			if house==0:
+				if not studio.path(local,true) or check.y>doors.TOP+3.62:
+					offset*=maxf(.08,float(i-1)/12.)
+					break
+				continue
 			var through=absf(local.x)<.97 and ((doors.opening==house and doors.fraction>.85) or house==0)
 			if absf(local.x)>WIDTH[house]-.36 or (local.y>6.63 and not through) or local.y< -6.63 or check.y>ground(room_center(house),doors.height()+3.72).y:
 				offset*=maxf(.08,float(i-1)/12)
@@ -1065,6 +1096,7 @@ func _process(delta):
 	fx.tick(minf(delta,.1))
 	if depot and (depot.active or hud.page=="depot"):
 		depot.tick(minf(delta,.05))
+		if depot.active and not depot.suspended:wash.tick(minf(delta,.05))
 		hud.queue_redraw()
 		return
 	if flight.phase:
@@ -1971,6 +2003,7 @@ func motor(id):
 	return wav
 func room_ok(p,house=-1):
 	if house<0:house=self.house
+	if house==0:return studio.path(p-room_center(0))
 	var a=absf(p.x-PLOTS[house])
 	var z=p.y-room_center(house).y
 	if house>=6 and z>6.38:

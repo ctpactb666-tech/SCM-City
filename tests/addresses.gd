@@ -4,7 +4,7 @@ var g
 func travel(z):
 	g.yaw=0.
 	var dz=signf(z-g.pos.y)
-	for n in 180:
+	for n in 340:
 		if absf(g.pos.y-z)<.15:break
 		g.drive(.025,Vector2(0,dz*.7))
 	if absf(g.pos.y-z)>=.16:print("BLOCK ",g.pos," target ",z," house ",g.house," open ",g.doors.opening)
@@ -42,9 +42,30 @@ func run(game):
 			wait_ticks(60)
 			assert(g.doors.height()>3. and g.doors.height()<21.)
 			wait_ticks(80)
+			assert(travel(p.y+5.))
+			assert(not g.legal(p+Vector2(0,3.5)))
+			h.trigger("door")
+			wait_ticks(15)
 		assert(travel(p.y+2.),"entry "+str(i))
 		assert(g.inside and g.house==i and g.legal(g.pos))
 		wait_ticks(20)
+		if i==0:
+			var studio=g.studio
+			assert(studio.opened[0])
+			g.pos=p+Vector2(4.,-1.6)
+			h.trigger("door")
+			assert(not studio.tv.visible)
+			h.trigger("door")
+			assert(studio.tv.visible)
+			g.pos=p+Vector2(5.7,5.6)
+			assert(not g.legal(p+Vector2(5.7,7.)))
+			h.trigger("door")
+			wait_ticks(15)
+			assert(travel(p.y+8.58))
+			assert(not g.legal(p+Vector2(5.7,9.3)))
+			assert(travel(p.y+2.))
+			g.pos=p+Vector2(0.,2.)
+			print("STUDIO_OK")
 		assert(travel(p.y+5.5))
 		if i==0:
 			assert(travel(p.y+9.))

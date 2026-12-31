@@ -168,6 +168,7 @@ func tick(dt):
 	if not helicopter and 9 in g.depot.available and g.pos.distance_to(BASE)<225:
 		helicopter=MeshPack.read_model("mi35m")
 		if helicopter:
+			preload("res://finish.gd").imported(g.art,helicopter,"mi35m")
 			g.add_child(helicopter)
 			helicopter.position+=g.ground(BASE)
 			helicopter.rotation.y=-PI/2

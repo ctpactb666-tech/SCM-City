@@ -124,6 +124,7 @@ func _init(game):
 				a.box(p+Vector3.UP*j,Vector3(3.56,.034,.15),SEAM)
 	a.part(station)
 	station.rotation=Vector3(.21,-.54,.22)
+	preload("res://finish.gd").aviation(a,jet,Vector3(8.15,.22,3.54))
 func animate(t,x,y,burn):
 	for i in 2:
 		rotors[i].rotation.z=t*15.

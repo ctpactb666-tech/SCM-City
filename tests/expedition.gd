@@ -608,8 +608,9 @@ func check_park(g,h):
 	var wet=false
 	for i in 200:
 		g.drive(.04,Vector2.UP)
+		g.animate(.04)
 		g.park.spray(.04)
-		wet=wet or g.park.drops.size()>0
+		wet=wet or g.wash.active>0
 		if g.pos.y>25.4:break
 	print("BEACH_DRIVE ",g.pos," wet=",wet)
 	assert(wet and g.pos.y>25. and g.pos.y<27.)

@@ -162,6 +162,7 @@ func soundscape(dt,under):
 	fx.mix("surf",surface*beach*smoothstep(.02,.17,wind)*(.44+.25*wind)*runup*(.83 if g.night else 1.),.92+wind*.14)
 	fx.mix("swell",surface*(wet*(.65*wind+.15*smoothstep(.02,.14,wind))+.19*beach*wind+.39*moving),.86+moving*.32)
 	var green=g.park and g.park.index(p)>=0
+	fx.coastal_birds(dt,surface*beach*(1.-smoothstep(.05,.46,weather.z)))
 	var birds=.0 if g.night or p.y>7 or wet>0. else (.24 if green else .105)
 	fx.mix("birds",surface*birds*(1.-smoothstep(.0,.38,weather.z))*(1.-smoothstep(3.,16.,absf(g.speed))))
 	var near=g.funnel.proximity

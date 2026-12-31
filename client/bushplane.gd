@@ -73,6 +73,7 @@ func _init(g):
 	a.blob(Vector3.ZERO,Vector3(.29,.29,.41),RED,16)
 	prop=a.part(model,Vector3(0,0,-4.43))
 	prop.name="Propeller"
+	preload("res://finish.gd").aviation(a,model,Vector3(7.21,1.48,-.17))
 func frame(dt,stick,speed):
 	prop.rotate_z(dt*(23.+speed*.66))
 	fin.rotation.y=-stick.x*.39

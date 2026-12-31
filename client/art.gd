@@ -209,10 +209,13 @@ func world():
 	part(scene)
 	mountains()
 func vehicle(k,road=false):
-	if k==11:return jetski()
-	if k in CRAFT:return preload("res://cruiser.gd").new().build(self,k)
+	if k==11 or k in CRAFT:
+		var ship=jetski() if k==11 else preload("res://cruiser.gd").new().build(self,k)
+		if not road:preload("res://finish.gd").boat(self,ship,k)
+		return ship
 	var car=auto_model(k,road)
 	preload("res://detailing.gd").build(self,car,k,road)
+	if not road:preload("res://finish.gd").brakes(self,car,k)
 	return car
 const CRAFT=[3,4,5,8,9,12,13]
 var sun
@@ -266,6 +269,8 @@ uniform bool submerged=false;
 uniform bool evening=false;
 uniform bool night=false;
 uniform vec2 wake_center;
+uniform vec4 contact_car;
+uniform vec4 contact_legs;
 uniform vec2 heading;
 uniform float thrust;
 uniform vec2 swimming;
@@ -280,6 +285,13 @@ void vertex(){
  pos=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
  float wave=.6*sin(.43*pos.z+elapsed*1.58+sin(.18*pos.x))+.27*sin(.32*pos.x+.17*pos.z-elapsed*1.23)+.4*sin(.146*pos.z-.083*pos.x+elapsed*.95);
  float delta=level+amplitude*wave*smoothstep(19.,34.,pos.z)*(.42+.58*smoothstep(34.,145.,pos.z));
+ if(contact_car.w>0.){
+  vec2 rel=pos.xz-contact_car.xy;
+  vec2 nose=vec2(sin(contact_car.z),-cos(contact_car.z));
+  vec2 hull=abs(vec2(dot(rel,vec2(-nose.y,nose.x)),dot(rel,nose)))-vec2(.73,1.64);
+  float d=length(max(hull,vec2(0.)));
+  delta+=contact_car.w*.17*(1.-smoothstep(.15,1.44,d));
+ }
  VERTEX.y+=delta;
  pos.y+=delta;
 }
@@ -301,6 +313,11 @@ void fragment(){
  grad*=amplitude*smoothstep(19.,34.,u.y)*(.42+.58*smoothstep(34.,145.,u.y));
  vec2 fine=vec2(.11*(a-.5)+.07*(c-.5),.18*(b-.5)+.14*(a-.5));
  grad+=fine*(.065+wind*(.9+.38*amplitude))*(.36+.64*near_factor);
+ if(contact_legs.w>.01){
+  vec2 offset=u-contact_legs.xy;
+  float dist=length(offset);
+  grad+=contact_legs.w*offset*.24*cos(dist*18.-t*9.)*(1.-smoothstep(.2,1.4,dist));
+ }
  vec3 n=normalize(vec3(-grad.x,1.,-grad.y));
  vec3 r=reflect(-view,n);
  float fres=pow(1.-clamp(dot(view,n),0.,1.),3.);
@@ -339,6 +356,19 @@ void fragment(){
   float kick=length(vec2(x-.19,back+.23))+.09*(b-.5);
   float ripple=1.-smoothstep(.0,.125,abs(kick-.15-.94*fract(swimming.y+.33)));
   wake+=swimming.x*(entry*.63+bow*.54+.24*ripple);
+ }
+ if(contact_car.w>0.){
+  vec2 rel=u-contact_car.xy;
+  vec2 front=vec2(sin(contact_car.z),-cos(contact_car.z));
+  vec2 hull=abs(vec2(dot(rel,vec2(-front.y,front.x)),dot(rel,front)))-vec2(.73,1.64);
+  float d=length(max(hull,vec2(0.)))-.26+.09*(b-.5);
+  float curl=pow(max(0.,cos(d*11.-t*5.+a)),4.);
+  wake+=contact_car.w*(1.-smoothstep(.02,1.48,d))*(.46+.76*curl);
+ }
+ if(contact_legs.w>0.){
+  float radius=length(u-contact_legs.xy)+.07*(b-.5);
+  float crest=fract(contact_legs.z);
+  wake+=contact_legs.w*((1.-smoothstep(.07,.45,radius))+.8*(1.-crest)*(1.-smoothstep(.0,.105,abs(radius-.18-crest*.94))));
  }
  float edge=shoal+(.74*sin(.31*u.x+t*1.62)+.62*(a-.5))*wind;
  float wash=sin(1.05*edge+1.62*t+1.2*a);
@@ -1044,7 +1074,8 @@ func residential(p,i,title):
 	box(p+Vector3(0,.15,11),Vector3(3,.08,9),cream)
 	if i==0:
 		preload("res://estate.gd").tower(self,p)
-		p.y+=24.
+		part(scene).visibility_range_end=480.
+		return
 	box(p+Vector3.UP*.19,Vector3(2*wide,.15,14),wood)
 	box(p+Vector3(0,2,-7),Vector3(2*wide,4,.26),wall)
 	for s in [-1,1]:

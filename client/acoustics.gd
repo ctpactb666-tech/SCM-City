@@ -9,9 +9,34 @@ var next=0
 var left=false
 var step=0.
 var previous_air=false
-var previous_swim=false
+var last_foot=-1
+var contact=false
+var call_delay=1.
+func coastal_birds(dt,gain):
+	if gain<.02 or g.inside or g.flight.phase or g.night:return
+	call_delay-=dt
+	if call_delay<=0.:
+		hit("gull",.33*gain,randf_range(.8,1.12),"Marine")
+		call_delay=randf_range(6.,15.)
+
+func footfall(ap,moving):
+	contact=false
+	if not moving or g.jump>.001 or g.on_wheel or g.intake>=0 or g.shore.afloat() or g.shore.climb.active or g.park.work>0 or g.club.active:
+		last_foot=-1
+		return
+	var foot=int(ap.current_animation_position/ap.current_animation_length*2.)%2
+	if last_foot==foot:return
+	contact=last_foot!=-1
+	last_foot=foot
+	if not contact or g.shore.swimming:return
+	var sand=not g.inside and g.pos.y>9. and g.pos.y<27.
+	var sound="sand" if sand else ("step1" if foot==0 else "step2")
+	var effort=smoothstep(2.4,6.8,g.speed)
+	hit(sound,lerpf(.052,.085,effort)*randf_range(.89,1.06),randf_range(.94,1.04)+effort*.05)
+
 func _init(game):
 	g=game
+	for i in ["gull","lap","surge"]:clips[i]=preload("res://coastal_audio.gd").get_clip(i)
 	for id in ["step1","step2","lock"]:clips[id]=load("res://audio/"+id+".ogg")
 	for id in ["road","skid","wash","rotor","wind","thrust","pump","heat","cabin","gale"]:
 		var voice=AudioStreamPlayer.new()
@@ -48,7 +73,7 @@ func steps(dt,speed,surface):
 		left=not left
 		var fast=smoothstep(2.6,8.,speed)
 		if surface=="step":surface="step1" if left else "step2"
-		hit(surface,(.15 if surface=="splash" else .42)+fast*.17,randf_range(.93,1.05)+fast*.07)
+		hit(surface,.055+fast*.03,randf_range(.93,1.05)+fast*.07)
 		step=lerpf(.405,.213,fast)
 func update(dt):
 	var f=g.flight
@@ -94,11 +119,8 @@ func update(dt):
 		mix("skid",smoothstep(.59,.98,skid)*.32*factor,.86+.22*grip)
 		mix("wind",smoothstep(20.,51.,rate)*.11*factor)
 	elif not g.inside and g.intake<0 and not g.on_wheel:
-		if previous_air and g.jump<=.001:hit("rubber",.34)
+		if previous_air and g.jump<=.001:hit("rubber",.13)
 		previous_air=g.jump>.001
-		if g.shore.swimming!=previous_swim:hit("splash",.48)
-		previous_swim=g.shore.swimming
-		if not previous_air and not g.shore.afloat():steps(dt,rate,"splash" if previous_swim else ("sand" if g.pos.y>9 and g.pos.y<27 else "step"))
 func tick(dt):
 	targets.clear()
 	g.weather.tick(dt)
