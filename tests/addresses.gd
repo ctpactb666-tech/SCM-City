@@ -73,7 +73,36 @@ func run(game):
 	g.v=3
 	a.rebuild()
 	assert(a.by_water and not a.crossing and a.path.size()==2)
+	g.v=0
+	g.pos=Vector2(25,3)
+	g.facing=PI/2
+	a.select(3)
+	assert(a.maneuver_dir==-1 and a.street==g.streets.ALONG[0][6])
+	assert(absf(a.turn_dist-71.)<.1)
+	g.facing=-PI/2
+	a.guidance()
+	assert(a.maneuver_dir==2)
+	g.pos=Vector2(97,-42)
+	g.facing=0.
+	a.frame()
+	assert(a.maneuver_dir==1 and a.street==g.streets.ACROSS[0][1])
+	g.pos=Vector2(128,-94)
+	a.frame()
+	assert(a.maneuver=="Дальше пешком")
 	g.v=-1
+	g.pos=g.DOORS[3]
+	a.frame()
+	assert(a.name=="")
+	g.phone.place(0,Vector2(35,0),0.)
+	a.park_route()
+	assert(a.selected==a.PARKED and a.goal==Vector2(35,0))
+	g.phone.place(0,Vector2(40,0),0.)
+	a.frame()
+	assert(a.goal==Vector2(40,0))
+	g.phone.stash()
+	a.frame()
+	assert(a.name=="")
+	print("TURN_BY_TURN_OK")
 	for k in 2:
 		g.pos=[a.FOOD,a.MED][k]
 		g.hp=13

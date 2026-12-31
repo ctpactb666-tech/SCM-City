@@ -31,6 +31,14 @@ var down
 var moved=0.
 var by_water=false
 var selected=-1
+const PARKED=-2
+var maneuver=""
+var street=""
+var turn_dist=0.
+var maneuver_dir=0
+var route_mode=-1
+var hint_pos=Vector2.ZERO
+var layout=[]
 var area
 var filtered=[]
 func _init(game):
@@ -107,6 +115,7 @@ func project(p):
 	return found
 func rebuild():
 	last=g.pos
+	route_mode=g.v
 	path.clear()
 	by_water=g.is_boat(g.v) or g.shore.swimming
 	crossing=not by_water and g.flight.metric(g.pos)>1.02 and (g.flight.metric(goal)<=1.02 or goal.y>30.)
@@ -136,6 +145,99 @@ func rebuild():
 		if not found and g.pos.distance_to(path[i])>9.:
 			bearing=path[i]
 			found=true
+	guidance()
+func guidance():
+	# Ignore the short connector between a lane and its centre line.
+	var car=g.v in g.CARS
+	maneuver_dir=0
+	maneuver="К цели"
+	turn_dist=route_len
+	hint_pos=goal
+	street=g.streets.place(goal)
+	if by_water:
+		maneuver="Курс"
+		return
+	if crossing and g.pos.distance_to(PIER)<23.:
+		maneuver="К лодке"
+		if car:maneuver="К пирсу"
+		hint_pos=PIER
+		turn_dist=g.pos.distance_to(PIER)
+		street="Пирс 01"
+		bearing=PIER if turn_dist>3. else goal
+		return
+	var end=path.size()-1-(1 if crossing else 0)
+	if end<=1:return
+	var parking=path[end-1]
+	var close=parking.distance_to(g.pos)
+	if car and close<13. and parking.distance_to(path[end])>9.:
+		maneuver="Дальше пешком"
+		street="До входа" if not crossing else "К пирсу"
+		turn_dist=g.pos.distance_to(path[end])
+		hint_pos=path[end]
+		return
+	var incoming=Vector2.ZERO
+	var dist=0.
+	for i in range(1,end+1):
+		var leg=path[i]-path[i-1]
+		if leg.length()<.45:continue
+		if i==1 and leg.length()<10.:continue
+		if i==end and leg.length()<=9.:break
+		if i==end:
+			if car:
+				maneuver="Парковка"
+				turn_dist=dist
+				hint_pos=parking
+				street=g.streets.place(parking)
+			break
+		if incoming==Vector2.ZERO:
+			if car and leg.length()>7. and g.forward(g.facing).dot(leg.normalized())<-.73:
+				maneuver="Разворот"
+				maneuver_dir=2
+				turn_dist=0.
+				street=g.streets.place(path[i-1].lerp(path[i],.5))
+				return
+		elif dist>2.:
+			var angle=incoming.angle_to(leg)
+			if absf(angle)>.64:
+				maneuver_dir=1 if angle>0 else -1
+				maneuver="Направо" if angle>0 else "Налево"
+				turn_dist=dist
+				hint_pos=path[i-1]
+				street=g.streets.place(path[i-1].lerp(path[i],.5))
+				return
+		dist+=leg.length()
+		incoming=leg
+func instructions(h):
+	var x=234.
+	var y=101.
+	h.rect(x,y,281,61,INK,15)
+	var bright=Color("ffcc70") if turn_dist<=25. else ROUTE
+	var c=Vector2(x+29,y+31)
+	var d=Vector2.UP
+	var start=c+Vector2.DOWN*13
+	var tip=c+Vector2.UP*13
+	if maneuver_dir==2:
+		h.draw_arc(c+Vector2.UP*4,10,PI,TAU,18,bright,3,true)
+		h.draw_line(start+Vector2.LEFT*10,c+Vector2(-10,-4),bright,3,true)
+		start=c+Vector2(10,-4)
+		tip=c+Vector2(10,11)
+		d=Vector2.DOWN
+	elif maneuver_dir:
+		d=Vector2(maneuver_dir,0)
+		var corner=c-d*9+Vector2.UP*8
+		h.draw_line(start-d*9,corner,bright,3,true)
+		start=corner
+		tip=corner+d*22
+	elif maneuver in ["К цели","Курс","К лодке","Дальше пешком"]:
+		d=(hint_pos-g.pos).normalized().rotated(-g.yaw)
+		if d==Vector2.ZERO:d=Vector2.UP
+		start=c-d*11
+		tip=c+d*12
+	h.draw_line(start,tip,bright,3,true)
+	h.draw_polyline(PackedVector2Array([tip-d.rotated(.77)*10,tip,tip-d.rotated(-.77)*10]),bright,3,true)
+	var dist=ceili(turn_dist)
+	h.label(x+55,y+25,maneuver+("  ·  %d м"%dist if dist>0 else ""),17,bright)
+	h.label(x+55,y+47,street,15,Color("d4e4eb"))
 func select(i):
 	selected=i
 	name=places[i][0]
@@ -148,12 +250,27 @@ func home_pin(i):
 			g.hud.panel("")
 			g.note("Маршрут • "+name)
 			return
+func park_route():
+	if g.parked<0:return
+	selected=PARKED
+	name="Авто · "+g.TITLES[g.parked]
+	goal=g.phone.point()
+	rebuild()
 func frame():
 	if name=="" or g.inside:return
-	if g.pos.distance_to(goal)<(6. if g.v>=0 else 2.85):
+	if selected==PARKED:
+		if g.parked<0 or g.v>=0:
+			clear()
+			return
+		if goal!=g.phone.point():park_route()
+	if g.pos.distance_to(goal)<(4.6 if selected==PARKED else 6. if g.v>=0 else 2.85):
 		g.note("Вы на месте • "+name)
 		clear()
-	elif g.pos.distance_squared_to(last)>20 or by_water!=(g.is_boat(g.v) or g.shore.swimming):rebuild()
+	elif g.pos.distance_squared_to(last)>20 or route_mode!=g.v or by_water!=(g.is_boat(g.v) or g.shore.swimming):rebuild()
+	elif g.v in g.CARS:
+		guidance()
+		if maneuver_dir in [-1,1] or maneuver=="Парковка":
+			turn_dist=maxf(0.,turn_dist-(g.pos-last).dot((hint_pos-last).normalized()))
 func kiosk(h):
 	if g.online:return
 	for i in 2:
@@ -168,6 +285,14 @@ func buy(i):
 	g.cash-=cost
 	g.note("Здоровье • %d / 100"%g.hp)
 	g.save_game()
+func fit_map(world):
+	var bounds=Rect2(Vector2(-600,-1740),Vector2(2520,2210))
+	if not world and not path.is_empty():
+		bounds=Rect2(g.pos,Vector2.ZERO)
+		for p in path:bounds=bounds.expand(p)
+	var view=Rect2(area.position+Vector2(35,40),area.size-Vector2(174,217))
+	zoom=clampf(minf(view.size.x/maxf(1.,bounds.size.x),view.size.y/maxf(1.,bounds.size.y)),.11,2.4)
+	center=bounds.get_center()+(area.get_center()-view.get_center())/zoom
 func show():
 	center=g.pos if name=="" else goal
 	zoom=1.58
@@ -179,7 +304,9 @@ func command(key):
 		"zoom+":zoom=minf(4.5,zoom*1.65)
 		"zoom-":zoom=maxf(.2,zoom/1.65)
 		"here":center=g.pos;zoom=1.8
-		"all":center=Vector2(700,-680);zoom=minf(area.size.x/2630.,area.size.y/2300.)
+		"all":fit_map(true)
+		"route":fit_map(false)
+		"mycar":park_route();fit_map(false)
 		"stop":clear()
 		"cat":group=(group+1)%TYPES.size();page=0
 		"more":page=(page+1)%maxi(1,ceili(filtered.size()/6.))
@@ -187,8 +314,7 @@ func command(key):
 		_:
 			if key.begins_with("pick"):
 				select(int(key.substr(4)))
-				center=goal
-				zoom=1.82
+				fit_map(false)
 	g.hud.queue_redraw()
 func press(idx,p,on):
 	if on:
@@ -204,6 +330,16 @@ func press(idx,p,on):
 		for hit in hits:
 			var dist=p.distance_to(hit[0])
 			if dist<d:best=hit[1];d=dist
+		if best==-999:
+			park_route()
+			fit_map(false)
+			g.hud.queue_redraw()
+			return
+		if best< -1:
+			center=places[-best-2][1]
+			zoom=minf(4.5,maxf(1.48,zoom*2.35))
+			g.hud.queue_redraw()
+			return
 		if best>=0:select(best)
 		else:
 			selected=-1
@@ -376,16 +512,66 @@ func draw(h):
 	trail(h,mid,zoom,area)
 	hits.clear()
 	filtered.clear()
+	layout.clear()
+	var you=mid+g.pos*zoom
+	var clip=area.grow(-22)
 	for i in places.size():
 		var item=places[i]
-		var p=mid+item[1]*zoom
+		var anchor=mid+item[1]*zoom
 		if group==0 or item[3]==group:filtered.append(i)
 		elif selected!=i:continue
-		if not area.grow(-14).has_point(p):continue
-		hits.append([p,i])
-		pin(h,p,item,16. if zoom>.65 else 8. if zoom>.36 else 5.)
-		if i==selected:h.ring(p,22,ROUTE,3.)
-	var you=mid+g.pos*zoom
+		if not clip.has_point(anchor):continue
+		var merged=false
+		if zoom<1.12 and i!=selected:
+			for mark in layout:
+				if mark[1]!=selected and mark[0].distance_to(anchor)<40.:
+					mark[2]+=1
+					merged=true
+					break
+		if not merged:layout.append([anchor,i,1])
+	# Stagger badges, retaining a leader to each true entrance.
+	var used=[you]
+	if g.parked>=0:
+		var car_pin=mid+g.phone.point()*zoom
+		if clip.has_point(car_pin):
+			if car_pin.distance_to(you)<39.:
+				var offset=Vector2(42,0) if car_pin.x<clip.get_center().x else Vector2(-42,0)
+				h.draw_line(car_pin,car_pin+offset,MINT,1.8,true)
+				car_pin+=offset
+			used.append(car_pin)
+			hits.append([car_pin,-999])
+			h.draw_circle(car_pin,18,INK)
+			h.ring(car_pin,16,MINT,2)
+			h.label(car_pin.x-16,car_pin.y+7,"P",19,MINT,32)
+	for mark in layout:
+		var anchor=mark[0]
+		var index=mark[1]
+		var pos=anchor
+		for j in 49:
+			if j:
+				var n=j-1
+				pos=anchor+Vector2.UP.rotated((n%12)*TAU/12.)*(43+33*floori(n/12.))
+			if not clip.has_point(pos):continue
+			if pos.x>w-115 and pos.y<493 or pos.x>w-172 and pos.y<90:continue
+			if name!="" and pos.y>ht-159 and absf(pos.x-area.get_center().x)<330:continue
+			var ok=true
+			for other in used:
+				if pos.distance_squared_to(other)<1700:ok=false;break
+			if ok:break
+		if not clip.has_point(pos):pos=anchor
+		if pos!=anchor:
+			h.draw_line(anchor,pos,Color("c4e6ed"),1.8,true)
+			h.draw_circle(anchor,3,Color("c4e6ed"))
+		used.append(pos)
+		if mark[2]>1:
+			h.draw_circle(pos,18,INK)
+			h.ring(pos,16,Color("84cdde"),2)
+			h.label(pos.x-17,pos.y+6,str(mark[2]),17,Color.WHITE,34)
+			hits.append([pos,-index-2])
+		else:
+			hits.append([pos,index])
+			pin(h,pos,places[index],16.)
+			if index==selected:h.ring(pos,21,ROUTE,3.)
 	if area.has_point(you):
 		h.draw_circle(you,17,INK)
 		var dir=g.forward(g.yaw)
@@ -404,11 +590,20 @@ func draw(h):
 	h.button("shortcuts",16,ht-64,side-32,50,"Быстрые действия",ROW,h.ICE,17)
 	h.button("",w-152,16,134,54,"Закрыть",INK,h.ICE,18)
 	for j in 4:h.button(["@zoom+","@zoom-","@here","@all"][j],w-92,88+j*65,74,56,["+","−","Я","Вся"][j],INK,h.ICE,22)
+	if g.parked>=0:h.button("@mycar",w-92,413,74,56,"Авто",INK,MINT,17)
 	if name!="":
-		var width=minf(620.,w-side-26.)
+		h.button("@route",w-92,348,74,56,"Путь",INK,MINT,17)
+		var width=minf(650.,w-side-26.)
 		var x=side+(w-side-width)*.5
 		h.rect(x,ht-140,width,124,INK,20)
-		h.label(x+17,ht-104,name+"   •   %d м"%roundi(route_len)+("   ·   через пирс" if crossing else ""),19,MINT)
+		var meta="Через пирс 01" if crossing else g.streets.place(goal)
+		if selected>=0 and places[selected][4]>=0:
+			var id=places[selected][4]
+			meta="Ваш дом" if id in g.properties else "%d E"%g.VALUES[id]
+		elif goal==FOOD:meta="Обед  ·  35 E"
+		elif goal==MED:meta="Аптечка  ·  90 E"
+		h.label(x+17,ht-104,name+"   ·   %d м"%roundi(route_len),18,MINT)
+		h.label(x+width-215,ht-104,meta,16,Color("ffd093"),202)
 		h.button("@stop",x+12,ht-84,width*.4-17,56,"Снять",ROW)
 		h.button("@go",x+width*.4+6,ht-84,width*.6-18,56,"В путь",MINT,INK)
 	else:

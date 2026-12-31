@@ -83,6 +83,7 @@ func command(p,key):
 	elif key=="toBay":
 		var dest=spot(house,0)+Vector2(0,6.)
 		g.hud.panel("")
+		g.atlas.clear()
 		g.atlas.name="Гараж • "+g.HOMES[house]
 		g.atlas.goal=dest
 		g.atlas.rebuild()

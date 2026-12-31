@@ -602,6 +602,7 @@ func play():
 		label(251,52,g.HOMES[g.house] if g.house>=0 else "CITY MOTORS",16,WARM)
 		label(251,80,"Выход   ·   %d м"%g.pos.distance_to(g.goal()),20)
 	elif g.atlas.name!="":
+		g.atlas.instructions(self)
 		label(251,52,g.atlas.name.left(21),16,MINT)
 		label(251,80,("Пирс + море" if g.atlas.crossing else "Путь")+"   ·   %d м"%ceili(g.atlas.route_len),18)
 	elif g.pos.y< -771 and g.pos.x<808 and not g.online and not g.mission() and g.tour<0:
