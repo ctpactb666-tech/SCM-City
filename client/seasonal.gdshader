@@ -21,6 +21,10 @@ void fragment(){
    float lane=min(abs(world.x-1248.),abs(world.z+976.));
    if(lane<10. && world.z>=-986.) cover=.04+.37*smoothstep(6.,9.,lane);
   }
+  // Ploughed elevated lanes keep the same contrast as the sea-level road.
+  // The hillside underneath uses its own rock and snow shader.
+  bool bypass=(world.x< -480. || world.x>1920.) && world.z< -23. && world.z> -754.;
+  if(bypass && up>.995)cover=.065+.05*variation;
   if(world.y<.01 && up>.9 && world.y>-.11){
    float edge=abs(mod(world.z+48.,96.)-48.);
    float lane=min(edge,abs(mod(world.x+48.,96.)-48.));
