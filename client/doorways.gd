@@ -99,10 +99,26 @@ func path(i,p):
 	if z>6.34:return x<.94
 	return g.room_ok(p,i)
 
+func lounge(i,q):
+	if i!=g.house or not g.ridge.screens.has(i):return ""
+	if q.y< -2.35:
+		if absf(q.x)<2.57:return "Выключить ТВ" if g.ridge.screens[i].visible else "Включить ТВ"
+		if absf(q.x)>g.WIDTH[i]-5.28:return "Спать до утра"
+	return ""
 func use():
 	var i=nearby(g.pos)
 	if i<0 or direction!=0:return
 	var q=offset(i)
+	var action=lounge(i,q)
+	if action!="":
+		if action=="Спать до утра":
+			g.weather.rest()
+			g.hp=100
+			g.note("Утро  •  08:00")
+		else:g.ridge.screens[i].visible=not g.ridge.screens[i].visible
+		g.fx.hit("lock",.23,1.12)
+		g.save_game()
+		return
 	if i==0 and q.y>7.1 and q.y<10.58 and absf(q.x)<1.1:
 		direction=-1 if g.house==0 else 1
 		target=-1
@@ -210,7 +226,8 @@ func ui(h):
 	if g.house==0 and not lift_inside and (q.y<=7.1 or absf(q.x)>1.1):
 		g.studio.ui(h,q)
 		return
-	if lift_inside:text="Этаж   %d  /  %d"%[roundi(1.+elevation/4.),g.floor_no]
+	if lounge(i,q)!="":text=lounge(i,q)
+	elif lift_inside:text="Этаж   %d  /  %d"%[roundi(1.+elevation/4.),g.floor_no]
 	elif i==0 and q.y>7.1 and q.y<10.58:text="Лифт  ↓  На улицу" if g.house==0 else "Лифт  ↑  Этаж %d"%g.floor_no
 	elif at_door(i) and not (i==0 and g.house==0):
 		if i==0 and target==0 and q.y<11.46:text="Пройди в лифт"

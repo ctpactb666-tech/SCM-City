@@ -16,6 +16,7 @@ var residual=[0.,0.]
 var crest=[0.,0.]
 var emitted=0
 var surge=0.
+var bow=0.
 
 func _init(game):
 	g=game
@@ -102,7 +103,7 @@ func interact(slot,at,angle,speed,dt,car=null):
 		if count>0:
 			var side=g.forward(angle+PI*.5)*(1. if g.fx.last_foot else -1.)
 			var offset=side*.14+front*.14 if speed>.1 else normal*.12
-			burst(g.ground(at+offset,-.41+wave),front+side*.3 if speed>.1 else -normal,count,force)
+			burst(Vector3(at.x+offset.x,-.41+wave,at.y+offset.y),front+side*.3 if speed>.1 else -normal,count,force)
 	return Vector4(at.x,at.y,angle if wheels else ripple,wet*(.052+.93*energy))
 
 func tick(dt):
@@ -115,6 +116,17 @@ func tick(dt):
 		surge=maxf(surge,absf(g.speed))
 		auto=interact(1,g.pos,g.facing,surge,dt,g.depot.model)
 	elif not g.inside and not g.flight.phase and not g.blue.sea.water and not g.depot.active and not g.on_wheel:
+		if g.is_boat(g.v) and absf(g.speed)>3.:
+			var hull=g.art.HULL[g.v]
+			var forward=g.forward(g.facing)*signf(g.speed)
+			var rate=smoothstep(3.,27.,absf(g.speed))
+			bow+=dt*rate*84.
+			var count=floori(bow)
+			bow-=count
+			for s in [-1,1]:
+				var side=forward.orthogonal()*s
+				var at=g.pos+forward*hull[0]*.285+side*hull[1]*.83
+				burst(Vector3(at.x,-.415+g.weather.wave(at),at.y),(side*.7-forward*.52).normalized(),count,1.45+rate*3.1)
 		if g.v<0 and not g.shore.afloat() and not g.shore.climb.active:
 			legs=interact(0,g.pos,g.facing,g.speed,dt)
 		var k=g.v if g.v in g.CARS else g.parked

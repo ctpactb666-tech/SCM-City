@@ -137,7 +137,7 @@ func trigger(key):
 			g.blue.swap()
 			if key=="scuba":panel("dive")
 		return
-	if g.flight.phase or key in ["island","boardplane","alps","season"]:
+	if g.flight.phase or key in ["island","boardplane","alps","season","freefly"]:
 		g.flight.cmd(key)
 		return
 	var m=g.blue
@@ -216,7 +216,7 @@ func trigger(key):
 			g.ridge.preview=not g.ridge.preview
 			g.ridge.arc=0.
 			confirm=-1
-		"district":homes_tab=(homes_tab+1)%4
+		"district":homes_tab=(homes_tab+1)%5
 		"settle":g.live_here()
 		"return":g.atlas.home_pin(g.residence)
 		"tour":g.intercity()
@@ -266,7 +266,9 @@ func trigger(key):
 		"quick":
 			if g.shore.near():g.shore.board()
 			elif g.phone.close_enough():g.phone.enter()
-			elif g.pos.y>=10 and g.flight.metric(g.pos)>1.:g.ride(3)
+			elif g.shore.launch_site(g.pos):g.shore.call_to_beach()
+			elif g.Cape.local(g.pos) and g.pos.y>=13.:g.note("Спустись по лестнице в центр бухты")
+			elif g.pos.y>=10 and g.flight.metric(g.pos)>1. and not g.Cape.local(g.pos):g.ride(3)
 			elif g.parked>=0:g.phone.open()
 			else:g.ride(g.last_car)
 		"choose":g.select_item()
@@ -320,7 +322,7 @@ func press(idx,pt,on):
 	if page in ["shop","depot"]:bindings[idx]="spin"
 	if page!="":return
 	if not g.on_wheel and pt.x<size.x*.38 and pt.y>size.y*.46:
-		if (g.v>=0 or g.depot.active) and not g.flight.phase and not g.blue.seated and g.controls.value[4]!=2:
+		if (g.v>=0 or g.depot.active and g.depot.index!=9) and not g.flight.phase and not g.blue.seated and g.controls.value[4]!=2:
 			if "steer" in bindings.values():return
 			bindings[idx]="steer"
 			joy=Vector2(g.controls.steer(pt-joystick(),true),0)
@@ -443,6 +445,16 @@ func radar(full):
 			var pin=mid+dest_pt*scale_m
 			if area.has_point(pin):draw_circle(pin,5,MINT)
 	if not g.online:g.ridge.north.draw_map(self,mid,area,scale_m,full)
+	if not g.online and (full or g.pos.x< -300.):
+		for ix in range(0,ceili(area.size.x),3):
+			var wx=(area.position.x+ix-mid.x)/scale_m
+			if wx< -1140. or wx> -480.:continue
+			var high=mid.y-54.*scale_m
+			var low=mid.y+g.Cape.beach(wx)*scale_m
+			var patch=Rect2(area.position.x+ix,high,3.,low-high).intersection(area)
+			if patch.has_area():draw_rect(patch,Color("3e6754"))
+			var sand=Rect2(area.position.x+ix,low-9.*scale_m,3.,9.*scale_m).intersection(area)
+			if g.Cape.sandy(wx) and sand.has_area():draw_rect(sand,Color("b89668"))
 	var visible_roads=g.atlas.visible_streets(Rect2((area.position-mid)/scale_m,area.size/scale_m).grow(100.))
 	for side in [-1,1]:
 		var edge=-480. if side<0 else 1920.
@@ -545,6 +557,7 @@ func radar(full):
 			button("park",x+565,y+9,197,47,"Городской парк",INK,MINT,18)
 			button("north",x+247,y+9,307,47,"К перевалу   ·   4,6 км",MINT,INK,18)
 			button("beach",x+16,y+117,178,57,"Пляж",INK,MINT)
+			button("freefly",x+253,y+108,293,58,"Полёт над городом",INK,MINT,19)
 			button("alps",x+16,y+190,178,57,"Полёт в горах",MINT,INK,18)
 			button("island",x+16,y+261,178,57,"Космодром",WARM,INK,19)
 		button("stores",x+16,y+332,178,57,"Магазины")
@@ -693,6 +706,7 @@ func play():
 		if g.depot.beside_helicopter():button("boardHeli",w*.5-157,h-165,314,72,"Вертолёт  ·  Сесть",MINT,INK,22)
 		if not g.online and g.flight.approach():button("boardplane",w*.5-157,h-165,314,72,"В космоплан",WARM,INK,23)
 		if g.pos.distance_to(g.club.DOOR)<5.:button("pulse",w/2-130,h-157,260,64,"Войти в PULSE",MINT,INK)
+		if g.shore.launch_site(g.pos) and not g.shore.near():button("summon",w/2-140,h-184,280,64,g.TITLES[g.blue.chosen]+"  ›",INK,MINT,20)
 		if g.blue.on_pier(g.pos):
 			button("summon",w/2-132,h-230,264,60,"Сменить судно")
 			button("embark",w/2-132,h-159,264,60,"Сесть • "+g.TITLES[g.blue.chosen],MINT,INK)
@@ -724,9 +738,9 @@ func play():
 			button("baycar",w-345,h-100,157,63,"За руль",MINT,INK)
 		elif g.phone.close_enough():
 			button("pickup",w-345,h-100,157,63,"За руль",MINT,INK)
-		elif not g.blue.on_pier(g.pos) and not g.shore.near() and g.park.index(g.pos)<0 and g.park.action()=="" and g.parked<0:
-			var water=g.pos.y>=10 and g.flight.metric(g.pos)>1.
-			button("quick",w-345,h-100,157,63,"В лодку" if water else "Вызвать" if g.parked>=0 else "В машину")
+		elif not g.blue.on_pier(g.pos) and not g.shore.near() and g.park.index(g.pos)<0 and g.park.action()=="" and (g.parked<0 or g.shore.launch_site(g.pos)) and (not g.Cape.local(g.pos) or g.pos.y<13. or g.shore.launch_site(g.pos)):
+			var water=g.pos.y>=10 and g.flight.metric(g.pos)>1. and not g.Cape.local(g.pos)
+			button("quick",w-345,h-100,157,63,"Вызвать" if g.shore.launch_site(g.pos) else "В лодку" if water else "Вызвать" if g.parked>=0 else "В машину")
 		button("jump",w-173,h-100,141,63,"Прыжок")
 		if not g.carry:return
 		p=Vector2(w-113,h-202)
@@ -843,13 +857,13 @@ func dialog():
 		"homes":
 			label(x,y+26,"Недвижимость   /   %d E"%g.cash,22,WARM)
 			button("return",x+497,y-11,192,50,"Домой",MINT,INK)
-			var offset=[0,6,11,16][homes_tab]
-			button("district",x,y+47,690,51,["Приморский и Лазурный    /    К виллам на Высотах  ›","Высоты   •   01 – 05    /    Следующие виллы  ›","Высоты   •   06 – 10    /    К шале на перевале  ›","Северный перевал    /    К побережью  ›"][homes_tab],Color("364152"),WARM,19)
-			for i in range(offset,offset+(6 if homes_tab in [0,3] else 5)):
+			var offset=[0,6,11,16,22][homes_tab]
+			button("district",x,y+47,690,51,["Приморский и Лазурный    /    К виллам на Высотах  ›","Высоты   •   01 – 05    /    Следующие виллы  ›","Высоты   •   06 – 10    /    К шале на перевале  ›","Северный перевал    /    К мысу  ›","Западный мыс   /   К побережью  ›"][homes_tab],Color("364152"),WARM,19)
+			for i in range(offset,offset+(6 if homes_tab in [0,3,4] else 5)):
 				var sy=y+109+(i-offset)*54
 				button("house"+str(i),x,sy,690,50,"",Color("19364f"))
 				label(x+15,sy+36,g.HOMES[i],20)
-				label(x+283,sy+36,"Приморский" if i<2 else ("Лазурный" if i<6 else ("Вилла %02d"%(i-5) if i<16 else "%d м"%g.ridge.north.HEIGHTS[i-16])),17,SOFT)
+				label(x+283,sy+36,"Приморский" if i<2 else ("Лазурный" if i<6 else ("Вилла %02d"%(i-5) if i<16 else "Западный мыс" if i>=22 else "%d м"%g.ridge.north.HEIGHTS[i-16])),17,SOFT)
 				var val="Мой дом" if i==g.residence else ("Куплено" if i in g.properties else ("50 000 000 E" if i>=6 and i<16 else "%d E"%g.VALUES[i]))
 				label(x+418,sy+36,val,17,MINT if i in g.properties else WARM)
 				label(x+572,sy+36,"Маршрут  ›",17)
@@ -882,7 +896,7 @@ func dialog():
 			if g.depot.available and g.v<0 and not g.inside and g.house<0 and not g.shore.swimming and not g.on_wheel and not g.online:
 				button("depot",x,y-7,337,66,"Спецтранспорт",Color("295268"),MINT)
 			else:label(x,y+27,"Одиночная игра",28)
-			button("homes",x+353,y-7,337,66,"Жильё   /   %d из 22"%g.properties.size(),Color("295268"),MINT)
+			button("homes",x+353,y-7,337,66,"Жильё   /   %d из 28"%g.properties.size(),Color("295268"),MINT)
 			button("jobs",x,y+100,337,68,"Задания",MINT,INK,23)
 			button("climate",x+353,y+100,337,68,"Море и погода",Color("233c54"))
 			button("map",x,y+182,337,64,"Карта",Color("233c54"))

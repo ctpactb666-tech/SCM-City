@@ -15,6 +15,7 @@ var a
 var water=ShaderMaterial.new()
 var glass=StandardMaterial3D.new()
 var lamps=StandardMaterial3D.new()
+var screens={}
 func _init(game):
 	g=game
 	a=g.art
@@ -59,6 +60,7 @@ func meadow(pt):
 	if absf(pt.x-1536.)<=28. and pt.y>=-894.:return false
 	return pt.x>=1032. and pt.x<=1864. and pt.y< -777. and pt.y> -966. and absf(pt.x-RAMP)>10.
 func level(pt):
+	if g.Cape.local(pt):return g.Cape.floor_at(pt)
 	if a.urban.outside(pt):return a.urban.ledge(pt)
 	if not meadow(pt):return grade(pt)
 	# Same diagonal and eight-metre samples as the visible eastern foothills.
@@ -73,9 +75,11 @@ func level(pt):
 	var blend=smoothstep(10.,15.,absf(pt.x-RAMP))*smoothstep(777.,784.,-pt.y)*smoothstep(-966.,-961.,pt.y)
 	return lerpf(grade(pt),y,blend)
 func bay(i):
+	if i>=22:return g.room_center(i)+Vector2(19.,9.4)
 	if i>=16:return north.bay(i)
 	return Vector2(g.PLOTS[i]+19.,CENTRE+9.4)
 func lot_at(p):
+	if g.Cape.local(p):return g.cape.lot(p)
 	if p.x<930.:return north.lot_at(p)
 	if p.y< -997 or p.y>ROAD-7.:return -1
 	for i in range(6,16):
@@ -159,8 +163,8 @@ func landscape():
 	for x in range(1056,1850,32):
 		if absf(x-RAMP)>=16:a.box(Vector3(x,HEIGHT+5.31,ROAD+9.55),Vector3(.3,.055,.85),STONE)
 	a.part(g).material_override=lamps
-func build(i):
-	var p=Vector3(g.PLOTS[i],HEIGHT,CENTRE)
+func build(i,coastal=false):
+	var p=g.ground(g.room_center(i)) if coastal else Vector3(g.PLOTS[i],HEIGHT,CENTRE)
 	var j=i-6
 	var w=g.WIDTH[i]
 	var sign=-1. if j%2 else 1.
@@ -170,7 +174,7 @@ func build(i):
 	node.name="Residence_%02d"%(j+1)
 	g.add_child(node)
 	node.position=p
-	a.box(Vector3(0,-.17,0),Vector3(79.99,.32,37),Color("66965d"))
+	a.box(Vector3(0,-.17,0),Vector3(70. if coastal else 79.99,.32,37),Color("66965d"))
 	a.box(Vector3(0,.1,3.8),Vector3(2*w+12,.3,21),stucco)
 	a.box(Vector3(0,.255,0),Vector3(w*2,.055,14),wood)
 	for n in 30:a.box(Vector3(0,.286,n*.46-6.73),Vector3(w*2,.005,.014),wood.darkened(.31))
@@ -197,6 +201,31 @@ func build(i):
 	a.box(Vector3(0,2.15,-6.82),Vector3(5.2,2.7,.16),METAL)
 	a.box(Vector3(0,2.15,-6.71),Vector3(5.,2.5,.04),Color("101c28"))
 	a.box(Vector3(0,.3,1),Vector3(6,.03,4),Color("ccbaa3"))
+	# Slatted media wall, floating console, soundbar and a live screen.
+	for s in [-1,1]:
+		for r in 12:a.box(Vector3(s*(2.86+.194*r),2.22,-6.76),Vector3(.128,3.8,.29),wood.lightened(.1*(r%2)))
+		for j0 in 3:
+			var offset=Vector3(s*(2.96+j0*.77),.74,-6.33)
+			a.box(offset,Vector3(.755,.51,.64),wood)
+			a.box(offset+Vector3(0,.15,.328),Vector3(.31,.022,.03),BRASS)
+		a.tube(Vector3(5.41*s,.68,-6.09),.32,.81,METAL,Basis.IDENTITY,14,.414)
+		for j0 in 8:
+			var stem=Vector3(5.41*s,1.08,-6.09)
+			var tip=stem+Vector3(.38*sin(j0*5.),.55+.45*cos(j0*3.),.32*cos(j0*5.))
+			a.link(stem,tip,.024,Color("586943"))
+			a.blob(tip,Vector3(.16,.29,.12),Color("497459").lightened(.03*j0),8)
+	a.box(Vector3(0,.673,-6.46),Vector3(5.28,.15,.44),wood)
+	a.box(Vector3(0,.812,-6.37),Vector3(2.48,.13,.17),METAL)
+	var tv=MeshInstance3D.new()
+	tv.name="CoastTV"
+	tv.mesh=QuadMesh.new()
+	tv.mesh.size=Vector2(4.91,2.44)
+	tv.position=Vector3(0,2.15,-6.674)
+	tv.material_override=ShaderMaterial.new()
+	tv.material_override.shader=preload("res://coast_tv.gdshader")
+	tv.visibility_range_end=57.
+	node.add_child(tv)
+	screens[i]=tv
 	for n in 4:
 		a.link(Vector3(-2+n*1.3,4,0),Vector3(-2+n*1.3,3.1-.24*sin(n),0),.017,METAL)
 		a.tube(Vector3(-2+n*1.3,3.-.24*sin(n),0),.25,.27,BRASS,Basis.IDENTITY,16,.14)
@@ -261,8 +290,8 @@ func build(i):
 		a.box(Vector3(19+s*4.06,1.95,7.74),Vector3(.32,3.9,8.1),METAL)
 		a.box(Vector3(19+s*3.1,.025,8.56),Vector3(.08,.02,6.6),STONE)
 	for n in 17:a.box(Vector3(19,.16+.22*n,4.),Vector3(7.86,.035,.038),METAL)
-	preload("res://estate.gd").summit(a,i)
-	a.part(node).visibility_range_end=350
+	preload("res://estate.gd").summit(a,6+i%2 if coastal and i<24 else i)
+	a.part(node).visibility_range_end=790 if coastal else 480
 	for n in 12:
 		a.box(u+Vector3((n-5.5)*length*.16,6.4,5.64),Vector3(.038,3.41,.039),STONE)
 	a.part(node).material_override=glass
@@ -275,7 +304,7 @@ func build(i):
 	for y in [4.1,8.31]:
 		a.box(Vector3(0,y,9.21) if y<5 else u+Vector3(0,y,7.24),Vector3(w*2+3 if y<5 else length*2+1,.044,.04),BRASS)
 	a.part(node).material_override=lamps
-	a.signboard(p+Vector3(3.71,1.1,14.32),"%02d"%(j+1),BRASS)
+	a.signboard(p+Vector3(3.71,1.1,14.32),"%02d"%(i-21 if coastal else j+1),BRASS)
 
 func valley():
 	var road=Color("39454e")

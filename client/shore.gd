@@ -26,6 +26,7 @@ func reef_frame():
 	rng.seed=roundi(g.pos.x*936.+g.pos.y*231.)
 	shelf.build(reef_patch,g.art,rng,[])
 func bottom(p):
+	if g.Cape.local(p):return clampf(distance(p)*.118+maxf(0.,p.y-76.)*.37,0.,13.)
 	var d=distance(p)
 	if p.y<200 and not g.on_land(p.x):return 13.
 	return clampf(d*.145+maxf(0.,d-10.)*.34,0.,13.)
@@ -84,7 +85,22 @@ func restore(cfg):
 	heading=r[2]
 	swimming=r[3]
 	if anchor>=0:park()
+func launch_site(p):
+	return g.Cape.local(p) and p.y>=48. and absf(p.x-g.Cape.center_x(p.x))<18.
+func call_to_beach():
+	if not launch_site(g.pos) or g.v>=0 or g.online or g.blue.chosen not in g.own:return
+	if anchor>=0:g.fleet[anchor].hide()
+	anchor=g.blue.chosen
+	heading=0.
+	at=Vector2(g.pos.x,g.Cape.beach(g.pos.x)+g.art.HULL[anchor][0]*.5+1.6)
+	park()
+	g.note("У кромки воды • "+g.TITLES[anchor])
+	g.save_game()
+func wading(p):
+	if g.Cape.local(p):return g.Cape.sandy(p.x) and distance(p)>-.82
+	return p.y>23. and p.y<30. and strip(p.x)
 func strip(x):
+	if g.Cape.sandy(x):return true
 	var d=fposmod(x,96.)
 	return g.on_land(x) and d>9. and d<87. and absf(x+58)>9. and absf(x-119)>17.
 func channel(p):
@@ -99,6 +115,7 @@ func normal(p):
 	if p.y<200:return Vector2.DOWN
 	return ((p-g.flight.PORT)/(RAD*RAD)).normalized()
 func distance(p):
+	if g.Cape.local(p):return p.y-g.Cape.beach(p.x)+g.weather.tide/.118
 	if p.y<200:return p.y-24.
 	return (g.flight.metric(p)-.985)/maxf(.004,(normal(p)/RAD).length())
 func radius(p,k,angle):
@@ -106,6 +123,9 @@ func radius(p,k,angle):
 	var dot=normal(p).dot(g.forward(angle))
 	return Vector2(hull[0]*.49*dot,hull[1]*sqrt(maxf(0.,1.-dot*dot))).length()
 func allowed(p):
+	if g.Cape.local(p):
+		var r=radius(p,g.v,g.facing)
+		return distance(p)>=maxf(.3,r-.85 if strip(p.x) else r+6.) and not g.cape.blocks(p,g.art.HULL[g.v][1]+.27)
 	if channel(p):return passage(p,6.8 if g.v in [5,13] else 3.4,g.art.HULL[g.v][0]*.52)
 	if p.y<200 and not strip(p.x):return p.y>=(32. if g.v in [5,13] else 28.)
 	return distance(p)>=maxf(.15,radius(p,g.v,g.facing)-1.12)
@@ -120,7 +140,7 @@ func sail(move):
 				g.speed=0.
 				return
 			# A broadside turn may leave the keel touching. Always allow retreat.
-			if not (sandy(g.pos) and distance(next)>distance(g.pos) and (next.y>200 or strip(next.x))):
+			if (g.Cape.local(next) and g.cape.blocks(next,g.art.HULL[g.v][1]+.27)) or not (sandy(g.pos) and distance(next)>distance(g.pos) and (next.y>200 or strip(next.x))):
 				g.speed=0.
 				return
 		g.pos=next
@@ -134,7 +154,7 @@ func trim(obj,p,k,angle):
 func park():
 	var obj=g.fleet[anchor]
 	obj.show()
-	obj.position=g.ground(at,-.32+g.weather.wave(at))
+	obj.position=Vector3(at.x,-.32+g.weather.wave(at),at.y)
 	obj.rotation=Vector3(0,-heading,0)
 	g.weather.rock(obj,at,heading)
 	trim(obj,at,anchor,heading)
@@ -218,7 +238,9 @@ func tick(dt,stick):
 		return
 	if dir.length()>.05:g.facing=lerp_angle(g.facing,atan2(dir.x,-dir.y),minf(1.,dt*9.))
 	var p=g.pos+dir.normalized()*dt*g.speed
-	if p.y<200 and p.y<24. and not strip(p.x):
+	if g.Cape.local(p):
+		if (not strip(p.x) and distance(p)<6.) or g.cape.blocks(p,.37):p=g.pos
+	elif p.y<200 and p.y<24. and not strip(p.x):
 		if channel(g.pos):
 			if not passage(p,1.4,.56):p=g.pos
 		elif not g.on_land(p.x) or absf(p.x-119)<16.:p.y=24.
@@ -278,7 +300,7 @@ func frame(dt):
 	p.rotation.x=-angle
 	var wave=g.weather.wave(g.pos)*(1.-smoothstep(.0,1.3,depth))
 	var surface=-.43+wave
-	var standing=-.43-distance(g.pos)*.145
+	var standing=g.Cape.bed(g.pos) if g.Cape.local(g.pos) else -.43-distance(g.pos)*.145
 	var space=p.global_transform.affine_inverse()*sk.global_transform
 	var shoulder=(space*sk.get_bone_global_pose(g.rig.joint(sk,"LeftArm")).origin).y
 	# Keep the shoulders at water level throughout the pitch change.
@@ -299,11 +321,13 @@ func frame(dt):
 			fish.get_meta("tail").rotation.y=.43*sin(g.clock*5.7+i)
 			fish.visible=bottom(g.pos+offset)>-fish.position.y
 func elevation(p):
+	if g.Cape.local(p):return .0
 	if p.y>200:return -.71*clampf((g.flight.metric(p)-.965)/.035,0.,1.)
 	if p.y>24.:return -.52-(p.y-24.)*.145
 	if p.y>19.:return -.104*(p.y-19.)
 	return 0.
 func raised(p):
+	if g.Cape.local(p):return false
 	if g.art.urban.region(p):return false
 	return p.y>=-766 and p.y<100 and g.on_land(p.x) and (p.y>8.5 or (absf(p.x-snappedf(p.x,96))>8.5 and absf(p.y-snappedf(p.y,96))>8.5))
 func lane(p):

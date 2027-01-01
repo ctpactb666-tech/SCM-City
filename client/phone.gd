@@ -86,7 +86,10 @@ func place(k,pt,az):
 	if pt.y>8.5 and pt.y<32.:
 		car.position.y+=.104
 		g.shore.sand(car,pt,az)
-	if pt.y< -766. and pt.x<900:
+	if g.Cape.local(pt):
+		var d=g.forward(az)
+		car.rotation.x=atan((g.Cape.grade(pt.x+d.x)-g.Cape.grade(pt.x-d.x))*.5)
+	elif pt.y< -766. and pt.x<900:
 		car.rotation.x=g.ridge.north.slope(pt,az)
 		car.rotation.z=g.ridge.north.slope(pt,az+PI*.5)
 	car.show()
@@ -115,6 +118,13 @@ func clear_slot(p,az):
 func candidate_slots():
 	var slots=[]
 	var p=g.pos
+	if g.Cape.local(p):
+		var site=g.cape.lot(p)
+		if site>=22 and site in g.properties:slots.append([g.ridge.bay(site),PI])
+		for step in [-7.,7.,-14.,14.]:
+			var x=clampf(p.x+step,-1122.,-482.)
+			slots.append([Vector2(x,g.Cape.street(x)+3.6),-PI*.5])
+		return slots
 	if g.art.urban.region(p):return g.art.urban.park_slots(p)
 	if g.flight.metric(p)<1.:
 		# The beach has a dedicated clear strip inland of the cabanas.

@@ -301,7 +301,7 @@ func tile(a,x,z,k):
 	if catalog[code]:
 		var far_node=a.part(a.scene,node.position,far_key)
 		far_node.visibility_range_begin=299.
-		far_node.visibility_range_end=840.
+		far_node.visibility_range_end=1510.
 		far_node.cast_shadow=0
 func parcels(a,k):
 	var style=a.rng.randi_range(0,499)

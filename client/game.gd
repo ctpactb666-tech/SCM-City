@@ -96,6 +96,9 @@ func adapt_view():
 	if flight and flight.tilt:flight.zero=flight.gravity()
 var fx
 var powertrain
+const Cape=preload("res://headland.gd")
+var cape
+var airspace
 var ridge
 var doors
 var wash
@@ -133,6 +136,7 @@ func _ready():
 	for j in 2:art.facility(ground(SERVICES[j]),j)
 	art.archipelago(PLOTS.slice(0,6),HOMES)
 	ridge=preload("res://heights.gd").new(self)
+	cape=Cape.new(self)
 	art.night_lamps()
 	art.intersections()
 	art.env.fog_density=.00185
@@ -243,6 +247,7 @@ func _ready():
 	atlas=preload("res://atlas.gd").new(self)
 	depot=preload("res://depot.gd").new(self)
 	streets=preload("res://streets.gd").new(self)
+	airspace=preload("res://airspace.gd").new(self)
 	restore()
 	hud=preload("res://hud.gd").new()
 	hud.g=self
@@ -277,6 +282,7 @@ func make_sound(node,kind):
 	node.stream=wav
 
 func ground(pt,h=0.):
+	if Cape.local(pt) and pt.y<Cape.beach(pt.x)+1.:return Vector3(pt.x,h+Cape.floor_at(pt),pt.y)
 	return Vector3(pt.x,h+(ridge.level(pt) if ridge and pt.y< -766 else art.urban.ledge(pt) if art else 0.),pt.y)
 func forward(a):
 	return Vector2(sin(a),-cos(a))
@@ -302,8 +308,13 @@ func save_game():
 		cfg.set_value("city",k,get(k))
 	cfg.set_value("city","car_colors",finish.chosen)
 	studio.store(cfg)
+	var screens_off=[]
+	for i in ridge.screens:
+		if not ridge.screens[i].visible:screens_off.append(i)
+	cfg.set_value("city","screens_off",screens_off)
 	phone.store(cfg)
 	cfg.set_value("city","slots",bays.places)
+	if streets:cfg.set_value("sky","helipad",[streets.pad,streets.bearing])
 	cfg.set_value("city","pets",park.pets.inventory())
 	flight.store(cfg)
 	shore.store(cfg)
@@ -365,9 +376,14 @@ func restore():
 	var previous=cfg.get_value("city","v",-1)
 	set_vehicle(last_car if previous in RETIRED else previous)
 	flight.resume_pad(cfg)
+	if streets:
+		var apron=cfg.get_value("sky","helipad",[streets.BASE,PI/2])
+		if apron is Array and apron.size()==2 and apron[0] is Vector2 and typeof(apron[1]) in [TYPE_INT,TYPE_FLOAT]:streets.relocate(apron[0],apron[1])
 	phone.load_state(cfg)
 	bays.restore(cfg.get_value("city","slots",{}))
 	studio.restore(cfg)
+	var screens_off=cfg.get_value("city","screens_off",[])
+	for i in ridge.screens:ridge.screens[i].visible=i not in screens_off
 	doors.restore()
 	park.pets.restore(cfg.get_value("city","pets",[[0],0 if settings.get_value("park","pet",false) else -1]))
 	shore.restore(cfg)
@@ -404,6 +420,9 @@ func _notification(what):
 		hud.panel(("resume" if club.active or blue.sea.active else "menu") if hud.page=="" else "")
 
 func set_vehicle(k):
+	if airspace:
+		if airspace.airborne and k<0 and hp>0 and v in CARS:return
+		airspace.reset()
 	if k in RETIRED:return
 	cabin.leave(self)
 	if park:park.work=0.
@@ -432,7 +451,7 @@ func set_vehicle(k):
 			return
 		pos=safe
 		fx.hit("lock",.58,1.-.016*(old%5))
-		if pos.y>23. and pos.y<30. and shore.strip(pos.x):shore.enter()
+		if shore.wading(pos):shore.enter()
 	v=k
 	aiming=false
 	if skipper:
@@ -463,7 +482,7 @@ func ride(k):
 	if (inside or flight.metric(pos)<1.) and is_boat(k):
 		note("Лодки доступны на набережной")
 		return
-	if is_boat(k) and not is_boat(v) and (pos.y<10. or not on_land(pos.x)):
+	if is_boat(k) and not is_boat(v) and not shore.launch_site(pos) and (pos.y<10. or not on_land(pos.x)):
 		note("Подойди к воде у набережной")
 		return
 	if is_boat(v) and not is_boat(k) and (pos.y>43 or not on_land(pos.x)):
@@ -485,16 +504,25 @@ func ride(k):
 	msg_time=0.
 	if is_boat(k):blue.chosen=k
 	if is_boat(k) and not is_boat(v):
-		pos.y=33
+		pos.y=Cape.beach(pos.x)+art.HULL[k][0]*.5+3. if shore.launch_site(pos) else 33.
 		facing=PI
 	if is_boat(v) and not is_boat(k):
 		if absf(pos.x+58)<8 and pos.y<42:pos=Vector2(-58,24)
 		else:pos.y=14
 		facing=0.
+	if is_boat(k) and Cape.local(pos) and pos.y<Cape.beach(pos.x)+art.HULL[k][0]*.5:pos.y=Cape.beach(pos.x)+art.HULL[k][0]*.5+3.
 	if is_boat(k) and absf(pos.x+58)<4.4 and pos.y<38:pos=Vector2(-53.,33.)
 	if k in [5,13]:pos.y=maxf(33,pos.y)
 	if is_boat(k) and absf(pos.x-119)<16 and pos.y<62:pos.x=101
-	if k in CARS and v<0 and pos.y< -766. and ridge.valid(pos,true):
+	if k in CARS and v<0 and Cape.local(pos):
+		var lot=cape.lot(pos)
+		if lot>=22 and lot in properties:
+			pos=ridge.bay(lot)
+			facing=PI
+		else:
+			pos.y=Cape.street(pos.x)
+			facing=-PI*.5
+	elif k in CARS and v<0 and pos.y< -766. and ridge.valid(pos,true):
 		var bay=ridge.lot_at(pos)
 		if bay>=6 and bay in properties:
 			pos=ridge.bay(bay)
@@ -511,7 +539,7 @@ func ride(k):
 			pos.y=ridge.ROAD+5.
 			facing=PI*.5 if pos.x<1448 else -PI*.5
 		elif pos.y>ridge.ROAD:pos.x=ridge.RAMP
-	if k>=0 and not is_boat(k) and (v<0 or is_boat(v)) and flight.metric(pos)>1. and pos.y>=-766:
+	if k>=0 and not is_boat(k) and (v<0 or is_boat(v)) and flight.metric(pos)>1. and pos.y>=-766 and not Cape.local(pos):
 		if art.urban.region(pos):
 			var projection=atlas.project(pos)
 			pos=projection[0]
@@ -554,6 +582,8 @@ func legal(p):
 			if p.distance_to(ROOM+Vector2((i-1)*7,-2))<2.86:return false
 		return true
 	if is_boat(v) and not online and not shore.allowed(p):return false
+	if not online and not is_boat(v) and p.x>=-480. and p.x< -477. and absf(p.y)<=8.45:return true
+	if not online and not is_boat(v) and Cape.local(p):return cape.valid(p,v<0)
 	if not is_boat(v) and p.y>200:return flight.metric(p)<(.985 if v<0 else .955)
 	if not online and p.y< -766 and not is_boat(v) and ridge.valid(p,v<0):return true
 	if not is_boat(v) and p.y< -766:
@@ -662,7 +692,7 @@ func drive(dt,stick):
 				break
 	if v>=0 and not online:
 		tanks[v]=maxf(0.,tanks[v]-prev.distance_to(pos)*100./REACH[v])
-	if v<0 and not inside and not online and not shore.swimming and ((pos.y>23. and pos.y<30. and shore.strip(pos.x)) or (pos.y>200 and flight.metric(pos)>.979)):
+	if v<0 and not inside and not online and not shore.swimming and (shore.wading(pos) or (pos.y>200 and flight.metric(pos)>.979)):
 		shore.enter()
 	if prev.distance_to(pos)<move.length()*.6 and v>=0:speed*=.32
 	if inside:return
@@ -748,7 +778,7 @@ func animate(dt):
 		shore.frame(dt)
 		if park:park.pose()
 	else:
-		fleet[v].position=ground(pos,.012 if not is_boat(v) else (-.28 if v==11 else -.33)+weather.wave(pos))
+		fleet[v].position=ground(pos,.012) if not is_boat(v) else Vector3(pos.x,(-.28 if v==11 else -.33)+weather.wave(pos),pos.y)
 		fleet[v].rotation=Vector3(0,-facing,0)
 		if v in CARS:
 			roll(fleet[v],speed*dt,art.RADIUS[v],rudder)
@@ -759,11 +789,12 @@ func animate(dt):
 			shore.suspension(fleet[v])
 			fleet[v].position.y+=art.road_height(pos)
 			fleet[v].rotation.x+=art.incline(pos,forward(facing))
-			if pos.y< -766 or art.urban.outside(pos):
+			if pos.y< -766 or art.urban.outside(pos) or Cape.local(pos):
 				var edge=forward(facing)
 				fleet[v].rotation.x+=atan((ridge.level(pos+edge*1.65)-ridge.level(pos-edge*1.65))/3.3)
 				var right=Vector2(-edge.y,edge.x)
 				fleet[v].rotation.z+=atan((ridge.level(pos+right*1.3)-ridge.level(pos-right*1.3))/2.6)
+			if not online:airspace.jump(fleet[v],dt)
 		if is_boat(v):
 			if fleet[v].has_meta("screw"):fleet[v].get_meta("screw").rotate_z(dt*(1.9+speed*2.7))
 			fleet[v].rotation.z=-rudder*clampf(speed*.006,-.08,.21)
@@ -867,6 +898,7 @@ func update_camera(dt):
 	var dist=(1.68 if zoom else (2.45 if house>=0 else 4.4)) if v<0 else (23. if v==13 else 19. if v==5 else (7.2 if v in CARS else (12. if v in [8,12] else (5.55 if v==11 else 9.5))))
 	var focus=ground(pos,1.62+jump if v<0 else (3.4 if v in [5,13] else 1.65))
 	if not shore.swimming and not is_boat(v):focus.y+=art.road_height(pos)
+	if v in CARS:focus.y=fleet[v].position.y+1.65
 	var lot=doors.nearby(pos)
 	if lot>=0:
 		focus.y+=doors.height()+.21
@@ -880,6 +912,8 @@ func update_camera(dt):
 			return
 	var right=ground(forward(yaw+PI/2))
 	var view_pitch=pitch
+	if Cape.local(pos) and v in CARS:view_pitch-=fleet[v].rotation.x*.8
+	if Cape.local(pos) and pos.y>=14. and pos.y<47. and v<0:view_pitch+=.25*forward(yaw).y
 	if pos.y< -766. and pos.x<900 and v in CARS:
 		view_pitch-=clampf(ridge.north.slope(pos,yaw),-.31,.31)*.92
 	var view=ground(forward(yaw))*cos(view_pitch)-Vector3.UP*sin(view_pitch)
@@ -931,11 +965,12 @@ func update_camera(dt):
 			offset=-view*dist
 			break
 		var eye_xz=Vector2(check.x,check.z)
+		if Cape.local(eye_xz):continue
 		if art.urban.region(eye_xz):
 			if art.urban.clear(eye_xz,.17):continue
 			offset*=maxf(.08,float(i-1)/12)
 			break
-		if abs(check.x-snappedf(check.x,96))>16.9 and abs(check.z-snappedf(check.z,96))>16.9 and check.z<0 and check.z>-768 and on_land(check.x):
+		if not Cape.local(Vector2(check.x,check.z)) and abs(check.x-snappedf(check.x,96))>16.9 and abs(check.z-snappedf(check.z,96))>16.9 and check.z<0 and check.z>-768 and on_land(check.x):
 			offset*=maxf(.08,float(i-1)/12)
 			break
 	cam.position=focus+offset
@@ -943,6 +978,8 @@ func update_camera(dt):
 	var eye_pt=Vector2(cam.position.x,cam.position.z)
 	if not inside and (eye_pt.y< -766 or art.urban.outside(eye_pt)) and not is_boat(v):
 		cam.position.y=maxf(cam.position.y,ridge.level(eye_pt)+1.09)
+	var bluff=Vector2(cam.position.x,cam.position.z)
+	if Cape.local(bluff) and not shore.swimming and house<0:cam.position.y=maxf(cam.position.y,Cape.floor_at(bluff)+1.05)
 	if shore.swimming or is_boat(v):shore.limit_camera(focus)
 	elif art.road_height(eye_pt)>0:cam.position.y=maxf(cam.position.y,art.road_height(eye_pt)+1.4)
 	cam.look_at(focus+view*1.5)
@@ -2054,10 +2091,10 @@ const LISTS=[CARS,BOATS,[0,1,2,3],[0,1,2]]
 const FULL=[100.,100.,100.,100.,100.,100.,100.,100.,100.,100.,100.,100.,100.,100.]
 const AVATARS=[0,4,5,6,1,2,3,7,1]
 const HEROES=["Иван","Мия","Карлос","Анна","Эмма","Андре","Лев","Джеймс","Зои"]
-const PLOTS=[64,-128,1024,1216,1408,1696,1088, 1168, 1248, 1328, 1408, 1488, 1568, 1648, 1728, 1808,254,68,-235,180,249,-148]
-const HOMES=["Пентхаус «Зенит»","Квартира • Центральная","Тайный пляж","Модерн 7","Шале «Сосны»","Вилла «Мыс»","Галилео", "Панорама", "Атриум", "Ривьера", "Санторини", "Оникс", "Солярис", "Верона", "Горизонт", "Альта","Сосновый бор","Тихая долина","Гранит","Кедровый склон","Облака","Вершина"]
-const VALUES=[0,3200,5900,9800,7600,14500,50000000, 50000000, 50000000, 50000000, 50000000, 50000000, 50000000, 50000000, 50000000, 50000000,42000,89000,165000,310000,650000,1200000]
-const WIDTH=[9.,7.,8.,9.,8.,10.,10.0, 11.0, 12.0, 11.0, 10.0, 10.0, 11.0, 12.0, 11.0, 10.0,7.,8.,8.,9.,9.,10.]
+const PLOTS=[64,-128,1024,1216,1408,1696,1088, 1168, 1248, 1328, 1408, 1488, 1568, 1648, 1728, 1808,254,68,-235,180,249,-148,-618,-710,-802,-894,-986,-1078]
+const HOMES=["Пентхаус «Зенит»","Квартира • Центральная","Тайный пляж","Модерн 7","Шале «Сосны»","Вилла «Мыс»","Галилео", "Панорама", "Атриум", "Ривьера", "Санторини", "Оникс", "Солярис", "Верона", "Горизонт", "Альта","Сосновый бор","Тихая долина","Гранит","Кедровый склон","Облака","Вершина","Белый риф","Коралловая бухта","Лагуна","Соль и ветер","Каменный пляж","Маяк"]
+const VALUES=[0,3200,5900,9800,7600,14500,50000000, 50000000, 50000000, 50000000, 50000000, 50000000, 50000000, 50000000, 50000000, 50000000,42000,89000,165000,310000,650000,1200000,50000000,50000000,50000000,50000000,50000000,50000000]
+const WIDTH=[9.,7.,8.,9.,8.,10.,10.0, 11.0, 12.0, 11.0, 10.0, 10.0, 11.0, 12.0, 11.0, 10.0,7.,8.,8.,9.,9.,10.,11.,10.,12.,11.,10.,12.]
 const TOUR=[Vector2(0,-96),Vector2(480,-96),Vector2(960,-96),Vector2(1248,-96),Vector2(1248,-576),Vector2(960,-576),Vector2(480,-576),Vector2(0,-576),Vector2.ZERO]
 var house=-1
 var residence=0
@@ -2109,6 +2146,7 @@ func room_ok(p,house=-1):
 		if p.x>PLOTS[house]+w-3.51 or p.x<PLOTS[house]-w+2.36:return false
 	return true
 func room_center(i):
+	if i>=22:return Vector2(PLOTS[i],-33.)
 	if i>=16:return ridge.north.center(i)
 	return Vector2(PLOTS[i],-32. if i<6 else ridge.CENTRE)
 func entrance(i):

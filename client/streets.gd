@@ -7,6 +7,7 @@ const STATIONS=[["Морской сквер","Южный пляж","Маячна
 const ACROSS=[["Южная наб.","Мостовая ул.","Театральная ул.","Сиреневая ул.","ул. Капитанов","Лесная ул.","Северная ул.","Полярная ул.","Западное шоссе"],["Лазурная наб.","ул. Строителей","Садовая ул.","Курортный пр.","Берёзовая ул.","Озёрная ул.","Восточная ул.","Сосновая ул.","Восточное шоссе"]]
 const ALONG=[["Тихий пер.","ул. Рыбаков","Портовая ул.","Медицинская ул.","Почтовая ул.","Центральная ул.","Парковая ул.","Кленовая ул.","Солнечная ул.","Маячная ул.","Кольцевая ул."],["Акациевая ул.","Речная ул.","Ореховая ул.","ул. Геологов","Школьная ул.","пр. Мира","Парусная ул.","Янтарная ул.","Песчаная ул.","Каштановая ул.","Скальная ул."]]
 func place(p):
+	if g.Cape.local(p):return "Шоссе Западного мыса" if p.y<13. else "Пляж • "+g.HOMES[22+g.Cape.index(p.x)] if p.y<g.Cape.beach(p.x)+1. else "Западные бухты"
 	if g.flight.metric(p)<1.:return "Космодром"
 	if p.y>25.:return "Открытое море"
 	if p.y>9.:return "Южная наб." if p.x<720 else "Лазурная наб."
@@ -32,6 +33,14 @@ var patrols=[]
 var signals=[]
 var routes=[]
 var helicopter
+var pad=BASE
+var bearing=PI/2
+func relocate(p,az):
+	pad=p
+	bearing=az
+	if helicopter:
+		helicopter.position=g.ground(p,g.art.road_height(p)+.04)
+		helicopter.rotation.y=-az
 var deployed=false
 var shelters=[]
 var prototype
@@ -112,7 +121,7 @@ func clear(p,driving):
 		if p.distance_to(Vector2(525,324))<6.+extra:return false
 		for x in [570,619,668]:
 			if absf(p.x-x)<22+extra and absf(p.y-313)<20+extra:return false
-		if helicopter and not deployed and p.distance_to(BASE)<5.+extra:return false
+	if helicopter and not deployed and p.distance_to(pad)<5.+extra:return false
 	if p.y> -210 and p.y<20:
 		for pt in shelters:
 			if absf(p.x-pt.x)<2.8+extra and absf(p.y-pt.y)<.8+extra:return false
@@ -171,14 +180,13 @@ func bus_tick(line,dt):
 			g.pose(person,PI if (sign_z>0)==leave else 0,1.5 if pct>0 and pct<1 else 0.,false,dt)
 func tick(dt):
 	for i in signals.size():signals[i].visible=g.patrol.level<=0 or (int(g.clock*8.)+i)%2==0
-	if not helicopter and 9 in g.depot.available and g.pos.distance_to(BASE)<225:
+	if not helicopter and 9 in g.depot.available and g.pos.distance_to(pad)<225:
 		helicopter=MeshPack.read_model("mi35m")
 		if helicopter:
 			preload("res://finish.gd").imported(g.art,helicopter,"mi35m")
 			g.add_child(helicopter)
-			helicopter.position+=g.ground(BASE)
-			helicopter.rotation.y=-PI/2
-	if helicopter:helicopter.visible=not deployed and g.pos.distance_to(BASE)<235
+			relocate(pad,bearing)
+	if helicopter:helicopter.visible=not deployed and g.pos.distance_to(pad)<235
 	for entry in patrols:
 		var guy=entry[0]
 		var point=entry[1]

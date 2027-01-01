@@ -63,6 +63,8 @@ var suspended=false
 var tilt=false
 var zero=Vector2.ZERO
 var stick=Vector2.ZERO
+var free_flight=false
+var stopped=false
 var fall_speed=0.
 var drift=0.
 func _init(game):
@@ -106,6 +108,23 @@ func park():
 	ship.ground()
 	ship.frame(0.,0.,1.)
 func cmd(key):
+	if key=="freefly" and phase==CITY and not g.online:
+		g.airspace.takeoff(self)
+		return
+	if free_flight:
+		if key=="walk" and (stopped or phase==LANDED):
+			g.airspace.walk(self)
+			return
+		if key=="again" and phase==LANDED:
+			body.canopy.hide()
+			g.airspace.takeoff(self)
+			return
+		if key=="aircraft" or (key=="jumpout" and (stopped or altitude<7.)):return
+		if key=="gas" and stopped:
+			stopped=false
+			jet.rotation.x=.31
+			speed=27.
+			return
 	if key=="season":
 		world.cycle()
 		return
@@ -216,7 +235,7 @@ func cmd(key):
 			fall_speed=3.
 			t=0.
 		if key=="gas":speed=minf(64. if jet==floatplane.model else 99.,speed+10.)
-		if key=="slow":speed=maxf(28.,speed-10.)
+		if key=="slow" and not stopped:speed=maxf(12. if free_flight else 28.,speed-10.)
 	elif phase==FALL and key=="open":
 		phase=GLIDE
 		t=0.
@@ -258,6 +277,8 @@ func deck():
 	t=0.
 	ship.frame(0.,0.,1.)
 func finish(pt):
+	free_flight=false
+	stopped=false
 	ship.lift(0.)
 	ship.heat(0.)
 	airlock=false
@@ -268,7 +289,7 @@ func finish(pt):
 	body.canopy.hide()
 	park()
 	g.cam.cull_mask=surface_mask
-	g.cam.far=850.
+	g.cam.far=[1000.,1550.,2180.][g.controls.value[3]]
 	g.cam.fov=65.
 	g.player.rotation=Vector3.ZERO
 	g.pos=pt
@@ -286,6 +307,9 @@ func tick(dt):
 		var v=(gravity()-zero)*.27
 		control+=Vector2(sign(v.x)*maxf(0.,absf(v.x)-.075),sign(v.y)*maxf(0.,absf(v.y)-.075))
 	stick=stick.lerp(control.limit_length(),1.-exp(-dt*6.))
+	if free_flight:
+		g.airspace.plane(self,dt)
+		return
 	var c=g.cam
 	var burn=.0
 	if phase in [BAY,DECK,SPACE,RETURN,CLIMB]:
@@ -372,6 +396,7 @@ func draw(h):
 		return
 	var title=["","Взлёт","Орбита","Заход • "+NAMES[target],"Горный полёт","Свободное падение","Под куполом","Посадка выполнена"][phase]
 	h.rect(24,22,378,98,h.INK)
+	if free_flight and phase==FLY:title="Посадка • Газ для взлёта" if stopped else "Малый ход • Посадка" if speed<=22. else "Свободный полёт"
 	h.label(45,60,title,23,h.MINT)
 	h.label(45,98,"%d м    /    %d км/ч"%[altitude,speed*3.6],21)
 	h.button("view",w-318,24,143,62,"Камера")
@@ -382,11 +407,12 @@ func draw(h):
 		h.button("tilt",25,135,222,58,"Наклон включён" if tilt else "Включить наклон")
 		if tilt:h.button("calibrate",25,205,222,58,"Калибровать")
 	if phase==FLY:
-		h.button("aircraft",w-284,104,256,61,"На космоплан" if jet==floatplane.model else "На гидросамолёт",h.INK,h.MINT)
+		if not free_flight:h.button("aircraft",w-284,104,256,61,"На космоплан" if jet==floatplane.model else "На гидросамолёт",h.INK,h.MINT)
 		h.button("gas",w-166,y-273,138,70,"Газ +")
 		h.button("slow",w-166,y-187,138,70,"Тормоз")
-		h.button("jumpout",w-246,y-101,218,73,"Прыжок",h.WARM,h.INK)
+		if stopped:h.button("walk",w-246,y-101,218,73,"Выйти",h.MINT,h.INK)
+		else:h.button("jumpout",w-246,y-101,218,73,"Прыжок",h.WARM,h.INK)
 	elif phase==FALL:h.button("open",w-342,y-107,316,78,"Раскрыть парашют",h.WARM,h.INK)
 	elif phase==LANDED:
 		h.button("again",w/2-251,y-103,238,72,"Ещё полёт",h.MINT,h.INK)
-		h.button("leave",w/2+13,y-103,238,72,"На остров")
+		h.button("walk" if free_flight else "leave",w/2+13,y-103,238,72,"Продолжить" if free_flight else "На остров")

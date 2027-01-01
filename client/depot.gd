@@ -21,6 +21,10 @@ var operating=false
 var amount=0.
 var swing=0.
 var altitude=0.
+var height=0.
+var climb=0.
+var bank=0.
+var pitch=0.
 var suspended=false
 var enlarged=false
 var close=false
@@ -79,7 +83,7 @@ func close_stage():
 		g.art.env.fog_density=restore[3]
 		restore=[]
 func beside_helicopter():
-	return 9 in available and not active and g.v<0 and not g.online and not g.inside and not g.flight.phase and not g.shore.swimming and g.pos.distance_to(g.streets.BASE)<9.2
+	return 9 in available and not active and g.v<0 and not g.online and not g.inside and not g.flight.phase and not g.shore.swimming and g.pos.distance_to(g.streets.pad)<9.2
 func command(key):
 	if credits.command(g.hud,key):return true
 	match key:
@@ -123,7 +127,8 @@ func start():
 	g.player.hide()
 	g.marker.hide()
 	g.lights.hide()
-	g.cam.far=1900.
+	g.cam.far=maxf(1900.,g.cam.far)
+	g.airspace.reset()
 	g.cam.fov=61.
 	g.speed=0.
 	g.rudder=0.
@@ -151,7 +156,12 @@ func start():
 		g.pos=Vector2(48,4)
 		g.facing=PI
 	elif index==9:
-		g.pos=Vector2(527,405)
+		g.pos=g.streets.pad
+		g.facing=g.streets.bearing
+		height=g.airspace.surface(g.pos)
+		climb=0.
+		bank=0.
+		pitch=0.
 		g.streets.heli_visible(false)
 	g.yaw=g.facing
 	if index==4:
@@ -181,7 +191,7 @@ func start():
 func exit_vehicle(return_home=false):
 	if not active:return
 	if not return_home:
-		if absf(g.speed)>.7 or altitude>.1:
+		if absf(g.speed)>.7 or altitude>.1 or g.airspace.airborne or index==9 and not g.airspace.landing(g.pos):
 			notice("Сначала остановись и приземлись" if index==9 else "Сначала остановись")
 			return
 		if index in [7,8]:g.pos=Vector2(35,14)
@@ -193,10 +203,12 @@ func exit_vehicle(return_home=false):
 			if dest==null:
 				notice("Нет места для выхода")
 				return
+			if index==9:g.streets.relocate(g.pos,g.facing)
 			g.pos=dest
 	else:
 		g.pos=start_pos[0]
 		g.facing=start_pos[1]
+	g.airspace.reset()
 	g.streets.heli_visible(true)
 	active=false
 	clear()
@@ -249,11 +261,14 @@ func tick(dt):
 	if index==9:
 		var bind=g.hud.bindings.values()
 		var up=float("up" in bind or Input.is_key_pressed(KEY_E))-float("down" in bind or Input.is_key_pressed(KEY_Q))
-		var low=0. if g.flight.metric(g.pos)<.89 else 116.
-		altitude=clampf(altitude+up*dt*minf(32.,6.+altitude*.6),low,450.)
-		if altitude<4.:desired=0.
+		var rate_y=minf(34.,4.7+altitude*.78)
+		if g.hud.brake:up=0.
+		climb=move_toward(climb,up*rate_y,dt*(25. if up==0. else 14.))
+		if up<0. and altitude<16.:climb=maxf(climb,-rate_y)
+		if g.hud.brake or altitude<1.6:desired=0.
+		else:desired*=lerpf(.24,1.,smoothstep(2.,24.,altitude))
 	if operating and index in [2,8]:desired=0.
-	var response=(1.8 if heavy else (4. if water else 8.))
+	var response=24. if index==9 and g.hud.brake else (1.8 if heavy else (4. if water else 8.))
 	g.speed=move_toward(g.speed,desired,dt*response*(2.3 if accel*g.speed<0 else 1.))
 	var rate=1.35 if index in [0,1,6] else (.13 if heavy else .74)
 	g.facing+=dt*rate*g.rudder*(1. if index==9 else clampf(g.speed/4.,-1.,1.))
@@ -261,8 +276,7 @@ func tick(dt):
 	var move=g.forward(g.facing)*g.speed*dt
 	var p=g.pos+move
 	if index==9:
-		if (g.flight.metric(p)<.88 and (altitude>45 or g.streets.clear(p,true)) or altitude>=116.) and absf(p.x-720)<1700 and absf(p.y)<1050:g.pos=p
-		else:g.speed=0.
+		g.airspace.rotor(self,dt,p)
 	elif heavy:
 		if p.y>680:g.pos=p
 		else:g.speed=0.
@@ -285,8 +299,15 @@ func tick(dt):
 		g.v=-1
 	g.street_tick(dt)
 	g.patrol.crowd(dt)
-	frame.position=g.ground(g.pos,altitude+.04)
+	frame.position=Vector3(g.pos.x,height+.04,g.pos.y) if index==9 else g.ground(g.pos,.04)
 	frame.rotation=Vector3(0,-g.facing,0)
+	if index==9:
+		var flying=smoothstep(.15,3.,altitude)
+		bank=lerpf(bank,-g.rudder*(.11+absf(g.speed)*.005)*flying,1.-exp(-dt*4.))
+		pitch=lerpf(pitch,clampf(-g.speed*.003-.08*accel,-.23,.16)*flying,1.-exp(-dt*3.))
+		frame.rotation.x=pitch
+		frame.rotation.z=bank
+		g.sea.position=Vector3(g.pos.x,-.43,g.pos.y)
 	travel+=g.speed*dt
 	wheels(model,travel,g.rudder)
 	if model.has_meta("stops"):model.get_meta("stops").visible=g.hud.brake or accel<-.04 and g.speed>0.
@@ -298,12 +319,15 @@ func tick(dt):
 	elif index!=9:
 		frame.position.y+=g.art.road_height(g.pos)
 		frame.rotation.x=g.art.incline(g.pos,g.forward(g.facing))
-		if g.pos.y< -766 and g.pos.x<900:
-			frame.rotation.x+=g.ridge.north.slope(g.pos,g.facing)
-			frame.rotation.z+=g.ridge.north.slope(g.pos,g.facing+PI*.5)
+		if g.pos.y< -766 or g.art.urban.outside(g.pos) or g.Cape.local(g.pos):
+			var e=g.forward(g.facing)
+			var r=g.forward(g.facing+PI*.5)
+			frame.rotation.x+=atan((g.ridge.level(g.pos+e)-g.ridge.level(g.pos-e))*.5)
+			frame.rotation.z+=atan((g.ridge.level(g.pos+r)-g.ridge.level(g.pos-r))*.5)
 		if index==1:frame.rotation.z-=g.rudder*clampf(g.speed*.034,-.2,.54)
 		else:frame.rotation.z+=g.rudder*clampf(g.speed*.0023,-.033,.056)
 		g.shore.suspension(frame)
+		if index==1:g.airspace.jump(frame,dt)
 	amount=move_toward(amount,1. if operating else 0.,dt*.38)
 	if trailer:
 		swing=lerpf(swing,clampf(g.rudder*g.speed*.051,-.89,.89),dt*2.)
@@ -347,6 +371,8 @@ func tick(dt):
 	var offset=RANGE[index]*(.71 if close else 1.)
 	var center=frame.position+Vector3.UP*([1.3,1.1,1.8,2.,2.,1.8,.7,25.,57.,2.][index])
 	g.cam.position=center-g.ground(g.forward(g.yaw))*offset+Vector3.UP*offset*clampf(g.pitch,.07,1.)
+	if index==9:
+		g.airspace.camera(center)
 	if water and not heavy:g.shore.limit_camera(center)
 	g.cam.look_at(center)
 func draw(h):
@@ -369,7 +395,7 @@ func draw(h):
 		h.button("dpBack",w*.5-164,y*.5+14,328,72,"Завершить поездку")
 		return
 	h.rect(21,22,360,104,h.INK)
-	h.label(39,59,title,19,h.MINT)
+	h.label(39,59,("Площадка свободна" if g.airspace.landing(g.pos) else "Ищи ровную площадку") if index==9 and altitude<8. else title,19,h.MINT)
 	h.label(39,101,"%d км/ч"%roundi(absf(g.speed)*3.6)+("    %d м"%altitude if index==9 else ""),26)
 	h.button("dpPause",w-149,22,126,60,"Пауза")
 	h.button("dpCamera",w-292,22,131,60,"Камера")
@@ -378,12 +404,12 @@ func draw(h):
 	if timeout>0:
 		h.rect(w*.5-235,140,470,55,h.INK)
 		h.label(w*.5-230,176,message,19,h.WARM,460)
-	if g.controls.value[4]==2:
+	if g.controls.value[4]==2 or index==9:
 		h.draw_circle(h.joystick(),90,h.INK)
 		h.draw_circle(h.joystick()+h.joy*65,31,h.MINT)
 	else:g.controls.draw(h,h.joystick())
 	h.button("fire",w-170,y-188,146,153,"Газ",h.MINT,h.INK,25)
-	h.button("brake",w-316,y-167,130,132,"Тормоз")
+	h.button("brake",w-316,y-167,130,132,"Зависнуть" if index==9 else "Тормоз",h.INK,h.ICE,19)
 	if index==9:
 		h.button("up",w-170,y-282,146,77,"Вверх")
 		h.button("down",w-316,y-282,130,77,"Вниз")

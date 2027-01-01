@@ -50,6 +50,7 @@ func _init(game):
 				var u=Vector2(x,z)
 				if x<x0+960 and g.art.urban.grid_edge(u,u+Vector2(96,0)) and z!=-576:edge(u,u+Vector2(96,0))
 				if z<0 and g.art.urban.grid_edge(u,u+Vector2(0,96)):edge(u,u+Vector2(0,96))
+	for seg in g.cape.roads:edge(seg[0],seg[1])
 	for seg in g.art.urban.roads:edge(seg[0],seg[1])
 	for z in [-576,-96]:edge(Vector2(480,z),Vector2(960,z))
 	edge(Vector2(1248,-768),Vector2(1248,-976))
@@ -78,6 +79,8 @@ func _init(game):
 	add("Пирс 01",PIER,"boat",4)
 	add("Колесо обозрения",g.DOCK,"wheel",4)
 	add("Солнечная долина",Vector2(1440,-1104),"tree",4)
+	add("Трамплин • Восток",preload("res://airspace.gd").RAMPS[0],"car",4)
+	add("Трамплин • Запад",preload("res://airspace.gd").RAMPS[1],"car",4)
 	add("Высотный аэродром",g.ridge.north.PAD,"plane",4)
 	add("Космодром",g.flight.PAD,"plane",4)
 	for k in 2:
@@ -133,7 +136,7 @@ func rebuild():
 	route_mode=g.v
 	path.clear()
 	by_water=g.is_boat(g.v) or g.shore.swimming
-	crossing=not by_water and g.flight.metric(g.pos)>1.02 and (g.flight.metric(goal)<=1.02 or goal.y>30.)
+	crossing=not by_water and g.flight.metric(g.pos)>1.02 and (g.flight.metric(goal)<=1.02 or (goal.y>30. and not g.Cape.local(goal)))
 	if by_water or g.flight.metric(g.pos)<=1.02 or (g.pos.distance_to(goal)<32. and g.v<0 and g.clear_path(g.pos,goal)):
 		path=PackedVector2Array([g.pos,goal])
 	else:
@@ -301,7 +304,7 @@ func buy(i):
 	g.note("Здоровье • %d / 100"%g.hp)
 	g.save_game()
 func fit_map(world):
-	var bounds=Rect2(Vector2(-780,-1760),Vector2(2980,2240))
+	var bounds=Rect2(Vector2(-1190,-1760),Vector2(3390,2240))
 	if not world and not path.is_empty():
 		bounds=Rect2(g.pos,Vector2.ZERO)
 		for p in path:bounds=bounds.expand(p)
@@ -367,7 +370,7 @@ func press(idx,p,on):
 func drag(idx,delta):
 	if idx!=tracking:return
 	moved+=delta.length()
-	center=(center-delta/zoom).clamp(Vector2(-900,-1900),Vector2(2250,640))
+	center=(center-delta/zoom).clamp(Vector2(-1240,-1900),Vector2(2250,640))
 	g.hud.queue_redraw()
 func pin(h,p,item,r):
 	var kind=item[2]
@@ -603,6 +606,16 @@ func polygon(h,poly,c):
 	for v in poly:points.append(mid+v*zoom)
 	h.draw_colored_polygon(points,c)
 func draw_land(h):
+	var cliff=[Vector2(-1140,-54),Vector2(-480,-54)]
+	var strand=[]
+	for x in range(-480,-1141,-6):
+		var p=Vector2(x,g.Cape.beach(x))
+		cliff.append(p)
+		strand.append(p)
+	polygon(h,cliff,Color("48624f"))
+	for i in range(1,strand.size()):
+		if g.Cape.sandy(strand[i].x):h.draw_line(mid+strand[i-1]*zoom,mid+strand[i]*zoom,Color("cdb587"),maxf(1.,zoom*8.))
+
 	for home in [0.,1440.]:
 		var origin=Vector2(home-480,-768)
 		h.draw_rect(Rect2(mid+origin*zoom,Vector2(960,787)*zoom),Color("23394a"))
@@ -613,7 +626,7 @@ func draw_land(h):
 	for side in [-1,1]:
 		var edge=-480. if side<0 else 1920.
 		var outline=[]
-		for j in 92:
+		for j in range(4,92):
 			var z=-24.-j*8.
 			outline.append(Vector2(edge+side*g.art.urban.width_at(z,side),z))
 		polygon(h,outline,Color("385847"))

@@ -29,6 +29,7 @@ const BOOK=[
 ["Обои телефона","Real Phones v1  /  LibertyCity","T9X69","Три фона, оболочка и приложения SCM City.",PRIVATE,[]],
 ["Побережье и горы","Secret Beach House  ·  Mr.Vill","Galileo Michael Mansion и Cave Villa  ·  mixtro","Адаптация для SCM City. Исходные карты не включены.","",[]],
 ["Недвижимость","Penthouse, Luxury Mansion, Small Modern House 7","Sun Valley 1.3, Two-Car Garages",UNKNOWN,"Новые постройки и логика гаражей SCM City.",[]],
+["Западный мыс","SeaVillaFull NoCars.xml и Clinton.xml","Ориентиры для планировки из присланных архивов.","Модели вилл, подъезды, лестницы и скалы созданы в SCM City.","Оба XML используются только как ориентиры.",[]],
 ["Звуки улицы","SCM City  /  Sound","Шаги по тротуару, птицы в кронах деревьев.","Захлопывание двери при выходе из машины.","Записи смонтированы и сведены для игры.",[]]
 ]
 var index=0

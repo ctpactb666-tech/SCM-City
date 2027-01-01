@@ -135,6 +135,7 @@ func rock(node,p,angle,scale=1.):
 	node.rotation.z+=scale*clampf((wave(p+side)-wave(p-side))*.5,-.21,.21)
 func sea_state():
 	tide=.16*sin(clock*TAU/TIDAL_PERIOD)
+	if g.cape and g.weather:g.cape.tick()
 	var mat=g.sea.material_override
 	mat.set_shader_parameter("elapsed",clock)
 	mat.set_shader_parameter("amplitude",weather.x)
@@ -151,7 +152,7 @@ func soundscape(dt,under):
 	var fx=g.fx
 	var p=g.pos
 	var shore=absf(g.shore.distance(p))
-	if p.y<200 and not g.on_land(p.x):shore=100.
+	if p.y<200 and not g.on_land(p.x) and not g.Cape.local(p):shore=100.
 	var beach=1.-smoothstep(3.,48.,shore)
 	var wet=1. if g.shore.swimming or g.is_boat(g.v) or g.depot.active and g.depot.water else .0
 	var gain=volume*.01*(.36 if g.radio.duck else 1.)
@@ -190,7 +191,15 @@ func soundscape(dt,under):
 			v.play()
 	if not under:breathing=0.
 	if thunder>=0.:thunder=-1. if thunder<=dt else thunder-dt
+var damp=0.
 func lighting(dt):
+	var rain_target=smoothstep(.04,.63,weather.z)
+	damp=move_toward(damp,rain_target,dt*(.24 if rain_target>damp else .018))
+	var mat=g.flight.world.snow
+	mat.set_shader_parameter("damp",damp)
+	mat.set_shader_parameter("darkness",dark_mix)
+	var glow=1. if g.hud.brake else .37
+	mat.set_shader_parameter("road_car",Vector4(g.pos.x,g.pos.y,g.facing,glow if g.v in g.CARS else 0.))
 	var env=g.art.env
 	var sky=env.sky.sky_material
 	var sun=g.art.sun
@@ -205,7 +214,7 @@ func lighting(dt):
 	env.fog_light_color=Color("82bcdc").lerp(Color("ed9076"),dusk_mix).lerp(Color("111934"),dark_mix).lerp(shade,gray)
 	env.ambient_light_color=Color("d4e4ff").lerp(Color("abb2ef"),dusk_mix).lerp(Color("8aa2d5"),dark_mix)
 	env.ambient_light_energy=lerpf(lerpf(.39,.28,dusk_mix),.21,dark_mix)
-	env.fog_density=(.00052 if g.depot.active and g.depot.index>=7 else .00185)+.0023*weather.z
+	env.fog_density=(.00052 if g.depot.active and g.depot.index>=7 else .00105)+.0023*weather.z
 	sun.light_energy=lerpf(.55,.19,dark_mix)*(1.-gray*.74)+flare*.62
 	sun.light_color=Color("fff1d9").lerp(Color("ff9765"),dusk_mix).lerp(Color("abc7ff"),dark_mix)
 	# At 06:00 the sun crosses the eastern horizon. The night light follows a lower arc.

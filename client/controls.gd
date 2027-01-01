@@ -23,6 +23,7 @@ func apply():
 	g.radio.master=value[0]*.01
 	if g.radio.tuner:g.radio.tuner.volume(0 if g.muted else roundi(g.radio.level*g.radio.master))
 	var q=value[3]
+	g.cam.far=[1000.,1550.,2180.][q]
 	g.get_viewport().scaling_3d_scale=[.57,.79,1.][q]
 	g.art.sun.shadow_enabled=q!=0
 	g.art.sun.directional_shadow_max_distance=[25.,48.,95.][q]

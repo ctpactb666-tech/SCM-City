@@ -251,6 +251,8 @@ func terminal():
 		a.box(at+Vector3(s*9,.018,45),Vector3(.12,.03,32),WHITE)
 		a.box(at+Vector3(s*20,.017,0),Vector3(.24,.023,51),AMBER)
 		for i in 8:a.box(at+Vector3(s*(2+i*1.74),.017,23),Vector3(.72,.022,5.),WHITE)
+	for s in [-1,1]:a.box(at+Vector3(s*3,.041,0),Vector3(1.76,.04,12),WHITE)
+	a.box(at+Vector3.UP*.042,Vector3(6,.04,1.7),WHITE)
 	for i in 72:
 		var rot=Basis(Vector3.UP,TAU*i/72.)
 		a.box(at+rot*Vector3(0,.026,15),Vector3(1.34,.04,.45),WHITE,rot)

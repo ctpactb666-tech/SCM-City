@@ -294,4 +294,4 @@ func call_next():
 		if g.BOATS[i] in g.own:
 			chosen=g.BOATS[i]
 			break
-	g.note("У причала • "+g.TITLES[chosen])
+	g.note(("Вызвать • " if g.shore.launch_site(g.pos) else "У причала • ")+g.TITLES[chosen])

@@ -57,9 +57,8 @@ func build(a,k):
 		prev=row
 	var shell=a.part(boat)
 	shell.name="Hull"
-	var finish=a.paint.duplicate()
-	finish.metallic=.23
-	finish.roughness=.21
+	var finish=ShaderMaterial.new()
+	finish.shader=preload("res://enamel_marine.gdshader")
 	shell.material_override=finish
 	var deck=Vector3.UP*.93*h
 	var level=2.15 if k==13 else 1.94
@@ -153,4 +152,47 @@ func build(a,k):
 	var screw=a.part(boat,Vector3(0,-.43,l*.495))
 	screw.name="Propeller"
 	boat.set_meta("screw",screw)
+	fittings(a,boat,k,l,w,h,deck,big)
 	return boat
+
+# Keep grab lines and stern steps clear of the actual boarding arc.
+func fittings(a,boat,k,l,w,h,deck,big):
+	var radius=.28 if big else .195
+	var aft=deck+Vector3(w*.58,.56 if big else .414,l*.414)
+	for j in 40:
+		var az=j*TAU/40.
+		var arc=Vector3(cos(az),sin(az),0.)
+		var b=Vector3(cos(az+TAU/40.),sin(az+TAU/40.),0.)
+		var band=Color("f65c26") if j%10<7 else FOAM
+		a.link(aft+arc*radius,aft+b*radius,.067 if big else .049,band,8)
+		a.link(aft+arc*(radius+.088),aft+b*(radius+.088),.009,FOAM,5)
+		if j%10==0:a.link(aft+arc*(radius+.088),aft+arc*(radius-.04),.015,FOAM)
+	for s in [-1,1]:
+		var p=aft+Vector3(.126*s,-.14,-.098)
+		a.link(p,p-Vector3.UP*.49,.018,CHROME)
+		var stern=deck+Vector3(w*s*.43,-.367,l*.485+.54)
+		for j in 7:a.box(stern+Vector3(0,.01,(j-3)*.07),Vector3(w*.53,.02,.055),TEAK)
+		if k in [4,8]:
+			var p0=deck+Vector3(s*w*.38,.24,l*.536)
+			for j in 5:a.box(p0+Vector3(0,.523-j*.027,.354),Vector3(.157,.013,.024),CHROME)
+			a.link(p0+Vector3(.06,.18,-.34),p0+Vector3(.14,.08,-.64),.034,SEAL)
+		if big:
+			var mount=deck+Vector3(w*.81*s,.09,l*.34)
+			for j in 42:
+				var u=j*TAU/21.
+				var cord=Vector3(.148*cos(u),j*.0009,.196*sin(u))
+				var next=Vector3(.148*cos(u+.299),j*.0009+.0009,.196*sin(u+.299))
+				a.link(mount+cord,mount+next,.011,Color("d4b481"),5)
+			for j in 13:
+				var t=j/12.
+				var start=deck+Vector3(s*w*.79,.42,l*(.14+.26*t))
+				a.link(start,start+Vector3.UP*.145,.013,CHROME)
+				if j<12:
+					for dy in [.0,.144]:a.link(start+Vector3.UP*dy,start+Vector3(0,dy,l*.26/12.),.019,CHROME)
+			var winch=deck+Vector3(s*w*.24,.115,l*(-.384))
+			a.tube(winch,.109,.21,CHROME,Basis.IDENTITY,16)
+			for dy in [-.05,.081]:a.tube(winch+Vector3.UP*dy,.136,.029,SEAL,Basis.IDENTITY,16)
+	var detail=a.part(boat)
+	detail.name="RescueRingAndMooringGear"
+	detail.visibility_range_end=96.
+	detail.material_override=boat.get_node("Hull").material_override

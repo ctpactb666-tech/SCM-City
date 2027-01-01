@@ -19,6 +19,7 @@ func _init(game):
 	for item in g.get_children():
 		if item is MeshInstance3D and item.material_override==a.paint and (item.visibility_range_end!=0. or item.mesh.get_aabb().size.length()>80):
 			item.material_override=snow
+	g.cape.lane_mesh.material_override=snow
 	g.add_child(trees)
 	g.add_child(alps)
 	alps.hide()
@@ -148,6 +149,7 @@ func frame(t):
 		var b=gulls[i]
 		var phase=t*.33+4*i
 		var point=Vector2(7 if i<6 else 590,25 if i<6 else 417)
+		if i<6 and g.Cape.local(g.pos):point=Vector2(g.pos.x,g.Cape.beach(g.pos.x)+6.)
 		if i<6 and g.on_land(g.pos.x):point.x=g.pos.x*.94+point.x*.06
 		if g.is_boat(g.v):point=g.pos+g.forward(g.facing)*17.
 		var r=7+i*.95
@@ -164,6 +166,7 @@ func frame(t):
 			if not b.has_meta("center") or b.get_meta("center").distance_to(g.pos)>53:
 				b.set_meta("center",g.pos+g.forward(g.facing)*15.)
 			var next=b.get_meta("center")+Vector2(sin(phase),cos(phase))*(11.+6*i)
+			if g.Cape.local(next):next.y=maxf(next.y,g.Cape.beach(next.x)+13.)
 			b.position=g.ground(next,-1.23-i*.63+.41*sin(phase*3.4))
 			b.rotation.y=phase-PI/2
 			b.get_meta("tail").rotation.y=.52*sin(t*4.)

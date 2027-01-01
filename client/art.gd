@@ -273,6 +273,10 @@ void fragment(){
  // Refracted sand bars and irregular darker eelgrass beds on the littoral shelf.
  float shore=min(abs(u.x),abs(u.x-1440.));
  float coast=mix(u.y-23.8+level*6.9,120.,smoothstep(479.,494.,shore));
+ if(u.x < -480. && u.x >= -1140.){
+  float bank=mix(23.8,62.7+3.6*cos((u.x+618.)*6.283185/92.)+1.65*sin(u.x*.14),smoothstep(480.,570.,-u.x));
+  coast=u.y-bank+level/.118;
+ }
  float shoal=min(coast,(length((u-vec2(600.,370.))/vec2(213.,103.))-1.)*135.);
  vec2 floor_uv=u+clamp(shoal*.24,.15,2.4)*n.xz;
  float bed=noise21(.075*floor_uv+vec2(.4,.1)*noise21(.28*floor_uv));
@@ -320,6 +324,10 @@ void fragment(){
  float wash=sin(1.05*edge+1.62*t+1.2*a);
  float lace=(1.-smoothstep(.12,1.85,abs(edge)))*(.72+.61*b);
  float foam=lace+smoothstep(.56,.99,wash)*(1.-smoothstep(.7,12.,shoal))*(.36+.56*c);
+ if(u.x < -480. && u.x >= -1140.){
+  float cliff=smoothstep(22.,38.,abs(mod(u.x+664.,92.)-46.));
+  foam+=.84*(1.-smoothstep(1.,3.,abs(edge)))+cliff*(1.-smoothstep(2.,11.,abs(edge-4.)))*(.85+.6*sin(2.*t+u.x*.18+b*3.));
+ }
  float cap=smoothstep(.43,1.13,(pos.y+.43-level)/max(.001,amplitude));
  foam+=cap*smoothstep(.07,.88,amplitude)*(.43+.61*b);
  if(vortex.z>.01){
@@ -811,6 +819,7 @@ func tower(p,h):
 		var r=Basis(Vector3.UP,j*TAU/24)
 		box(p+r*Vector3(0,h*.4,13.77),Vector3(.34,h*.8,.45),Color("8aa3ad"),r)
 	tube(p+Vector3.UP*(h+2),.18,16,Color("9fb3bb"))
+var backdrop={}
 func mountains():
 	var noise=FastNoiseLite.new()
 	noise.seed=1873
@@ -842,6 +851,12 @@ func mountains():
 				elif tip.z< -752. and tip.x>1000. and tip.x<1870.:
 					row[-1].y*=smoothstep(1180.,1350.,-tip.z)
 					row[-1].y-=24.
+				if tip.x< -480. and tip.z> -354.:
+					var taper=45.*sin(tip.x*.035)+27.*cos(tip.x*.07)
+					row[-1].y=lerpf(row[-1].y,-14.,smoothstep(-270.+taper,-60.,tip.z))
+				if row[-1].y>0.:
+					var cell=Vector2i(roundi(tip.x/8.),roundi(tip.z/8.))
+					backdrop[cell]=maxf(backdrop.get(cell,0.),row[-1].y)
 			if last:
 				for z in 84:
 					var n=(row[z]-last[z]).cross(row[z+1]-row[z]).normalized()
