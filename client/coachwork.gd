@@ -27,6 +27,7 @@ func build(art,k,road):
 	axle={6:1.68,7:1.33,10:1.42}[k]
 	belt={6:1.24,7:1.33,10:.84}[k]
 	paint=Color({6:"245d83",7:"b89c6b",10:"cf1b12"}[k])
+	paint.a=.5 # Vertex mask for the body panels only.
 	var car=Node3D.new()
 	car.name=["Atlas","Ridge","Nova"][[6,7,10].find(k)]
 	var key="scm_body"+str(k)+str(road)

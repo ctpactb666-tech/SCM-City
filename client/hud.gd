@@ -50,6 +50,20 @@ func input_axis():
 	keys+=Vector2(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)),int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W)))
 	return (keys+joy).limit_length()
 func trigger(key):
+	if key in ["fitting","detail"]:
+		if page=="shop" and g.gallery_tab==2 and not g.portrait.editing:
+			if key=="detail":g.fit_detail=not g.fit_detail
+			else:
+				g.fitting_motion=(g.fitting_motion+1)%3
+				if g.fitting_motion:g.fit_detail=false
+			g.show_model(0.)
+		return
+	if key=="driverView":
+		if page=="":g.cabin.toggle(g)
+		return
+	if key in ["inspect","repaint"] or key.begins_with("lacquer"):
+		g.finish.select_color(g,key)
+		return
 	if key.begins_with("@"):g.atlas.command(key.substr(1));return
 	if key=="shortcuts":panel(key);return
 	if key in ["eat0","eat1"]:g.atlas.buy(int(key.right(1)));return
@@ -329,8 +343,13 @@ func drag(idx,pt,delta):
 			g.park.pets.delay=3.
 		"spin":
 			g.spin+=delta.x*.011
+			if page=="shop" and g.gallery_tab==0:
+				g.finish.elevation=clampf(g.finish.elevation+delta.y*.011,-1.34,2.4)
 			g.drag_pause=3.
 		"look":
+			if g.cabin.active and not g.cabin.reversing:
+				g.cabin.look(delta)
+				return
 			g.yaw+=delta.x*.0042
 			g.pitch=clampf(g.pitch+delta.y*.003,-1.28 if g.blue.sea.active else -.42,1.35 if g.blue.sea.active else 1.03)
 			g.auto_camera=2.2
@@ -368,6 +387,7 @@ func _input(e):
 			match e.keycode:
 				KEY_SPACE:action="jump"
 				KEY_G:panel("shop")
+				KEY_C:trigger("driverView")
 				KEY_M:panel("map")
 				KEY_E:
 					if not g.shore.swimming:trigger("quick" if g.v<0 else "exit")
@@ -709,7 +729,9 @@ func play():
 		draw_circle(p,5.,ICE)
 		for i in 4:draw_line(p+g.forward(i*PI/2)*15,p+g.forward(i*PI/2)*34,ICE,3,true)
 	else:
-		if g.v in g.CARS:g.controls.car_button(self,"radio",Vector2(w-246,131),29.,Vector2(108,82))
+		if g.v in g.CARS:
+			g.controls.car_button(self,"radio",Vector2(w-246,131),29.,Vector2(108,82))
+			if not g.online:g.controls.car_button(self,"driverView",Vector2(w-110,144),30.,Vector2(100,82),g.cabin.active)
 		else:button("radio",w-357,106,223,56,("Эфир  •  " if g.radio.state==2 else "Радио  •  ")+g.radio.short_name(g.radio.current if g.radio.current>=0 else g.radio.selected),INK,MINT,17)
 		var tank=g.tanks[g.v]
 		rect(32,231,184,65,INK)
@@ -734,9 +756,10 @@ func play():
 			button("exit",w-174,h-272,142,58,"Выйти")
 			button("fire",w-168,h-201,136,157,"ГАЗ",MINT,INK,26)
 			button("brake",w-337,h-148,153,104,"Тормоз / R")
-		rect(w*.5-108,h-103,216,74,INK)
-		label(w*.5-108,h-75,g.TITLES[g.v],17,SOFT,216)
-		label(w*.5-108,h-43,"%d км/ч"%abs(g.speed*3.6),26,ICE,216)
+		if not g.cabin.active or g.cabin.reversing:
+			rect(w*.5-108,h-103,216,74,INK)
+			label(w*.5-108,h-75,"Задний ход" if g.cabin.reversing else g.TITLES[g.v],17,SOFT,216)
+			label(w*.5-108,h-43,"%d км/ч"%abs(g.speed*3.6),26,ICE,216)
 	if g.hurt>1.75:draw_rect(Rect2(Vector2.ZERO,size),Color("ea503657"),false,24)
 	if g.park.index(g.pos)<0 and not g.mission() and g.clock<8 and g.v<0 and g.msg_time<=0:
 		rect(w/2-267,h-83,534,51,INK)
@@ -912,6 +935,7 @@ func gallery():
 	label(w*.5-200,61,g.STORES[t].to_upper(),23,ICE,400)
 	label(w-295,60,"%d E"%g.cash,22,WARM,140)
 	button("",w-138,21,111,56,"Закрыть",INK,ICE,17)
+	if t==0:g.finish.ui(self,g,item)
 	if t==3:
 		var mag=g.ammo[k]
 		var total=mag[0]+mag[1]
@@ -924,6 +948,8 @@ func gallery():
 			button("pack",w-325,187,278,51,("Купить %d шт.  ·  %d E" if confirm==40+k else "+%d патронов  ·  %d E")%[count,price],WARM if confirm==40+k else MINT,INK,18)
 		else:label(w-318,221,"Боезапас полный" if owned else "Пачка %d шт.  ·  %d E"%[count,price],18,WARM)
 	if wear:
+		button("fitting",w-271,253,233,54,["Поза   /   Стоя","Поза   /   Шаг","Поза   /   Бег"][g.fitting_motion]+"    ›",INK,ICE,18)
+		button("detail",w-271,h-217,233,54,"Во весь рост" if g.fit_detail else "Рассмотреть",INK,ICE,18)
 		button("portrait",w-271,183,233,59,"Внешность",MINT,INK,20)
 		button("hero",w-271,117,233,54,"Герой    "+g.HEROES[g.avatar]+"    ›",INK,MINT,18)
 		for i in 4:

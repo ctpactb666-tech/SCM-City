@@ -7,6 +7,10 @@ const SEA=[Vector2(92,83),Vector2(218,210),Vector2(20,360),Vector2(-182,199),Vec
 const TARGETS=[Vector2(25,-5),Vector2(93,-23),Vector2(-48,5),Vector2(4,-93),Vector2(184,-99),Vector2(-94,-112),Vector2(4,-202),Vector2(195,4),Vector2(284,-195),Vector2(-190,3)]
 var art
 var cam=Camera3D.new()
+var fitting_motion=0
+var fit_detail=false
+var finish=preload("res://garage_finish.gd").new()
+var cabin=preload("res://car_view.gd").new()
 var player
 var fleet=[]
 var drones=[]
@@ -294,6 +298,7 @@ func save_game():
 	var cfg=ConfigFile.new()
 	for k in ["pos","facing","yaw","cash","own","step","laps","v","last_car","hp","job","stage","timer","records","completed","kills","inside","closet","outfit","guns","weapon","ammo","armor","cans","tanks","avatar","house","residence","properties","tour","kit","intake","penalty","cause","face"]:
 		cfg.set_value("city",k,get(k))
+	cfg.set_value("city","car_colors",finish.chosen)
 	studio.store(cfg)
 	phone.store(cfg)
 	cfg.set_value("city","slots",bays.places)
@@ -344,6 +349,7 @@ func restore():
 	facing=cfg.get_value("city","facing",1.405)
 	yaw=cfg.get_value("city","yaw",facing)
 	own=cfg.get_value("city","own",[0,3])
+	finish.restore(self,cfg)
 	if blue.chosen not in own:blue.chosen=3
 	cash=cfg.get_value("city","cash",5000)
 	step=cfg.get_value("city","step",[0,0])
@@ -392,6 +398,7 @@ func _notification(what):
 		hud.panel(("resume" if club.active or blue.sea.active else "menu") if hud.page=="" else "")
 
 func set_vehicle(k):
+	cabin.leave(self)
 	if park:park.work=0.
 	slip=0.
 	shore.reset()
@@ -661,7 +668,7 @@ func pose(body,angle,walk,aim=false,dt=.016):
 	var clip="Walk" if absf(walk)>.01 else "Idle"
 	if ap.current_animation!=clip:ap.play(clip,.17)
 	var stride=clampf(absf(walk)/maxf(.75,1.24*body.scale.y),.56,2.52) if clip=="Walk" else .93
-	if body==player and clip=="Walk":
+	if (body==player or body==model) and clip=="Walk":
 		# Two foot contacts per animation loop. Lengthen the stride into a run.
 		var gait=smoothstep(2.55,6.,walk)
 		var cadence=lerpf(1.02,1.87,gait)*clampf(walk/1.82,.33,1.)
@@ -683,11 +690,11 @@ func pose(body,angle,walk,aim=false,dt=.016):
 		for side in ["Left","Right"]:
 			art.turn_bone(sk,side+"ForeArm",Vector3.RIGHT,-.91*run)
 			var lift=0.
-			if body==player:
+			if body==player or body==model:
 				var phase=TAU*ap.current_animation_position/ap.current_animation_length
 				lift=sin(phase)*(1. if side=="Left" else -1.)
 				art.turn_bone(sk,side+"UpLeg",Vector3.RIGHT,-lift*.28*run)
-				if not aim and not carry:art.turn_bone(sk,side+"Arm",Vector3.RIGHT,lift*.21*run)
+				if not aim and (body==model or not carry):art.turn_bone(sk,side+"Arm",Vector3.RIGHT,lift*.21*run)
 			art.turn_bone(sk,side+"Leg",Vector3.RIGHT,(.23+.28*maxf(0.,-lift))*run)
 	if body==player and body.has_meta("gun"):
 		var visible_gear=not (inside or house>=0 or shore.swimming or on_wheel or intake>=0 or club.active or beach.action>=0 or (park and park.work>0) or flight.phase)
@@ -818,6 +825,7 @@ func street_tick(dt):
 		traffic[i].position.y+=art.road_height(ahead)
 		traffic[i].rotation.x=art.incline(ahead,along)
 func update_camera(dt):
+	if cabin.active and cabin.frame(self,dt):return
 	if intake==0:
 		cam.fov=59.
 		cam.position=ground(pos,2.1)+Vector3(1.59,0,4.32)
@@ -1126,7 +1134,7 @@ func _process(delta):
 	if hud.page=="shop":
 		show_model(delta)
 		if gallery_tab==2:
-			model.get_meta("ap").advance(delta)
+			pose(model,-spin,0. if portrait.editing else [0.,1.82,6.][fitting_motion],false,delta)
 			portrait.expression(model,clock+model.get_meta("ap").current_animation_position,false)
 	if hud.page!="" and not online and not ws:
 		powertrain.stop()
@@ -1269,7 +1277,7 @@ func self_test():
 	assert(read_profile("not a save").is_empty())
 	assert(read_profile("SCM1-"+Marshalls.utf8_to_base64("[1,[],2]")).is_empty())
 	var profile=read_profile(code)
-	assert(profile.size()==21 and profile[19]==park.pets.inventory() and profile[20]==ammo)
+	assert(profile.size()==22 and profile[21]==finish.record(self) and profile[19]==park.pets.inventory() and profile[20]==ammo)
 	cash=0
 	own=[0,3]
 	load_profile(profile)
@@ -1548,13 +1556,13 @@ func evening_light():
 
 # A portable solo profile has no server credentials and stores no executable objects.
 func profile_code():
-	var data=[cash,own,step,laps,records,completed,kills,closet,outfit,guns,weapon,armor,cans,tanks,avatar,properties,residence,kit,face,park.pets.inventory(),ammo]
+	var data=[cash,own,step,laps,records,completed,kills,closet,outfit,guns,weapon,armor,cans,tanks,avatar,properties,residence,kit,face,park.pets.inventory(),ammo,finish.record(self)]
 	return "SCM1-"+Marshalls.utf8_to_base64(JSON.stringify(data))
 
 func read_profile(code):
 	if not code.begins_with("SCM1-") or code.length()>1024:return []
 	var data=JSON.parse_string(Marshalls.base64_to_utf8(code.substr(5)))
-	if not data is Array or data.size() not in [7,9,14,17,18,19,20,21]:return []
+	if not data is Array or data.size() not in [7,9,14,17,18,19,20,21,22]:return []
 	for i in [0,6]:
 		if not profile_number(data[i],2147483647):return []
 		data[i]=int(data[i])
@@ -1623,10 +1631,16 @@ func read_profile(code):
 		data[19]=park.pets.checked(data[19])
 		if not data[19]:return []
 	else:data.append([[0],-1])
-	if data.size()==21:
+	if data.size()>=21:
 		data[20]=Arsenal.checked(data[20],data[9])
 		if not data[20]:return []
 	else:data.append(Arsenal.initial(data[9]))
+	if data.size()==22:
+		if not data[21] is Array or data[21].size()!=CARS.size():return []
+		for j in CARS.size():
+			if not profile_number(data[21][j],finish.COLORS.size()-1):return []
+			data[21][j]=int(data[21][j]) if CARS[j] in data[1] else 0
+	else:data.append([0,0,0,0,0,0])
 	return data
 
 func unique_count(a):
@@ -1640,6 +1654,12 @@ func load_profile(data):
 	if online or data.is_empty():return
 	cash=data[0]
 	own=data[1]
+	var paint_cfg=ConfigFile.new()
+	if data.size()>21:
+		var colors={}
+		for j in CARS.size():colors[CARS[j]]=data[21][j]
+		paint_cfg.set_value("city","car_colors",colors)
+	finish.restore(self,paint_cfg)
 	step=data[2]
 	laps=data[3]
 	records=data[4]
@@ -1707,6 +1727,7 @@ func browse(t,index):
 		prop.position.z=[.076,.181,.097][index]
 		model.add_child(prop)
 	else:model=art.vehicle(LISTS[t][index])
+	if t==0:finish.begin(self,LISTS[0][index])
 	art.stage_root.add_child(model)
 	model.position.y=.044 if t!=1 else .58
 	if t==3:
@@ -1716,6 +1737,11 @@ func browse(t,index):
 		drag_pause=2.
 	show_model(0.)
 func open_gallery(wear=false):
+	if cabin.active:
+		cabin.leave(self)
+		update_camera(.05)
+	fitting_motion=0
+	fit_detail=true
 	camera_memory=[cam.transform,cam.fov]
 	art.stage_root.show()
 	part_id=0
@@ -1727,7 +1753,7 @@ func open_gallery(wear=false):
 	else:browse(0,CARS.find(last_car))
 func show_model(dt):
 	drag_pause-=dt
-	if drag_pause<=0:spin+=dt*(.24 if gallery_tab==3 else .42)
+	if gallery_tab!=2 and drag_pause<=0:spin+=dt*(.24 if gallery_tab==3 else .42)
 	model.rotation.y=spin
 	art.turntable.rotation.y=spin
 	var platform=[1.11,1.45,2.77,1.95,1.39,1.95,3.2,.91][selection] if gallery_tab==1 else 1.
@@ -1747,10 +1773,14 @@ func show_model(dt):
 		distance=4.05
 		lift=1.41
 		h=1.17
-	elif gallery_tab==2 and part_id==3:
+	elif gallery_tab==2 and fit_detail and part_id==3:
 		distance=1.48
 		h=1.63 if avatar in portrait.MEN else 1.56
 		lift=h+.09
+	elif gallery_tab==2 and fit_detail:
+		distance=[2.82,2.52,1.67][part_id]
+		h=[1.32,.66,.23][part_id]
+		lift=h+.21
 	elif gallery_tab==2:
 		distance=4.85
 		lift=1.28
@@ -1760,7 +1790,9 @@ func show_model(dt):
 		lift=distance*.35
 		h=3.82 if selection in [2,6] else 1.94 if selection==5 else 1.36
 	var aspect=get_viewport().get_visible_rect().size.aspect()
-	cam.fov=36.
+	if gallery_tab==0:
+		lift+=finish.elevation
+	cam.fov=28. if gallery_tab==0 and finish.zoom else 36.
 	cam.position=art.STUDIO+Vector3(0,lift,distance*maxf(1.,1.61/aspect))
 	cam.look_at(art.STUDIO+Vector3.UP*(h-.034*distance))
 func close_gallery():
@@ -1781,6 +1813,7 @@ func select_item():
 			hud.confirm=k
 			return
 		ride(k)
+		if gallery_tab==0 and v==k:finish.commit(self,k)
 		return
 	var key=part_id*4+selection
 	if not key in closet:

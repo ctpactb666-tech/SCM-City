@@ -3,6 +3,7 @@ extends RefCounted
 var g
 var draft=[]
 var editing=false
+var preview_hat=false
 const MEN=[0,2,5,6,7]
 var WOMEN=[1,3,4]
 var wardrobe=preload("res://wardrobe.gd").new()
@@ -17,6 +18,8 @@ func start():
 	if g.hud.page!="shop":g.hud.panel("shop")
 	draft=[g.avatar]+g.face
 	editing=true
+	preview_hat=g.outfit[3]!=3
+	g.spin=PI
 	update()
 func change(key):
 	var pool=MEN if draft[0] in MEN else WOMEN
@@ -24,13 +27,13 @@ func change(key):
 		"male":draft[0]=MEN[0]
 		"female":draft[0]=WOMEN[0]
 		"prevface","nextface":draft[0]=pool[posmod(pool.find(draft[0])+(1 if key=="nextface" else -1),pool.size())]
+		"hatPreview":preview_hat=not preview_hat
 		"shape":draft[1]=(draft[1]+1)%FACES.size()
 		"cut":draft[2]=(draft[2]+1)%HAIR.size()
 		"applyface","discard":
 			if key=="applyface":
 				g.avatar=draft[0]
 				g.face=draft.slice(1)
-				g.outfit[3]=3
 				g.change_clothes()
 				g.save_game()
 			editing=false
@@ -43,12 +46,11 @@ func change(key):
 	update()
 func update():
 	var outfit=g.outfit.duplicate()
-	outfit[3]=3
+	if not preview_hat:outfit[3]=3
 	if g.model:g.model.queue_free()
 	g.model=make(draft[0],outfit,draft.slice(1),true)
 	g.art.stage_root.add_child(g.model)
 	g.gallery_tab=2
-	g.spin=PI
 	g.drag_pause=3600.
 	g.show_model(0.)
 func make(index,outfit,style,fitting=true):
@@ -69,6 +71,7 @@ func make(index,outfit,style,fitting=true):
 	var scale3=[Vector3.ONE,Vector3(1.134,1.,1.02),Vector3(.902,1.05,1.),Vector3(1.103,.944,1.08)][face]
 	if face:sk.set_bone_pose_scale(key,scale3)
 	if not cut:return body
+	if index!=8:preload("res://tailor.gd").trim(sk,g.AVATARS[index])
 	for mesh in sk.get_children():
 		if str(mesh.name)=="Hair":mesh.hide()
 	var attach=BoneAttachment3D.new()
@@ -82,47 +85,55 @@ func make(index,outfit,style,fitting=true):
 	var low=outfit[3]!=3
 	if low and cut==5:cut=4
 	var dark=color.darkened(.29)
-	var length=[0.,.042,.212,.415,.059,.046,.314,.078][cut]
-	# Continuous scalp with a recessed hairline and layered, tapered locks.
+	# One curved surface follows the scalp and flows down to staggered tips.
+	# Long sections fall behind the shoulders. Short sections hug the neck.
+	var long_cut=cut in [2,3,6]
+	var length=[0.,.03,.187,.395,.018,.018,.291,.027][cut]
+	var radius=fit[3]
 	var last=[]
-	for j in 17:
+	const SECTORS=112
+	for j in 28:
 		var row=[]
-		for i in 57:
-			var angle=TAU*i/56.
-			var f=j/16.
-			var front=smoothstep(.22,.88,cos(angle))
-			var phi=f*(2.08-.98*front+.046*cos(angle*8))
-			var wide=width*(1.025+.021*cos(18*angle))
-			var pos=Vector3(sin(angle)*sin(phi)*wide,cos(phi)*(.124 if low else .155),cos(angle)*sin(phi)*.143)
+		var v=minf(1.,j/15.)
+		var down=maxf(0.,(j-15.)/12.)
+		for i in SECTORS+1:
+			var angle=TAU*i/SECTORS
+			var front=smoothstep(.12,.83,cos(angle))
+			var side=smoothstep(.08,.81,absf(sin(angle)))
+			var streak=sin(39.*angle+.7*sin(7.*angle)+v*1.6)+.48*cos(23.*angle-1.6*down)
+			var wave=sin(angle*9.+v*1.6+down*7.)
+			var phi=v*(1.71-.69*front+.043*cos(4.*angle)+.024*wave-(0. if long_cut else .122*side))
+			var r=(1.017 if low else 1.061)+.009*streak+.012*wave
+			var height=.126 if low else .158
+			var a2=angle+.13*(1.-v)+.073*down
+			var pos=Vector3(sin(a2)*width*r*sin(phi),cos(phi)*height,cos(a2)*radius*r*sin(phi))
+			var flow=smoothstep(.98,1.58,minf(angle,TAU-angle))
+			if j>15:
+				var fall=(.047+length*(.92+.054*wave+.045*sin(angle*31.)))*flow
+				if not long_cut:fall*=1.-.69*side
+				pos.y-=down*fall
+				if long_cut:
+					pos.z-=flow*(.021*down+.049*down*down+.035*side*down)
+					pos.x*=1.+.045*down-.092*down*down
+					if cut==6:
+						pos.x+=flow*.019*down*sin(16.*down+angle*3.)
+						pos.z+=flow*.011*down*cos(17.*down+angle)
+					if cut==2:pos.z+=.047*flow*pow(down,4.)
+				else:
+					pos.x*=1.-.223*flow*down*down
+					pos.z-=.039*side*down*flow
+					pos.z+=.028*down*down*flow
 			if low:pos=tuck(pos,width)
 			row.append(pos)
-			if i and j:
-				a.quad(last[i-1],row[i-1],row[i],last[i],color.lerp(dark,f*.68),pos.normalized())
+			if i and j and (j<=15 or flow>0. or cos(angle-TAU/SECTORS)<.55):
+				var n=Vector3(sin(a2)*sin(phi),cos(phi)-down*.21,cos(a2)*sin(phi)).normalized()
+				var tone=clampf(.36+.24*down-.15*streak+.071*wave+.22*(1.-v),0.,1.)
+				var dye=color.lerp(dark,tone)
+				a.quad(last[i-1],row[i-1],row[i],last[i],dye,n)
+				if j==27:
+					var tuck_in=Vector3(-.013*n.x,.008,-.012*n.z)
+					a.quad(row[i-1],row[i-1]+tuck_in,pos+tuck_in,pos,dark,Vector3.DOWN)
 		last=row
-	for j in 79:
-		var t=1.08+4.123*j/78.
-		var r=Vector3(sin(t),0,cos(t))
-		var delta=length*(1.+.084*cos(j*51.))
-		if cut in [5,7]:delta*=.33+.25*sin(j*.36)
-		var start=Vector3(r.x*width*.37,.137,r.z*.066)
-		var prev=tuck(start,width) if low else start
-		var tint=color.lerp(dark,.46+.45*sin(j*17.))
-		for k in range(1,8):
-			var f=k/7.
-			var wide=.37+.76*sin(minf(1.,f*2.35)*PI*.5)
-			var q=Vector3(r.x*width*wide,.137-(.163+delta)*pow(f,1.53),r.z*.135*wide-.031*f*f)
-			if cut in [1,4,5,7]:q.x*=1.-.224*f*f
-			if cut in [5,7]:
-				q.x*=1.-.49*f*f
-				q.z=lerpf(q.z,-.113,f*f)
-				q.y+=.045*f*f
-			if cut==6:
-				q.x+=.022*f*sin(15.*f+t*2.)+.011*f*sin(j*.337+f*10.)
-				q.z+=.015*f*cos(13.*f+t)
-			if cut==3:q.x+=.014*sin(f*6.+t)
-			if low:q=tuck(q,width)
-			a.link(prev,q,.0076*(1.16-.62*f),tint,6)
-			prev=q
 	if cut==5:
 		a.blob(Vector3(0,.145,-.079),Vector3(.081,.071,.089),dark,16)
 		for j in 17:
@@ -145,21 +156,23 @@ func make(index,outfit,style,fitting=true):
 					p=q
 			a.tube(Vector3(side*.137,-.325,-.173),.026,.018,Color("d9a95a"))
 	if cut==4:
-		a.blob(Vector3(0,.068,-.15),Vector3(.056,.067,.067),dark)
-		for j in 15:
-			var t=TAU*j/15
-			var prev=Vector3(0,.083,-.145)
-			for k in range(1,9):
-				var u=k/8.
-				var q=Vector3(.042*sin(t)*sin(u*PI),.105-.402*u*u,-.15-.12*sin(2.6*u)+.033*cos(t))
-				a.link(prev,q,.021-.015*u,color.lerp(dark,absf(sin(t))),6)
+		var knot=Vector3(0,-.013 if low else .044,-radius)
+		a.blob(knot,Vector3(.043,.029,.035),dark,16)
+		a.tube(knot-Vector3.BACK*.024,.029,.018,Color("282334"),Basis(Vector3.RIGHT,PI*.5),20)
+		for j in 26:
+			var t=TAU*j/26.
+			var prev=knot-Vector3.BACK*.03
+			for k in range(1,14):
+				var u=k/13.
+				var q=knot+Vector3(sin(t+u*.44)*(.012+.021*sin(u*PI)),.026*sin(4.*u)-(.273+.014*cos(5.*t))*u*u,-.033-.067*sin(2.45*u)+.021*cos(t))
+				a.link(prev,q,.012-.008*u,color.lerp(dark,.45+.37*sin(t*9)),6)
 				prev=q
 	var wig=a.part(attach)
 	wig.transform=rest.affine_inverse()*Transform3D(Basis.IDENTITY,base)
 	return body
 func tuck(p,width):
-	var f=smoothstep(-.012,.045,p.y)
-	return p.lerp(Vector3(p.x*.75,minf(.092,p.y),p.z*.73),f)
+	var f=smoothstep(.008,.045,p.y)
+	return p.lerp(Vector3(p.x*.842,minf(.112,p.y),p.z*.852),f)
 func ui(h):
 	var w=h.size.x
 	var height=h.size.y
@@ -178,13 +191,15 @@ func ui(h):
 	h.label(x+22,y+339,"Причёска",18,h.SOFT)
 	h.button("cut",x+16,y+351,286,60,HAIR[draft[2]]+"   ›")
 	x=w-318.
-	h.rect(x,y,282,248,Color("071522f5"))
+	h.rect(x,y,282,224,Color("071522f5"))
 	h.label(x+23,y+44,"ЦВЕТ ВОЛОС",20,h.MINT)
 	for i in 8:
 		var p=Vector2(x+45+64*(i%4),y+105+76*(i/4))
 		h.buttons["color"+str(i)]=Rect2(p-Vector2.ONE*31,Vector2.ONE*62)
 		h.draw_circle(p,24.,Color(COLORS[i]))
 		h.ring(p,28.,h.MINT if draft[2] and i==draft[3] else h.SOFT,3.)
+	if g.outfit[3]!=3:
+		h.button("hatPreview",x,y+232,280,52,"Скрыть кепку" if preview_hat else "Примерить кепку")
 	h.button("discard",x,y+295,280,60,"Отмена")
 	h.button("applyface",x,y+369,280,67,"Сохранить",h.MINT,h.INK)
 	h.rect(w/2-195,height-82,390,56,h.INK)

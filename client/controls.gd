@@ -111,6 +111,9 @@ func car_button(h,key,center,r,hit,pressed=false):
 	var col=disc(h,center,r,pressed)
 	var path=[]
 	match key:
+		"driverView":
+			path=[[-15,-8],[-7,-8],[-4,-13],[5,-13],[8,-8],[15,-8],[15,11],[-15,11],[-15,-8]]
+			h.ring(center+Vector2(0,1),6.5,col,3.)
 		"menu":
 			for x in [-1,1]:h.rect(center.x+x*5-2,center.y-9,5,18,col,2)
 		"radio":

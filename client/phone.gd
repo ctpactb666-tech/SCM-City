@@ -2,7 +2,6 @@ extends RefCounted
 
 # Solo valet. Keep one physical parked car, shared with the existing exit logic.
 const SERIES={0:"Купе",1:"Внедорожник",2:"Спорткупе",6:"Пикап",7:"Вездеход",10:"Суперкар"}
-const PALETTE={0:"ed7953",1:"dfc679",2:"3bd2c0",6:"a7bacc",7:"a7ba89",10:"b091ff"}
 const MINT=Color("65f2cd")
 const INK=Color("091623")
 const PALE=Color("eff9ff")
@@ -239,7 +238,7 @@ func marker(h):
 		var c=at-Vector2(88,3)
 		h.draw_colored_polygon(PackedVector2Array([c+dir*13,c+dir.rotated(2.42)*11,c+dir.rotated(-2.42)*11]),MINT)
 func icon(h,p,k):
-	var c=Color(PALETTE[k])
+	var c=g.finish.shade(k,g.finish.chosen.get(k,0))
 	var tall=k in [1,6,7]
 	var high=17 if tall else 12
 	var rear=2 if k==6 else 30 if tall else 11

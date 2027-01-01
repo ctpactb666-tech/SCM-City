@@ -165,7 +165,19 @@ func run():
 	assert(g.intake==1 and g.penalty==350)
 	g.release()
 	hud.trigger("store2")
+	var current_hat=g.outfit[3]
+	hud.trigger("fitting")
+	g._process(.05)
+	assert(g.model.get_meta("ap").current_animation=="Walk")
+	hud.trigger("fitting")
+	assert(g.fitting_motion==2 and not g.fit_detail)
+	hud.trigger("detail")
+	assert(g.fit_detail)
 	hud.trigger("portrait")
+	if current_hat!=3:
+		assert(g.portrait.preview_hat)
+		hud.trigger("hatPreview")
+		assert(not g.portrait.preview_hat and g.outfit[3]==current_hat)
 	hud.trigger("female")
 	hud.trigger("shape")
 	hud.trigger("cut")
@@ -174,7 +186,7 @@ func run():
 	hud.trigger("applyface")
 	hud.panel("")
 	g.restore()
-	assert(g.avatar==1 and g.face==[1,2,6] and g.outfit[3]==3)
+	assert(g.avatar==1 and g.face==[1,2,6] and g.outfit[3]==current_hat)
 	assert(g.read_profile(g.profile_code())[18]==g.face)
 	DirAccess.remove_absolute(g.progress_file())
 	g.testing_save=false

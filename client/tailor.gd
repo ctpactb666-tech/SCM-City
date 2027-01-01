@@ -60,6 +60,7 @@ static func fit(a,sk,index,look):
 	cap.name="CrownAndVisor"
 	cap.transform=sk.get_bone_global_rest(sk.find_bone(node.bone_name)).affine_inverse()*Transform3D(Basis.IDENTITY,center)
 	compress(sk,center,shape)
+	if index==6:trim(sk,index,false)
 static func compress(sk,center,shape):
 	for piece in sk.get_children():
 		if not piece is MeshInstance3D or piece.name!="Hair":continue
@@ -81,3 +82,28 @@ static func compress(sk,center,shape):
 			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,data)
 			mesh.surface_set_material(i,src.surface_get_material(i))
 		piece.mesh=mesh
+
+# The opaque centre of the stock ponytail and bun is part of the head surface.
+# Fold it inside the hairline on a private copy. Keep the rig and face UVs.
+static func trim(sk,index,custom=true):
+	if index!=6 and (index!=1 or not custom):return
+	var body=sk.get_node_or_null("Body")
+	if not body or body.has_meta("trimmed"):return
+	var src=body.mesh
+	var mesh=ArrayMesh.new()
+	for i in src.get_surface_count():
+		var data=src.surface_get_arrays(i)
+		var points=data[Mesh.ARRAY_VERTEX]
+		for k in points.size():
+			var p=points[k]
+			if index==1 and p.z<-.109:
+				var amount=smoothstep(.109,.151,-p.z)
+				points[k]=p.lerp(Vector3(.61*p.x,1.569+(p.y-1.569)*.29,-.117),amount)
+			elif index==6 and p.y>1.635 and p.z<-.092:
+				var amount=smoothstep(1.635,1.712,p.y)*smoothstep(.092,.161,-p.z)
+				points[k]=p.lerp(Vector3(.8*p.x,1.671+(p.y-1.69)*.55,-.118),amount)
+		data[Mesh.ARRAY_VERTEX]=points
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,data)
+		mesh.surface_set_material(i,src.surface_get_material(i))
+	body.mesh=mesh
+	body.set_meta("trimmed",true)

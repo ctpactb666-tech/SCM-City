@@ -359,6 +359,7 @@ func run():
 	check_sea(g,h)
 	check_park(g,h)
 	check_ocean(g,h)
+	check_cars(g,h)
 	print("EXPEDITION_OK")
 	quit()
 
@@ -785,3 +786,39 @@ func check_ocean(g,h):
 	assert(g.intake==0)
 	g.release()
 	print("STORM_RESCUE_OK")
+
+func check_cars(g,h):
+	g.home()
+	h.panel("shop")
+	for i in g.CARS.size():
+		var k=g.CARS[i]
+		if k not in g.own:g.own.append(k)
+		g.browse(0,i)
+		h.trigger("lacquer"+str(i+1))
+		assert(g.model.get_meta("finish")==i+1 and g.fleet[k].get_meta("finish")==0)
+		h.trigger("repaint")
+		assert(g.fleet[k].get_meta("finish")==i+1)
+		h.trigger("inspect")
+		assert(g.finish.zoom and g.cam.fov==28.)
+	h.panel("")
+	var copy=g.read_profile(g.profile_code())
+	assert(copy[21]==[1,2,3,4,5,6])
+	assert(g.read_profile("SCM1-"+Marshalls.utf8_to_base64(JSON.stringify(copy.slice(0,21))))[21]==[0,0,0,0,0,0])
+	for k in g.CARS:
+		g.set_vehicle(k)
+		var prev=g.cam.fov
+		h.trigger("driverView")
+		g.speed=10.
+		g.rudder=.66
+		g.update_camera(.05)
+		assert(g.cabin.active and g.cabin.root.visible and not g.fleet[k].visible)
+		assert(g.cabin.readout.text=="36" and g.cabin.steering<0.)
+		g.speed=-2.
+		g.update_camera(.05)
+		assert(g.cabin.reversing and g.fleet[k].visible and not g.cabin.root.visible)
+		g.speed=0.
+		g.update_camera(.05)
+		assert(g.cabin.root.visible)
+		g.set_vehicle(-1)
+		assert(not g.cabin.active and g.cam.fov==prev)
+	print("DRIVER_PAINT_OK")

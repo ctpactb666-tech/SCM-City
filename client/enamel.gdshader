@@ -1,13 +1,15 @@
 shader_type spatial;
 render_mode cull_disabled;
 uniform bool service=false;
+uniform vec4 lacquer:source_color=vec4(0.);
 void fragment(){
  vec3 n=normalize(NORMAL);
  vec3 r=mat3(INV_VIEW_MATRIX)*reflect(-VIEW,n);
  float edge=pow(1.-clamp(abs(dot(n,VIEW)),0.,1.),3.);
- vec3 base=COLOR.rgb;
- float glass=step(base.r*3.2,base.b);
- float body=step(.295,max(base.r,base.b))*step(.096,abs(base.r-base.b))*(1.-step(.89,base.r)*(1.-step(.15,base.g)))* (1.-glass);
+ float panel=1.-step(.75,COLOR.a);
+ vec3 base=mix(COLOR.rgb,lacquer.rgb,panel*lacquer.a);
+ float glass=step(base.r*3.2,base.b)*(1.-panel);
+ float body=panel;
  float indoor=1.-step(-2500.,CAMERA_POSITION_WORLD.z);
  float sky=smoothstep(-.072,.22,r.y);
  float ribbon=pow(max(0.,cos(11.*r.x+3.*r.z)),24.)*smoothstep(.15,.43,r.y);
