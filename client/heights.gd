@@ -59,6 +59,7 @@ func meadow(pt):
 	if absf(pt.x-1536.)<=28. and pt.y>=-894.:return false
 	return pt.x>=1032. and pt.x<=1864. and pt.y< -777. and pt.y> -966. and absf(pt.x-RAMP)>10.
 func level(pt):
+	if a.urban.outside(pt):return a.urban.ledge(pt)
 	if not meadow(pt):return grade(pt)
 	# Same diagonal and eight-metre samples as the visible eastern foothills.
 	var x=floorf(pt.x/8.)*8.

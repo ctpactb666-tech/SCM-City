@@ -10,6 +10,7 @@ func place(p):
 	if g.flight.metric(p)<1.:return "Космодром"
 	if p.y>25.:return "Открытое море"
 	if p.y>9.:return "Южная наб." if p.x<720 else "Лазурная наб."
+	if a.urban.outside(p):return "Западный объезд" if p.x<0 else "Скальный тракт"
 	if p.y< -768.:return "Северный перевал" if p.x<960 else "Высоты"
 	if p.x>480. and p.x<960.:
 		if absf(p.y+96)<14.:return "Южный мост"

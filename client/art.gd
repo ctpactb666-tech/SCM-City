@@ -833,6 +833,10 @@ func mountains():
 				else:row.append(r*Vector3(x,h,-492-z*8)+Vector3(1440 if r.z.x<0 else 0,0,-384))
 				# Replace the old impassable backdrop along the new northern road.
 				var tip=row[-1]
+				if absf(r.z.x)>.8 and tip.z< -24. and tip.z> -754.:
+					var d=maxf(-480.-tip.x,tip.x-1920.)
+					var shoulder=urban.width_at(tip.z,signf(tip.x))
+					row[-1].y=lerpf(-11.,tip.y,smoothstep(shoulder-32.,shoulder+72.,d))
 				if tip.z< -752. and tip.x<919.:
 					row[-1].y=lerpf(tip.y,-29.,smoothstep(752.,781.,-tip.z))
 				elif tip.z< -752. and tip.x>1000. and tip.x<1870.:

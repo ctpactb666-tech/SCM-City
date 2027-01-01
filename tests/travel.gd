@@ -106,6 +106,8 @@ func run():
 	scenarios.run(g)
 	test_driving(g)
 	print("TRAVEL_OK")
+	g.queue_free()
+	await process_frame
 	quit()
 func test_driving(g):
 	g.home()

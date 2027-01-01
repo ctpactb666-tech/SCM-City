@@ -24,7 +24,8 @@ void fragment(){
   if(world.y<.01 && up>.9 && world.y>-.11){
    float edge=abs(mod(world.z+48.,96.)-48.);
    float lane=min(edge,abs(mod(world.x+48.,96.)-48.));
-   cover=.09+.36*smoothstep(5.,8.,lane)+.09*variation;
+   bool winding=world.z< -576. || (world.x>=960. && world.z< -192.) || world.x< -480. || world.x>1920.;
+   cover=winding ? (c.g>c.r*1.14 && c.g>c.b*1.15 ? .57 : .06)+.06*variation : .09+.36*smoothstep(5.,8.,lane)+.09*variation;
   }
  }
  ALBEDO=mix(c,vec3(.84,.9,.98)*(.88+.12*variation),cover);

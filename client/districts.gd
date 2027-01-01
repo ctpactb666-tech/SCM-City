@@ -12,7 +12,21 @@ const CURB=Color("a59986")
 const ROAD=Color("404955")
 const BAND=Color("e9dea5")
 const WALL=["eee3cf","c27756","b8c5c6","e8c89f","94766a","e2e4e6","c99984","839ca7","d5c6ac","8e9798","fac675","f3bc9c"]
+func outside(p):
+	return (p.x< -480. or p.x>1920.) and p.y< -23. and p.y> -754.
+func width_at(z,side):
+	var u=clampf((-z-24.)/730.,0.,1.)
+	return smoothstep(0.,.19,u)*smoothstep(0.,.21,1.-u)*(237.+29.*sin(u*14.+side)+17.*cos(u*29.+side*5.))
+func ledge(p):
+	if not outside(p):return 0.
+	var d=maxf(-480.-p.x,p.x-1920.)
+	var side=signf(p.x)
+	var edge=width_at(p.y,side)
+	if d>edge+8.:return 0.
+	var hill=maxf(0.,d-edge+30.)*smoothstep(8.,65.,edge)
+	return maxf(0.,d-12.)*smoothstep(12.,60.,d)*(.081+.023*sin(p.y*.022+side))+.014*hill*hill
 func region(p):
+	if outside(p):return true
 	if p.y< -766.:return false
 	return (absf(p.x)<=480. and p.y< -576.) or (absf(p.x-1440.)<=480. and p.y< -192.)
 func grid_edge(p,q):
@@ -46,7 +60,9 @@ func strip(a,line,wide=7.6):
 		var row=[]
 		var colors=[CURB,ROAD,Color("f7f0d7"),ROAD,BAND,ROAD,Color("f7f0d7"),ROAD,CURB]
 		for m in [-wide-1.6,-wide,-wide+.47,-wide+.62,-.09,.09,wide-.62,wide-.47,wide,wide+1.6]:
-			row.append(origin+right*m+Vector3.UP*(.002 if absf(m)<.11 else 0.))
+			var v=origin+right*m
+			v.y+=ledge(Vector2(v.x,v.z))+(.002 if absf(m)<.11 else 0.)
+			row.append(v)
 		if j:
 			var seg=[line[j-1],p,wide]
 			roads.append(seg)
@@ -118,6 +134,65 @@ func build(a):
 						scatter.append(v)
 				var patch=a.part(a.scene)
 				patch.visibility_range_end=518.
+	for side in [-1,1]:bypass(a,side)
+func bypass(a,side):
+	var edge=-480. if side<0 else 1920.
+	var pts=[Vector2(edge,-96),Vector2(edge+side*53.,-119),Vector2(edge+side*97.,-177),Vector2(edge+side*(135.+29.*side),-258),Vector2(edge+side*(105.-42.*side),-310),Vector2(edge+side*(136.-22.*side),-384),Vector2(edge+side*(132.+31.*side),-482),Vector2(edge+side*76.,-552),Vector2(edge,-576)]
+	var lane=[]
+	for j in range(pts.size()-1):
+		var p=pts[j]
+		var q=pts[j+1]
+		var n=ceili(p.distance_to(q)/4.)
+		for m in n:
+			lane.append(p if m==0 else p.cubic_interpolate(q,pts[maxi(0,j-1)],pts[mini(j+2,pts.size()-1)],float(m)/n))
+	lane.append(pts[-1])
+	strip(a,lane,7.)
+	arc(a,Vector2(edge,-384),pts[5],Vector2(0,side*16.),6.4)
+	a.part(a.scene).cast_shadow=0
+	# Continuous shelves above the waterline, with a steep outer lip.
+	var prev=[]
+	var soil=Color("657e52")
+	var rock=Color("746551")
+	for j in range(0,183):
+		var z=-24.-j*4.
+		var end=width_at(z,side)
+		var row=[]
+		for n in range(0,83):
+			var dist=n*4.
+			var p=Vector2(edge+side*dist,z)
+			var h=ledge(p) if dist<=end+6. else -4.
+			var pt=Vector3(p.x,h-.15,z)
+			row.append(pt)
+			if n==0 or j==0:continue
+			var normal=(prev[n]-prev[n-1]).cross(row[n-1]-prev[n-1]).normalized()*side
+			var color=soil.lerp(rock,1.-clampf(normal.y,0.,1.))
+			if dist<maxf(end,width_at(z+4.,side))+13.:
+				a.quad(prev[n-1],prev[n],pt,row[n-1],color,normal)
+		prev=row
+	var node=a.part(a.scene)
+	node.cast_shadow=0
+	var mat=ShaderMaterial.new()
+	mat.shader=preload("res://north.gdshader")
+	node.material_override=mat
+	node.add_to_group("summits")
+	for j in 9:
+		var count=0
+		for i in 62:
+			var z=-58.-j*72.-rng.randf_range(0.,72.)
+			var dist=rng.randf_range(14.,246.)
+			if dist>width_at(z,side)-21.:continue
+			var p=Vector2(edge+dist*side,z)
+			if clearance(p)<4. or not clear(p,3.):continue
+			var place=Vector3(p.x,ledge(p)-.22,z)
+			if i%6==0:
+				a.blob(place,Vector3(2.4,1.26,1.63)*rng.randf_range(.8,1.35),rock.lightened(rng.randf_range(.0,.32)),9)
+				index_at(cells,p,[p,2.1])
+			else:
+				pine(a,place,rng.randf_range(5.2,15.))
+				index_at(cells,p,[p,.26])
+			scatter.append(p)
+			count+=1
+		if count:a.part(a.scene).visibility_range_end=400.
 func pine(a,p,h):
 	var base=p-Vector3.UP*.13
 	a.tube(base+Vector3.UP*h*.35,h*.021,h*.7,Color("53463b"),Basis.IDENTITY,7,h*.01)
@@ -131,6 +206,7 @@ func clearance(p):
 		best=minf(best,p.distance_to(q)-s[2])
 	return best
 func clear(p,pad):
+	if outside(p) and maxf(-480.-p.x,p.x-1920.)>width_at(p.y,signf(p.x))-pad:return false
 	for obstacle in cells.get(key(p),[]):
 		if p.distance_squared_to(obstacle[0])<pow(obstacle[1]+pad,2.):return false
 	return true

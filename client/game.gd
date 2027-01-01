@@ -277,7 +277,7 @@ func make_sound(node,kind):
 	node.stream=wav
 
 func ground(pt,h=0.):
-	return Vector3(pt.x,h+(ridge.level(pt) if ridge and pt.y< -766 else 0.),pt.y)
+	return Vector3(pt.x,h+(ridge.level(pt) if ridge and pt.y< -766 else art.urban.ledge(pt) if art else 0.),pt.y)
 func forward(a):
 	return Vector2(sin(a),-cos(a))
 func mode():
@@ -759,7 +759,7 @@ func animate(dt):
 			shore.suspension(fleet[v])
 			fleet[v].position.y+=art.road_height(pos)
 			fleet[v].rotation.x+=art.incline(pos,forward(facing))
-			if pos.y< -766:
+			if pos.y< -766 or art.urban.outside(pos):
 				var edge=forward(facing)
 				fleet[v].rotation.x+=atan((ridge.level(pos+edge*1.65)-ridge.level(pos-edge*1.65))/3.3)
 				var right=Vector2(-edge.y,edge.x)
@@ -941,7 +941,7 @@ func update_camera(dt):
 	cam.position=focus+offset
 	cam.position.y=maxf(.55,cam.position.y)
 	var eye_pt=Vector2(cam.position.x,cam.position.z)
-	if not inside and eye_pt.y< -766 and not is_boat(v):
+	if not inside and (eye_pt.y< -766 or art.urban.outside(eye_pt)) and not is_boat(v):
 		cam.position.y=maxf(cam.position.y,ridge.level(eye_pt)+1.09)
 	if shore.swimming or is_boat(v):shore.limit_camera(focus)
 	elif art.road_height(eye_pt)>0:cam.position.y=maxf(cam.position.y,art.road_height(eye_pt)+1.4)

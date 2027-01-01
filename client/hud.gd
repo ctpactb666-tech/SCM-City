@@ -443,18 +443,24 @@ func radar(full):
 			var pin=mid+dest_pt*scale_m
 			if area.has_point(pin):draw_circle(pin,5,MINT)
 	if not g.online:g.ridge.north.draw_map(self,mid,area,scale_m,full)
+	var visible_roads=g.atlas.visible_streets(Rect2((area.position-mid)/scale_m,area.size/scale_m).grow(100.))
+	for side in [-1,1]:
+		var edge=-480. if side<0 else 1920.
+		var x_edge=mid.x+edge*scale_m
+		if x_edge<area.position.x-300.*scale_m or x_edge>area.end.x+300.*scale_m:continue
+		for j in range(0,ceili(area.size.y),3):
+			var y_row=area.position.y+j
+			var reach=g.art.urban.width_at((y_row-mid.y)/scale_m,side)*scale_m
+			var span=Rect2(x_edge+minf(0.,side*reach),y_row,reach,3.).intersection(area)
+			if span.has_area():draw_rect(span,Color("345845"))
 	for shift in [0,1440]:
 		var land=Rect2(mid+Vector2(shift-480,-768)*scale_m,Vector2(960,787)*scale_m).intersection(area)
 		if land.has_area():
 			draw_rect(land,Color("27415a" if shift==0 else "25504f"))
-			var bounds=Rect2((area.position-mid)/scale_m,area.size/scale_m)
-			for segment in g.atlas.visible_streets(bounds.grow(100.)):
-				var p=segment[0]
-				if p.y< -768 or absf(p.x-shift)>480 or segment[1].x-p.x>300:continue
-				if not bounds.grow(100.).has_point(p):continue
-				g.atlas.line(self,mid+p*scale_m,mid+segment[1]*scale_m,land,Color("819ba9"),2.8)
 			if full:
 				label(land.position.x,land.position.y+26,"ПРИМОРСКИЙ" if shift==0 else "ЛАЗУРНЫЙ",19,ICE,land.size.x)
+	for seg in visible_roads:
+		g.atlas.line(self,mid+seg[0]*scale_m,mid+seg[1]*scale_m,area,Color("819ba9"),2.8)
 	for stop in g.streets.shelters:
 		var dot=mid+stop*scale_m
 		if area.has_point(dot):

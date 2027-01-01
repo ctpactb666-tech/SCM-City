@@ -301,7 +301,7 @@ func buy(i):
 	g.note("Здоровье • %d / 100"%g.hp)
 	g.save_game()
 func fit_map(world):
-	var bounds=Rect2(Vector2(-600,-1740),Vector2(2520,2210))
+	var bounds=Rect2(Vector2(-780,-1760),Vector2(2980,2240))
 	if not world and not path.is_empty():
 		bounds=Rect2(g.pos,Vector2.ZERO)
 		for p in path:bounds=bounds.expand(p)
@@ -610,6 +610,13 @@ func draw_land(h):
 		for j in 17:
 			var c=mid+Vector2(home-447+j*55,-694+29*sin(j+home))*zoom
 			h.draw_circle(c,(49.+16*sin(j*4.))*zoom,Color("305747"))
+	for side in [-1,1]:
+		var edge=-480. if side<0 else 1920.
+		var outline=[]
+		for j in 92:
+			var z=-24.-j*8.
+			outline.append(Vector2(edge+side*g.art.urban.width_at(z,side),z))
+		polygon(h,outline,Color("385847"))
 	for c in g.art.districts:
 		if g.art.districts[c]>=30 and not g.art.urban.region(c):
 			h.draw_rect(Rect2(mid+(c-Vector2.ONE*38)*zoom,Vector2.ONE*76*zoom),Color("3b6857"))
