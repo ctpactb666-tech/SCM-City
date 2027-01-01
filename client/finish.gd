@@ -14,12 +14,11 @@ static func lamp(a,obj,p,size,tint):
 	return node
 
 static func brakes(a,car,k):
-	if k>=6:return # Incorporated in the shaped rims and valances.
 	var fit=preload("res://detailing.gd").FIT[k]
 	for hub in car.get_meta("wheels"):
 		var s=signf(hub.position.x)
 		var r=hub.position.y
-		var face=s*(.166 if k>=6 else minf(.156,fit[4]-absf(hub.position.x)+.013))
+		var face=s*minf(.147,fit[4]-absf(hub.position.x)+.008)
 		for j in 28:
 			var spin=Basis(Vector3.RIGHT,TAU*j/28.)
 			var p=spin*Vector3(0,r*.565,0)
@@ -29,7 +28,12 @@ static func brakes(a,car,k):
 		ring.visibility_range_end=18.
 		for j in 7:
 			var spin=Basis(Vector3.RIGHT,signf(hub.position.z)*1.5+(j-3)*.125)
-			a.box(hub.position+spin*Vector3(face,r*.51,0),Vector3(.028,r*.253,.038),Color("bc422a") if k in [0,2,10] else BRASS,spin)
+			a.box(spin*Vector3(face,r*.51,0),Vector3(.028,r*.253,.038),Color("bc422a") if k in [0,2,10] else BRASS,spin)
+		# Flush before the next disc. A caliper steers but never spins with a rim.
+		var caliper=a.part(car,hub.position)
+		caliper.name="Caliper_"+str(hub.name)
+		caliper.visibility_range_end=23.
+		hub.set_meta("caliper",caliper)
 	for s in [-1,1]:
 		var pipes=2 if k in [2,10] else 1
 		if k!=7:

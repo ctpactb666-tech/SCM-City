@@ -13,6 +13,7 @@ var g
 var graph=AStar2D.new()
 var ids={}
 var roads=[]
+var street_cells={}
 var places=[]
 var path=PackedVector2Array()
 var name=""
@@ -47,8 +48,9 @@ func _init(game):
 		for x in range(x0,x0+961,96):
 			for z in range(-768,1,96):
 				var u=Vector2(x,z)
-				if x<x0+960:edge(u,u+Vector2(96,0))
-				if z<0:edge(u,u+Vector2(0,96))
+				if x<x0+960 and g.art.urban.grid_edge(u,u+Vector2(96,0)) and z!=-576:edge(u,u+Vector2(96,0))
+				if z<0 and g.art.urban.grid_edge(u,u+Vector2(0,96)):edge(u,u+Vector2(0,96))
+	for seg in g.art.urban.roads:edge(seg[0],seg[1])
 	for z in [-576,-96]:edge(Vector2(480,z),Vector2(960,z))
 	edge(Vector2(1248,-768),Vector2(1248,-976))
 	for x in [1056,1840]:edge(Vector2(x,-976),Vector2(x,-1104))
@@ -62,6 +64,7 @@ func _init(game):
 			var q=Vector2(line[j].x,line[j].z)
 			edge(prev,q)
 			prev=q
+		if absf(line[-1].z+766.)<3.:edge(prev,Vector2(line[-1].x,-768.))
 	for i in 6:add(g.STORES[i],g.DOORS[i],["car","boat","shirt","gun","gear","fish"][i],1)
 	add("Бистро «Маяк»",FOOD,"food",1)
 	add("Аптека",MED,"med",1)
@@ -97,6 +100,18 @@ func edge(p,q):
 	if p.distance_to(q)<.001:return
 	graph.connect_points(point(p),point(q))
 	roads.append([p,q])
+	if p.y>=-768 and q.y>=-768 and p.distance_squared_to(q)<=10000.:
+		var cell=Vector2i((p/128.).floor())
+		if not street_cells.has(cell):street_cells[cell]=[]
+		street_cells[cell].append([p,q])
+func visible_streets(bounds):
+	var out=[]
+	var lo=Vector2i((bounds.position/128.).floor())
+	var hi=Vector2i((bounds.end/128.).floor())
+	for x in range(lo.x,hi.x+1):
+		for z in range(lo.y,hi.y+1):
+			out.append_array(street_cells.get(Vector2i(x,z),[]))
+	return out
 func add(title,p,kind,k,house=-1):
 	places.append([title,p,kind,k,house])
 func clear():
@@ -437,38 +452,8 @@ func draw(h):
 	area=Rect2(side,0,w-side,ht)
 	mid=area.get_center()-center*zoom
 	h.draw_rect(Rect2(Vector2.ZERO,h.size),Color("103547"))
-	for zone in [Rect2(-480,-768,960,787),Rect2(960,-768,960,787),Rect2(-600,-1740,1410,972),Rect2(1032,-1180,832,412),Rect2(420,285,360,182)]:
-		var rect=Rect2(mid+zone.position*zoom,zone.size*zoom)
-		h.draw_rect(rect,Color("25433f") if zone.position.y< -768 else Color("203447"))
-	for shift in [0,1440]:
-		for x in range(shift-480,shift+480,96):
-			for z in range(-768,0,96):
-				var block=Vector2(x+48,z+48)
-				if not area.grow(85*zoom).has_point(mid+block*zoom):continue
-				var district=g.art.districts[block]
-				var corner=mid+(block-Vector2.ONE*38)*zoom
-				if district>=30:
-					h.draw_rect(Rect2(corner,Vector2.ONE*76*zoom),Color("386b57"))
-					if zoom>.64:
-						for k in 6:h.draw_circle(corner+Vector2(12+k*10,19+posmod(k*41+x+z,39))*zoom,7*zoom,Color("488868"))
-				elif zoom>.43:
-					for u in [32,64]:
-						for v in [32,64]:
-							var pos=mid+Vector2(x+u,z+v)*zoom
-							var kind=g.art.footprint(district,u,v)
-							match kind:
-								"tower":
-									h.draw_circle(pos,14*zoom,Color("477188"))
-									h.draw_circle(pos,10*zoom,Color("325569"))
-								"villa":
-									for j in [-1,1]:
-										h.draw_rect(Rect2(pos+Vector2(j*7-6.5,-13)*zoom,Vector2(13,26)*zoom),Color("97796a") if j==1 else Color("75625e"))
-								"chapel":
-									for dim in [Vector2(26,16),Vector2(18,26)]:h.draw_rect(Rect2(pos-dim*zoom*.5,dim*zoom),Color("b8ad89"))
-									h.draw_circle(pos,4*zoom,Color("f4d276"))
-								"block":
-									h.draw_rect(Rect2(pos-Vector2.ONE*14.5*zoom,Vector2.ONE*29*zoom),Color("405265"))
-									if zoom>1.:h.draw_rect(Rect2(pos+Vector2(-3.5,.5)*zoom,Vector2(11,7)*zoom),Color("506578"))
+	# Parks, buildings and navigation use the same metre coordinates as the mesh.
+	draw_land(h)
 	for origin in [0,1440]:
 		var surf=mid+Vector2(origin-480,11)*zoom
 		h.draw_rect(Rect2(surf,Vector2(960,10)*zoom),Color("c89b68"))
@@ -486,15 +471,18 @@ func draw(h):
 		h.draw_line(p,p+Vector2(0,22)*zoom,Color("b1ae9c"),maxf(1.,zoom*2))
 	for pair in roads:
 		var city=pair[0].y>=-768 and pair[1].y>=-768
-		var width=maxf(1.5,12.*zoom)
+		if not area.grow(20).intersects(Rect2(mid+pair[0]*zoom,Vector2(.1,.1)).expand(mid+pair[1]*zoom)):continue
+		var main=city and (pair[0].y==pair[1].y and pair[0].y in [0.,-96.,-576.] or pair[0].x==pair[1].x and pair[0].x in [0.,1248.])
+		var width=maxf(2.5 if main else 1.24,(14. if main else 9.5)*zoom)
 		var x=mid+pair[0]*zoom
 		var y=mid+pair[1]*zoom
 		if zoom>.64 and city:line(h,x,y,area,Color("92a6ac"),width+2.6)
-		line(h,x,y,area,Color("566e80") if city else Color("829587"),width)
+		line(h,x,y,area,Color("d4b989") if main else Color("73899c") if city else Color("a6b097"),width)
 		if zoom>1.3 and city:line(h,x,y,area,Color("8799a6"),1.1)
 	if zoom>1.1:
 		for n in 2:
-			for z in 9:
+			for z in [0,1,2,3,4,5,6]:
+				if n and z in [3,4,5]:continue
 				for x in [-288,0,288]:
 					var anchor=mid+Vector2(n*1440+x,-96*z)*zoom
 					if not area.grow(-22).has_point(anchor):continue
@@ -609,3 +597,55 @@ func draw(h):
 	else:
 		h.rect(side+14,ht-72,minf(422.,w-side-28),54,INK)
 		h.label(side+34,ht-38,"Нажми на точку или выбери место",17,MINT)
+
+func polygon(h,poly,c):
+	var points=PackedVector2Array()
+	for v in poly:points.append(mid+v*zoom)
+	h.draw_colored_polygon(points,c)
+func draw_land(h):
+	for home in [0.,1440.]:
+		var origin=Vector2(home-480,-768)
+		h.draw_rect(Rect2(mid+origin*zoom,Vector2(960,787)*zoom),Color("23394a"))
+		h.draw_rect(Rect2(mid+origin*zoom,Vector2(960,192)*zoom),Color("335c50"))
+		for j in 17:
+			var c=mid+Vector2(home-447+j*55,-694+29*sin(j+home))*zoom
+			h.draw_circle(c,(49.+16*sin(j*4.))*zoom,Color("305747"))
+	for c in g.art.districts:
+		if g.art.districts[c]>=30 and not g.art.urban.region(c):
+			h.draw_rect(Rect2(mid+(c-Vector2.ONE*38)*zoom,Vector2.ONE*76*zoom),Color("3b6857"))
+	# Shade successive elevation bands around the two mountain roads.
+	for i in 5:
+		var contour=[]
+		for j in range(25):
+			var x=-710.+j*62.
+			contour.append(Vector2(x,-775.-i*166.-(26.+19.*i)*sin(.74*j+i*.76)-25.*cos(j*1.64)))
+		contour.append_array([Vector2(793,-1570),Vector2(602,-1810),Vector2(160,-1890),Vector2(-443,-1835),Vector2(-740,-1620)])
+		polygon(h,contour,Color("2b5145").lerp(Color("4a6364"),i/4.))
+	polygon(h,[Vector2(1017,-768),Vector2(1032,-1120),Vector2(1200,-1210),Vector2(1320,-1163),Vector2(1584,-1250),Vector2(1835,-1190),Vector2(1894,-768)],Color("385847"))
+	var island=[]
+	for i in 44:
+		var d=Vector2.from_angle(i*TAU/44.)
+		island.append(Vector2(600,370)+d*Vector2(213,103))
+	polygon(h,island,Color("887651"))
+	h.draw_rect(Rect2(mid+Vector2(447,348)*zoom,Vector2(306,44)*zoom),Color("3c5262"))
+	if zoom<.252:return
+	for center in g.art.urban.scatter:
+		var p=mid+center*zoom
+		if area.has_point(p):h.draw_circle(p,4.*zoom,Color("46765a"))
+	for plan in g.art.urban.lots:
+		var pos=mid+plan[0]*zoom
+		if not area.grow(23*zoom).has_point(pos):continue
+		var tint=Color("426073").lerp(Color("92a6ac"),minf(1.,plan[4]/80.))
+		if plan[3]==6:
+			h.draw_circle(pos,13.*zoom,tint)
+			h.draw_circle(pos,8.*zoom,Color("324456"))
+		elif plan[3]==8:
+			for sz in [Vector2(22,12),Vector2(12,26)]:h.draw_rect(Rect2(pos-sz*zoom*.5,sz*zoom),Color("bbac82"))
+		else:
+			var corners=[]
+			for v in [Vector2(-1,-1),Vector2(1,-1),Vector2(1,1),Vector2(-1,1)]:
+				corners.append(plan[0]+(v*plan[1]*.5).rotated(-plan[2]))
+			polygon(h,corners,Color("846759") if plan[3] in [1,7] else tint)
+			if zoom>.98:
+				var u=Vector2.RIGHT.rotated(-plan[2])*plan[1].x*zoom*.34
+				h.draw_line(pos-u,pos+u,Color("293f52"),maxf(1.,zoom*1.8))

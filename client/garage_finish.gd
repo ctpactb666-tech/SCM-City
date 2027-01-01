@@ -1,7 +1,7 @@
 extends RefCounted
 
 # Only the preview and the player's fleet can own a paint override.
-const STOCK={0:"be1622",1:"c77722",2:"00899c",6:"245d83",7:"b89c6b",10:"cf1b12"}
+const STOCK={0:"be1622",1:"c77722",2:"00899c"}
 const COLORS=["","e1e6e9","242735","1f56ac","176552","861c40","e27c16"]
 const NAMES=["Заводской","Жемчуг","Графит","Кобальт","Изумруд","Вишня","Янтарь"]
 var chosen={}
@@ -12,21 +12,16 @@ func shade(k,id):
 	return Color(STOCK[k] if id==0 else COLORS[id])
 func apply(car,k,id):
 	var tint=shade(k,id)
-	if k>=6:
-		var shell=car.get_node("Shell")
-		if not car.has_meta("finish"):shell.material_override=shell.material_override.duplicate()
-		shell.material_override.set_shader_parameter("lacquer",tint)
-	else:
-		if not car.has_meta("finish"):
-			var local
-			for mesh in car.find_children("*","MeshInstance3D",true,false):
-				for j in mesh.mesh.get_surface_count():
-					var mat=mesh.mesh.surface_get_material(j)
-					if not mat or mat.resource_name!="paint":continue
-					if not local:local=mesh.get_surface_override_material(j).duplicate()
-					mesh.set_surface_override_material(j,local)
-			car.set_meta("coat",local)
-		car.get_meta("coat").set_shader_parameter("tint",tint)
+	if not car.has_meta("finish"):
+		var local
+		for mesh in car.find_children("*","MeshInstance3D",true,false):
+			for j in mesh.mesh.get_surface_count():
+				var mat=mesh.mesh.surface_get_material(j)
+				if not mat or mat.resource_name!="paint":continue
+				if not local:local=mesh.get_surface_override_material(j).duplicate()
+				mesh.set_surface_override_material(j,local)
+		car.set_meta("coat",local)
+	car.get_meta("coat").set_shader_parameter("tint",tint)
 	car.set_meta("finish",id)
 func record(g):
 	var colors=[]

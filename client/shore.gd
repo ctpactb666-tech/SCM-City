@@ -304,6 +304,7 @@ func elevation(p):
 	if p.y>19.:return -.104*(p.y-19.)
 	return 0.
 func raised(p):
+	if g.art.urban.region(p):return false
 	return p.y>=-766 and p.y<100 and g.on_land(p.x) and (p.y>8.5 or (absf(p.x-snappedf(p.x,96))>8.5 and absf(p.y-snappedf(p.y,96))>8.5))
 func lane(p):
 	if p.y>=0:

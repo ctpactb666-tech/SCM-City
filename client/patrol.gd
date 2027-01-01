@@ -83,6 +83,8 @@ func crowd(dt):
 		p.panic=maxf(0,p.panic-dt)
 		var walk=p.pace*(2.76 if p.panic>0 else 1.)
 		p.point.x+=dt*walk*p.dir
+		if i>=28 and i%6 in [2,3,4,5] and i%4!=0:
+			p.point.y=g.art.urban.east(p.point.x,i%6).y-10.2
 		if absf(p.point.x-p.home)>435:p.dir*=-1
 		w.position=g.ground(p.point,.119)
 		w.visible=p.point.distance_squared_to(g.pos)<89*89 and not g.inside

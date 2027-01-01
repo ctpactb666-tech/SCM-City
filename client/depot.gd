@@ -273,7 +273,7 @@ func tick(dt):
 		model.position.y=lerpf(lift,-.39,smoothstep(16.,28.,g.pos.y))
 	else:
 		var prev=g.pos
-		g.v=11 if water else 7
+		g.v=11 if water else 1
 		if water:g.shore.sail(move)
 		else:
 			g.shore.roll(move,dt)

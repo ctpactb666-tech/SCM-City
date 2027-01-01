@@ -1,5 +1,5 @@
 extends Node3D
-const TITLES=["Arden S","Terra 4×4","Veloce GT","Лодка Rio","Катер Jet","Яхта Sol","Atlas EV","Ridge 90","Стрела","Риф","Nova R","Вихрь X2","Лагуна 9","Аврора 17"]
+const TITLES=["Arden S","Terra 4×4","Veloce GT","Лодка Rio","Катер Jet","Яхта Sol","","","Стрела","Риф","","Вихрь X2","Лагуна 9","Аврора 17"]
 const COST=[0,3600,8400,0,6500,15000,5600,4700,11200,4100,13400,2900,7800,22500]
 const SPEED=[32.,29.,48.,23.,39.,26.,35.,27.,52.,31.,62.,38.,41.,29.]
 const LAND=[Vector2(96,0),Vector2(192,-96),Vector2(0,-192),Vector2(-192,-96),Vector2(-96,0),Vector2.ZERO]
@@ -72,7 +72,6 @@ const EMPTY_KIT=[0,0,0,0,0,0,0,0,0,0]
 var kit=EMPTY_KIT.duplicate()
 var engine=AudioStreamPlayer.new()
 var muted=false
-var driving_time=0.
 var wheel
 var slip=0.
 var park
@@ -146,6 +145,9 @@ func _ready():
 	player=art.person()
 	add_child(player)
 	for k in TITLES.size():
+		if k in RETIRED:
+			fleet.append(null)
+			continue
 		var obj=art.vehicle(k)
 		if is_boat(k):preload("res://boarding.gd").fit(art,obj,k)
 		add_child(obj)
@@ -166,7 +168,7 @@ func _ready():
 		var c=art.vehicle(CARS[i%CARS.size()],true)
 		add_child(c)
 		traffic.append(c)
-		if i%CARS.size()<3:preload("res://detailing.gd").prepare(c,fleet[CARS[i%CARS.size()]])
+		preload("res://detailing.gd").prepare(c,fleet[CARS[i%CARS.size()]])
 		var road=i%7
 		var sense=1 if i%2==0 else -1
 		var p=Vector2(fposmod(i*173+43,895)-447,-96*road+sense*5.6)
@@ -348,17 +350,20 @@ func restore():
 	pos=cfg.get_value("city","pos",Vector2.ZERO)
 	facing=cfg.get_value("city","facing",1.405)
 	yaw=cfg.get_value("city","yaw",facing)
-	own=cfg.get_value("city","own",[0,3])
+	own=cfg.get_value("city","own",[0,3]).duplicate()
+	var refund=retire(own)
 	finish.restore(self,cfg)
 	if blue.chosen not in own:blue.chosen=3
-	cash=cfg.get_value("city","cash",5000)
+	cash=cfg.get_value("city","cash",5000)+refund
 	step=cfg.get_value("city","step",[0,0])
 	laps=cfg.get_value("city","laps",[0,0])
 	last_car=cfg.get_value("city","last_car",0)
+	if last_car not in CARS or last_car not in own:last_car=0
 	hp=cfg.get_value("city","hp",100)
 	parked=-1
 	v=-1
-	set_vehicle(cfg.get_value("city","v",-1))
+	var previous=cfg.get_value("city","v",-1)
+	set_vehicle(last_car if previous in RETIRED else previous)
 	flight.resume_pad(cfg)
 	phone.load_state(cfg)
 	bays.restore(cfg.get_value("city","slots",{}))
@@ -371,6 +376,7 @@ func restore():
 	yaw=cfg.get_value("city","yaw",facing)
 	hp_list.fill(3)
 	cooldown.fill(0.)
+	if refund:note("Возврат за снятые с продажи авто   +%d E"%refund)
 func _exit_tree():
 	if radio:radio.stop()
 func _notification(what):
@@ -398,6 +404,7 @@ func _notification(what):
 		hud.panel(("resume" if club.active or blue.sea.active else "menu") if hud.page=="" else "")
 
 func set_vehicle(k):
+	if k in RETIRED:return
 	cabin.leave(self)
 	if park:park.work=0.
 	slip=0.
@@ -414,8 +421,6 @@ func set_vehicle(k):
 	jump=0.
 	if v in CARS:
 		preload("res://detailing.gd").lamps(fleet[v],false,false,night)
-		fleet[v].set_meta("speed_mps",0.)
-		fleet[v].set_meta("dive",0.)
 	if v>=0 and not is_boat(v) and k<0 and not online:
 		parked=v
 		var old=v
@@ -442,11 +447,13 @@ func set_vehicle(k):
 			fleet[v].add_child(skipper)
 			blue.board()
 	if v>=0 and not is_boat(v):last_car=v
-	for i in TITLES.size():fleet[i].visible=i==v or i==parked
+	for i in fleet.size():
+		if fleet[i]:fleet[i].visible=i==v or i==parked
 	player.visible=v<0
 	yaw=facing
 	pitch=.105 if v<0 else (.26 if is_boat(v) else .138)
 func ride(k):
+	if k in RETIRED:return
 	if shore.swimming or shore.push>0:return
 	if k<0 and is_boat(v) and not online:
 		shore.leave()
@@ -505,6 +512,14 @@ func ride(k):
 			facing=PI*.5 if pos.x<1448 else -PI*.5
 		elif pos.y>ridge.ROAD:pos.x=ridge.RAMP
 	if k>=0 and not is_boat(k) and (v<0 or is_boat(v)) and flight.metric(pos)>1. and pos.y>=-766:
+		if art.urban.region(pos):
+			var projection=atlas.project(pos)
+			pos=projection[0]
+			var delta_road=projection[1][1]-projection[1][0]
+			facing=atan2(delta_road.x,-delta_road.y)
+			set_vehicle(k)
+			save_game()
+			return
 		var line=pos.snapped(Vector2(96,96))
 		if absf(pos.y-line.y)<absf(pos.x-line.x) or pos.y>9:
 			pos.y=clampf(line.y,-761,6)
@@ -541,15 +556,20 @@ func legal(p):
 	if is_boat(v) and not online and not shore.allowed(p):return false
 	if not is_boat(v) and p.y>200:return flight.metric(p)<(.985 if v<0 else .955)
 	if not online and p.y< -766 and not is_boat(v) and ridge.valid(p,v<0):return true
-	if not is_boat(v) and p.y< -766:return p.y>=-872 and (absf(p.x+288)<20 or absf(p.x-1536)<20)
+	if not is_boat(v) and p.y< -766:
+		if p.y>=-777 and minf(absf(p.x),absf(p.x-1440.))<=480.:return true
+		return p.y>=-872 and (absf(p.x+288)<20 or absf(p.x-1536)<20)
 	if v<0 and blue.on_pier(p):return true
 	if is_boat(v) and absf(p.x+58)<4.4 and p.y<38:return false
 	if is_boat(v) and absf(p.x-119)<(15 if v in [5,13] else 11) and absf(p.y-45)<(15 if v in [5,13] else 11):return false
 	if is_boat(v) and online:return flight.metric(p)>=1.056 and p.y>=(32 if v in [5,13] else 28)
 	if is_boat(v):return max(abs(p.x),abs(p.y))<999990.
-	if 477.5<=p.x and p.x<=962.5:
+	if 477.5<=p.x and p.x<=962.5 and p.y>=-766. and minf(absf(p.y+96.),absf(p.y+576.))<7.6:return true
+	if 480.<p.x and p.x<960. and p.y>=-766.:
 		var half=8.95 if v<0 else 7.6
 		return absf(p.y+96)<half or absf(p.y+576)<half
+	if art.urban.region(p):
+		return art.urban.clear(p,.44 if v<0 else 1.18)
 	if v<0:
 		if park and park.index(p)>=0:return park.clear(p)
 		var tile=Vector2(fposmod(p.x,96),fposmod(p.y,96))
@@ -558,10 +578,10 @@ func legal(p):
 		if p.y<0:
 			for j in [14,37,61,82]:
 				if tile.distance_to(Vector2(j,85))<.6 or tile.distance_to(Vector2(j,11))<.55 or tile.distance_to(Vector2(11,j))<.55 or tile.distance_to(Vector2(85,j))<.55:return false
-	if not online and v in CARS:return on_land(p.x) and shore.lane(p)
+	if not online and v in CARS:return (on_land(p.x) or (p.y<0 and minf(absf(p.x),absf(p.x-1440.))<=480.)) and shore.lane(p)
 	if v<0 and on_land(p.x) and (0<=p.y and p.y<=18 or p.y>18 and p.y<=29. and shore.strip(p.x)):return true
 	var margin=16. if v<0 else 8.5
-	return on_land(p.x) and p.y>=-766 and p.y<=(18 if v<0 else 8.5) and (abs(p.x-snappedf(p.x,96))<=margin or abs(p.y-snappedf(p.y,96))<=margin)
+	return (on_land(p.x) or (p.y<0 and minf(absf(p.x),absf(p.x-1440.))<=480.)) and p.y>=-766 and p.y<=(18 if v<0 else 8.5) and (abs(p.x-snappedf(p.x,96))<=margin or abs(p.y-snappedf(p.y,96))<=margin)
 func clear_path(a,b):
 	for i in 30:
 		if not legal(a.lerp(b,float(i)/30)):return false
@@ -603,6 +623,14 @@ func drive(dt,stick):
 			beach_drag=smoothstep(19.,25.,pos.y)
 			top=lerpf(minf(14.,top),3.7,beach_drag)
 			accel=lerpf(accel,3.,beach_drag)
+		if v in CARS and not online:
+			var rough=art.urban.region(pos) and art.urban.clearance(pos)>1.8
+			if pos.y< -777. and pos.x<900. and absf(pos.x+288.)>24.:
+				rough=ridge.north.sample(pos).w>116. and not ridge.north.apron(pos) and ridge.north.lot_at(pos)<0
+			if ridge.meadow(pos):rough=true
+			if rough:
+				top=minf(top,16. if v==1 else 11.)
+				accel*=.57
 		if hud.brake:gas=0. if v in CARS and controls.value[4]==2 else -1.
 		if gas*speed<0:accel*=2.6
 		var target_speed=top*gas*(lerpf(.32,.68,beach_drag) if gas<0 else 1.)
@@ -715,7 +743,6 @@ func animate(dt):
 		player.position=ground(pos,(.295 if house>=0 else .11 if inside or pos.y>8 or (absf(pos.x-snappedf(pos.x,96))>8 and absf(pos.y-snappedf(pos.y,96))>8) else .013)+jump)
 		player.position.y+=doors.height()
 		if not inside and doors.nearby(pos)>=0:player.position.y+=.16
-		driving_time+=dt*maxf(0,speed)*1.95
 		if not inside and house<0:player.position.y+=shore.elevation(pos)+(0. if shore.swimming else art.road_height(pos))
 		pose(player,facing,0. if shore.afloat() else speed,shot>-.24 or aiming,dt)
 		shore.frame(dt)
@@ -729,20 +756,14 @@ func animate(dt):
 			preload("res://detailing.gd").lamps(fleet[v],braking and speed>-.25,speed<-.25,night)
 			var load_ratio=clampf(absf(speed)/24.,0.,1.)
 			fleet[v].rotation.z=-.064*rudder*load_ratio
-			var last=fleet[v].get_meta("speed_mps",speed)
-			fleet[v].set_meta("speed_mps",speed)
-			var tilt=lerpf(fleet[v].get_meta("dive",0.),clampf((speed-last)*.003/maxf(.001,dt),-.052,.032),1.-exp(-dt*7.))
-			fleet[v].set_meta("dive",tilt)
-			fleet[v].rotation.x=.009*sin(driving_time*1.35)*load_ratio+tilt
 			shore.suspension(fleet[v])
 			fleet[v].position.y+=art.road_height(pos)
 			fleet[v].rotation.x+=art.incline(pos,forward(facing))
 			if pos.y< -766:
 				var edge=forward(facing)
-				fleet[v].rotation.x+=atan((ridge.level(pos+edge)-ridge.level(pos-edge))*.5)
+				fleet[v].rotation.x+=atan((ridge.level(pos+edge*1.65)-ridge.level(pos-edge*1.65))/3.3)
 				var right=Vector2(-edge.y,edge.x)
-				fleet[v].rotation.z+=atan((ridge.level(pos+right)-ridge.level(pos-right))*.5)
-			driving_time+=absf(speed)*dt
+				fleet[v].rotation.z+=atan((ridge.level(pos+right*1.3)-ridge.level(pos-right*1.3))/2.6)
 		if is_boat(v):
 			if fleet[v].has_meta("screw"):fleet[v].get_meta("screw").rotate_z(dt*(1.9+speed*2.7))
 			fleet[v].rotation.z=-rudder*clampf(speed*.006,-.08,.21)
@@ -795,19 +816,23 @@ func street_tick(dt):
 		var point=traffic_points[i]
 		var along=Vector2.DOWN*walk_dir if vertical_street else Vector2.RIGHT*walk_dir
 		var stop=fposmod(-point.dot(along),96.)
-		var red=not (point.x>480 and point.x<960) and fposmod(clock+(12. if vertical_street else 0.),24.)>=9.
+		var red=not art.urban.region(point) and not (point.x>480 and point.x<960) and fposmod(clock+(12. if vertical_street else 0.),24.)>=9.
 		var meters=dt*(8+i%4)
 		if red and stop>=13:meters=minf(meters,maxf(0.,stop-13.))
 		var ahead=point+along*meters
 		if vertical_street:
-			if ahead.y>0:ahead.y=-751
-			if ahead.y< -752:ahead.y=-1
+			if ahead.y>0:ahead.y=-573
+			if ahead.y< -575:ahead.y=-1
 		elif i in [28,29,30,31]:
 			if ahead.x>1912:ahead.x=-469
 			if ahead.x< -471:ahead.x=1910
 		elif i>=28:
 			if absf(ahead.x-1440)>464:ahead.x=1440-463*walk_dir
 		elif absf(ahead.x)>464:ahead.x=-463*walk_dir
+		if i>=32 and i%7 in [3,4,5]:
+			var dir=art.urban.tangent(ahead.x,i%7)
+			ahead.y=art.urban.east(ahead.x,i%7).y+walk_dir*4.2
+			along=dir*walk_dir
 		var blocked=ahead.distance_to(pos)<(5. if v>=0 else 3.) and ahead.distance_squared_to(pos)<point.distance_squared_to(pos)
 		if not streets.clear(ahead,true) and streets.clear(point,true):blocked=true
 		if parked>=0 and ahead.distance_squared_to(phone.point())<20. and ahead.distance_squared_to(phone.point())<point.distance_squared_to(phone.point()):blocked=true
@@ -905,13 +930,18 @@ func update_camera(dt):
 			dist=dist*maxi(1,i-1)/12.
 			offset=-view*dist
 			break
+		var eye_xz=Vector2(check.x,check.z)
+		if art.urban.region(eye_xz):
+			if art.urban.clear(eye_xz,.17):continue
+			offset*=maxf(.08,float(i-1)/12)
+			break
 		if abs(check.x-snappedf(check.x,96))>16.9 and abs(check.z-snappedf(check.z,96))>16.9 and check.z<0 and check.z>-768 and on_land(check.x):
 			offset*=maxf(.08,float(i-1)/12)
 			break
 	cam.position=focus+offset
 	cam.position.y=maxf(.55,cam.position.y)
 	var eye_pt=Vector2(cam.position.x,cam.position.z)
-	if not inside and eye_pt.y< -766 and eye_pt.x<900 and not is_boat(v):
+	if not inside and eye_pt.y< -766 and not is_boat(v):
 		cam.position.y=maxf(cam.position.y,ridge.level(eye_pt)+1.09)
 	if shore.swimming or is_boat(v):shore.limit_camera(focus)
 	elif art.road_height(eye_pt)>0:cam.position.y=maxf(cam.position.y,art.road_height(eye_pt)+1.4)
@@ -1083,7 +1113,7 @@ func network():
 					var to=Vector2(p.x,p.z)
 					if not peers.has(p.id) or peers[p.id].v!=p.v:
 						if peers.has(p.id):peers[p.id].node.queue_free()
-						var other=art.person(1) if p.v<0 else art.vehicle(int(p.v))
+						var other=art.person(1) if p.v<0 or int(p.v) in RETIRED else art.vehicle(int(p.v))
 						add_child(other)
 						other.position=ground(to)
 						var tag=Label3D.new()
@@ -1636,11 +1666,13 @@ func read_profile(code):
 		if not data[20]:return []
 	else:data.append(Arsenal.initial(data[9]))
 	if data.size()==22:
-		if not data[21] is Array or data[21].size()!=CARS.size():return []
+		if not data[21] is Array or data[21].size() not in [3,6]:return []
+		data[21]=data[21].slice(0,CARS.size())
 		for j in CARS.size():
 			if not profile_number(data[21][j],finish.COLORS.size()-1):return []
 			data[21][j]=int(data[21][j]) if CARS[j] in data[1] else 0
-	else:data.append([0,0,0,0,0,0])
+	else:data.append([0,0,0])
+	data[0]+=retire(data[1])
 	return data
 
 func unique_count(a):
@@ -1903,14 +1935,14 @@ func wheel_camera():
 		cam.look_at(cam.position+ray)
 
 func roll(car,meters,r,steer=0.):
-	var travel=car.get_meta("roll",0.)+meters
-	car.set_meta("roll",travel)
 	for wheel in car.get_meta("wheels"):
-		if not wheel.has_meta("neutral"):wheel.set_meta("neutral",wheel.position)
-		var base=wheel.get_meta("neutral")
+		var base=wheel.position
 		var turn=-steer*(.46+.05*signf(base.x*steer)) if base.z<0. else 0.
-		wheel.basis=Basis(Vector3.UP,turn)*Basis(Vector3.RIGHT,-travel/r)
-		wheel.position.y=base.y+.019*sin((travel-base.z)*1.46+base.x)*minf(1.,absf(meters)*7.)
+		var yaw_axis=Basis(Vector3.UP,turn)
+		var phase=fposmod(wheel.get_meta("spin",0.)-meters/wheel.get_meta("radius",r),TAU)
+		wheel.set_meta("spin",phase)
+		wheel.basis=yaw_axis*Basis(Vector3.RIGHT,phase)
+		if wheel.has_meta("caliper"):wheel.get_meta("caliper").basis=yaw_axis
 
 const STORES=["Автосалон","Лодочный салон","Одежда","Оружейный","Снаряжение","Рыболовный"]
 const DOORS=[ENTRY,Vector2(-76,16),Vector2(-32,-15),Vector2(128,-111),Vector2(-160,-111),Vector2(-104,16)]
@@ -2007,7 +2039,16 @@ func service(key):
 		else:note("Недостаточно средств")
 	save_game()
 
-const CARS=[0,1,2,6,7,10]
+# Keep tombstones so older boat, fuel and save indices remain stable.
+const CARS=[0,1,2]
+const RETIRED=[6,7,10]
+func retire(owned):
+	var refund=0
+	for k in RETIRED:
+		if k in owned:
+			refund+=COST[k]
+			while k in owned:owned.erase(k)
+	return refund
 const BOATS=[3,4,5,8,9,12,13,11]
 const LISTS=[CARS,BOATS,[0,1,2,3],[0,1,2]]
 const FULL=[100.,100.,100.,100.,100.,100.,100.,100.,100.,100.,100.,100.,100.,100.]

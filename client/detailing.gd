@@ -98,9 +98,6 @@ static func lamps(car,brake,reverse,night):
 static func livery(a,car,k):
 	var fit=FIT[k]
 	for q in car.find_children("*","MeshInstance3D",true,false):
-		if q.material_override is ShaderMaterial and q.material_override.shader==a.cache.get("enamel").shader:
-			q.material_override=q.material_override.duplicate()
-			q.material_override.set_shader_parameter("service",true)
 		for j in q.mesh.get_surface_count():
 			var m=q.mesh.surface_get_material(j)
 			if m and m.resource_name=="paint":

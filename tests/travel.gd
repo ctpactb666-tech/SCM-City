@@ -92,7 +92,10 @@ func run():
 	g.change_hero()
 	g.hud.panel("")
 	g.cash=100000
-	for k in [6,7,10,8,9,11,12,13]:
+	for k in [6,7,10]:
+		g.ride(k)
+		assert(k not in g.own and g.cash==100000)
+	for k in [8,9,11,12,13]:
 		g.home()
 		g.ride(k)
 		assert(g.v==k and g.legal(g.pos))
@@ -101,5 +104,66 @@ func run():
 	assert(saved[14]==1 and saved[15]==[0,1] and saved[16]==1 and 9 in saved[1])
 	var scenarios=load("res://../tests/addresses.gd").new()
 	scenarios.run(g)
+	test_driving(g)
 	print("TRAVEL_OK")
 	quit()
+func test_driving(g):
+	g.home()
+	var sample_old=g.read_profile(g.profile_code())
+	var before=sample_old[0]
+	sample_old[1].append_array([6,7,10])
+	sample_old[21].append_array([3,5,4])
+	var converted=g.read_profile("SCM1-"+Marshalls.utf8_to_base64(JSON.stringify(sample_old)))
+	assert(converted[0]==before+23700 and converted[21].size()==3)
+	assert(g.retire(converted[1])==0)
+	g.testing_save=true
+	var cfg=ConfigFile.new()
+	cfg.set_value("city","own",[0,3,6,7,10])
+	cfg.set_value("city","v",7)
+	cfg.set_value("city","last_car",7)
+	cfg.set_value("city","cash",1000)
+	cfg.set_value("city","pos",Vector2(12.,3.))
+	cfg.save(g.progress_file())
+	for j in 2:
+		g.restore()
+		assert(g.cash==24700 and g.last_car==0 and g.v==0 and g.own==[0,3])
+		g.save_game()
+	g.testing_save=false
+	g.restore()
+	assert(g.CARS==[0,1,2])
+	for k in g.CARS:
+		g.set_vehicle(k)
+		g.rudder=0.
+		g.speed=18.
+		var car=g.fleet[k]
+		var hubs=car.get_meta("wheels")
+		var points=[]
+		for hub in hubs:points.append(hub.position)
+		for j in 72:
+			g.pos=Vector2(12.+j*.6,3.)
+			g.animate(1./30.)
+			assert(absf(car.rotation.x)<.0001 and absf(car.rotation.z)<.0001)
+			for i in hubs.size():
+				var cal=hubs[i].get_meta("caliper")
+				assert(hubs[i].position==points[i] and cal.position==points[i] and cal.basis.is_equal_approx(Basis.IDENTITY))
+	g.set_vehicle(1)
+	for x in [0.,1100.]:
+		g.pos=Vector2(x,-761)
+		for n in 72:g.shore.roll(Vector2.UP*.5,.04)
+		assert(g.pos.y< -796 and g.ground(g.pos).y>0.)
+		for n in 72:g.shore.roll(Vector2.DOWN*.5,.04)
+		assert(g.pos.y> -762.)
+	var graph=g.atlas.graph
+	var origin=graph.get_closest_point(Vector2.ZERO)
+	var bad=0
+	for s in g.art.urban.roads:
+		if not g.legal(s[0]):
+			print("UNREACHABLE ",s[0])
+			bad+=1
+	assert(bad==0)
+	for x in [1170.,1380.,1692.]:
+		for row in [3,4,5]:
+			var p=g.art.urban.east(x,row)
+			var road_node=graph.get_closest_point(p)
+			assert(graph.get_point_position(road_node).distance_to(p)<.1 and graph.get_id_path(origin,road_node).size()>2)
+	print("DRIVETRAIN_AND_HILLS_OK ",g.art.urban.roads.size())

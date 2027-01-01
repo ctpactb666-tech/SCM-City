@@ -15,6 +15,11 @@ func place(p):
 		if absf(p.y+96)<14.:return "Южный мост"
 		if absf(p.y+576)<14.:return "Северный мост"
 		return "Пролив"
+	if p.y< -597.:return "Лесной тракт" if p.x<720 else "Кедровая дуга"
+	if p.x>=960. and p.y< -210.:
+		for row in [3,4,5]:
+			if absf(p.y-g.art.urban.east(p.x,row).y)<12.:return ACROSS[1][row]
+		return "Предгорная дорога"
 	var district=int(p.x>=960.)
 	var x=p.x-1440.*district
 	if absf(p.y-snappedf(p.y,96.))<=absf(x-snappedf(x,96.)):

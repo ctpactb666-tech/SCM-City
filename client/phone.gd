@@ -115,6 +115,7 @@ func clear_slot(p,az):
 func candidate_slots():
 	var slots=[]
 	var p=g.pos
+	if g.art.urban.region(p):return g.art.urban.park_slots(p)
 	if g.flight.metric(p)<1.:
 		# The beach has a dedicated clear strip inland of the cabanas.
 		for dx in [0.,6.,-6.,12.,-12.]:

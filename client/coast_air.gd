@@ -55,6 +55,7 @@ func set_season():
 	trees.visible=season==0
 	snow.set_shader_parameter("season",season)
 	g.ridge.north.surface.set_shader_parameter("season",season)
+	for peak in g.get_tree().get_nodes_in_group("summits"):peak.material_override.set_shader_parameter("season",season)
 	if alps.get_child_count():
 		for n in alps.get_children():n.queue_free()
 		cloud.clear()

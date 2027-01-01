@@ -228,7 +228,7 @@ func run():
 			g.speed=g.SPEED[car]*j/120.
 			g.powertrain.tick(car,.033)
 		assert(g.powertrain.running)
-		if car!=6:assert(g.powertrain.gear>=4)
+		assert(g.powertrain.gear>=4)
 	g.home()
 	assert(not g.powertrain.running)
 	h.trigger("homes")
@@ -287,14 +287,12 @@ func run():
 	for k in g.CARS:
 		g.set_vehicle(k)
 		assert(g.fleet[k].get_meta("wheels").size()==4)
-		if k in [6,7,10]:
-			var car=g.fleet[k]
-			assert(car.get_node("Shell").mesh.get_aabb().size.z>4.)
-			for hub in car.get_meta("wheels"):
-				assert(absf(hub.position.y+hub.mesh.get_aabb().position.y)<.025)
-			preload("res://detailing.gd").lamps(car,true,true,true)
-			assert(car.get_node("BrakeLED").visible and car.get_node("RunningLights").visible and car.get_node("Reverse").visible)
-			preload("res://detailing.gd").lamps(car,false,false,false)
+		for j in 40:
+			g.roll(g.fleet[k],.26,g.art.RADIUS[k],.45)
+			for hub in g.fleet[k].get_meta("wheels"):
+				var caliper=hub.get_meta("caliper")
+				assert(caliper.position==hub.position and caliper.basis.y.is_equal_approx(Vector3.UP))
+				assert(absf(hub.position.y-hub.get_meta("radius"))<.0001)
 		g.pos=Vector2(24,-7.95)
 		g.facing=0.
 		g.speed=1.5
@@ -344,7 +342,7 @@ func run():
 		for i in 90:g.drive(.05,Vector2.UP)
 		assert(not g.shore.swimming and g.flight.metric(g.pos)<.96)
 	g.home()
-	g.set_vehicle(6)
+	g.set_vehicle(1)
 	h.panel("")
 	g.controls.value[4]=0
 	h.press(0,h.joystick()+Vector2.UP*96,true)
@@ -802,8 +800,14 @@ func check_cars(g,h):
 		assert(g.finish.zoom and g.cam.fov==28.)
 	h.panel("")
 	var copy=g.read_profile(g.profile_code())
-	assert(copy[21]==[1,2,3,4,5,6])
-	assert(g.read_profile("SCM1-"+Marshalls.utf8_to_base64(JSON.stringify(copy.slice(0,21))))[21]==[0,0,0,0,0,0])
+	assert(copy[21]==[1,2,3])
+	var legacy=copy.duplicate(true)
+	legacy[21].append_array([4,5,6])
+	legacy[1].append_array([6,7,10])
+	var upgraded=g.read_profile("SCM1-"+Marshalls.utf8_to_base64(JSON.stringify(legacy)))
+	assert(upgraded[21]==copy[21] and upgraded[1]==copy[1] and upgraded[0]==copy[0]+23700)
+	for old in g.RETIRED:assert(g.fleet[old]==null and old not in g.CARS)
+	assert(g.read_profile("SCM1-"+Marshalls.utf8_to_base64(JSON.stringify(copy.slice(0,21))))[21]==[0,0,0])
 	for k in g.CARS:
 		g.set_vehicle(k)
 		var prev=g.cam.fov

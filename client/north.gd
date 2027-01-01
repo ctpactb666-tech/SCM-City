@@ -35,6 +35,12 @@ func _init(game):
 	var pines=file.get_buffer(4*file.get_32()).to_vector3_array()
 	field=file.get_buffer(4*file.get_32()).to_float32_array()
 	file.close()
+	# The road at z=-768 used to intersect the first terrain triangles.
+	# Let the verge rise only beyond the white edge marking.
+	for row in 5:
+		for col in W:
+			var idx=row*W+col
+			field[idx]=lerpf(-.37,field[idx],smoothstep(2.,4.,row))
 	surface.shader=preload("res://north.gdshader")
 	terrain()
 	forest(pines)
@@ -70,8 +76,11 @@ func raw(p):
 	var x=clampf((p.x+780.)/6.,0.,W-1.001)
 	var z=clampf((-p.y-766.)/6.,0.,H-1.001)
 	var k=int(z)*W+int(x)
-	var t=x-int(x)
-	return lerpf(lerpf(field[k],field[k+1],t),lerpf(field[k+W],field[k+W+1],t),z-int(z))
+	var u=x-int(x)
+	var v=z-int(z)
+	# Interpolate on the same triangles as terrain(), not a bilinear surface.
+	if u+v<=1.:return field[k]+u*(field[k+1]-field[k])+v*(field[k+W]-field[k])
+	return field[k+W+1]+(1.-u)*(field[k+W]-field[k+W+1])+(1.-v)*(field[k+1]-field[k+W+1])
 func center(i):
 	return Vector2(g.PLOTS[i],Z[i-FIRST]-25.)
 func bay(i):
@@ -84,7 +93,7 @@ func lot_at(p):
 func apron(p):
 	return absf(p.x-PAD.x)<=31. and p.y>=PAD.y-28. and p.y<=PAD.y+28. or (absf(p.x-PAD.x)<9.4 and p.y>PAD.y and p.y< -1603.)
 func valid(p,foot):
-	if p.y>=-766. or p.x>900 or p.y< -1730:return false
+	if p.y>=-766. or p.x>900 or p.y< -2176:return false
 	if apron(p):return true
 	if p.x>=571 and p.x<749 and p.y> -875 and p.y< -832:return true
 	var lot=lot_at(p)
@@ -93,7 +102,16 @@ func valid(p,foot):
 		for j in Z.size():
 			var q=p-center(j+FIRST)
 			if absf(q.x)<2. and q.y>13. and q.y<19:return true
-	return sample(p).w<(105. if foot else 68.)
+	if sample(p).w<(105. if foot else 68.):return true
+	if p.y>=-779. and absf(p.x)<479.:return true
+	if p.x< -776 or p.x>896 or p.y> -778. or (p.x>474 and p.y> -880):return false
+	for j in Z.size():
+		var q=(p-center(j+FIRST)).abs()
+		if q.x<24 and q.y<20:return false
+	if raw(p)<-1. or not a.urban.clear(p,.44 if foot else 1.18):return false
+	var dx=raw(p+Vector2.RIGHT*2.)-raw(p-Vector2.RIGHT*2.)
+	var dz=raw(p+Vector2.DOWN*2.)-raw(p-Vector2.DOWN*2.)
+	return Vector2(dx,dz).length()<(3.7 if foot else 2.85)
 func level(p):
 	if p.y>=-766. or p.x>916. or p.x< -775. or p.y< -2180.:return 0.
 	if absf(p.x+288.)<=26 and p.y>=-894:return 0.
@@ -102,10 +120,13 @@ func level(p):
 	for j in Z.size():
 		if absf(p.x-g.PLOTS[j+FIRST])<=29 and absf(p.y-Z[j]+21.)<27.:return HEIGHTS[j]
 	var r=sample(p)
-	return r.y if r.w<=118. else raw(p)
+	var soil=raw(p)
+	if p.y> -790. and absf(p.x)<479.:soil=lerpf(0.,soil,smoothstep(778.,790.,-p.y))
+	if r.w>400.:return soil
+	return lerpf(r.y,soil,smoothstep(10.9,19.5,sqrt(r.w)))
 func slope(p,az):
 	var d=g.forward(az)
-	return atan((level(p+d)-level(p-d))*.5)
+	return atan((level(p+d*1.65)-level(p-d*1.65))/3.3)
 func slots(p):
 	if apron(p) and p.y< -1624.:
 		return [[Vector2(64,-1644),PI],[Vector2(19,-1644),PI],[Vector2(62,-1660),0.]]
@@ -168,6 +189,7 @@ func forest(centers):
 	pine.hide()
 	var groups={}
 	for p in centers:
+		if p.z< -804.:a.urban.index_at(a.urban.cells,Vector2(p.x,p.z),[Vector2(p.x,p.z),.22])
 		var key=Vector2i(floori(p.x/190),floori(p.z/190))
 		if not groups.has(key):groups[key]=[]
 		groups[key].append(p)
@@ -211,7 +233,7 @@ func pave(line):
 			for k in [0,9]:
 				var s=-1. if k==0 else 1.
 				a.quad(last[k],row[k],row[k]-Vector3.UP*2.3,last[k]-Vector3.UP*2.3,ROCK,right*s)
-				if opening(p) or i<4 or i>line.size()-4:continue
+				if opening(p) or (i/40)%4==0 or i<4 or i>line.size()-4:continue
 				var post=row[k]+Vector3.UP*.78
 				a.quad(row[k]+Vector3.UP*.58,post,last[k]+Vector3.UP*.78,last[k]+Vector3.UP*.58,RAIL,-right*s)
 				if i%2==0:

@@ -447,10 +447,12 @@ func radar(full):
 		var land=Rect2(mid+Vector2(shift-480,-768)*scale_m,Vector2(960,787)*scale_m).intersection(area)
 		if land.has_area():
 			draw_rect(land,Color("27415a" if shift==0 else "25504f"))
-			for i in range(-8,6):
-				var a=mid+Vector2(shift+i*96,i*96)*scale_m
-				if a.x>land.position.x and a.x<land.end.x:draw_line(Vector2(a.x,land.position.y),Vector2(a.x,land.end.y),Color("668094"),3.)
-				if a.y>land.position.y and a.y<land.end.y:draw_line(Vector2(land.position.x,a.y),Vector2(land.end.x,a.y),Color("668094"),3.)
+			var bounds=Rect2((area.position-mid)/scale_m,area.size/scale_m)
+			for segment in g.atlas.visible_streets(bounds.grow(100.)):
+				var p=segment[0]
+				if p.y< -768 or absf(p.x-shift)>480 or segment[1].x-p.x>300:continue
+				if not bounds.grow(100.).has_point(p):continue
+				g.atlas.line(self,mid+p*scale_m,mid+segment[1]*scale_m,land,Color("819ba9"),2.8)
 			if full:
 				label(land.position.x,land.position.y+26,"ПРИМОРСКИЙ" if shift==0 else "ЛАЗУРНЫЙ",19,ICE,land.size.x)
 	for stop in g.streets.shelters:
@@ -890,7 +892,7 @@ func dialog():
 			button("copy",x,y+130,335,66,"Скопировать код",MINT,INK)
 			button("paste",x+355,y+130,335,66,"Прочитать из буфера",Color("305169"))
 			if not pending.is_empty():
-				label(x,y+236,"В копии    %d E     ·     Транспорт    %d из %d"%[pending[0],pending[1].size(),g.TITLES.size()],20,WARM)
+				label(x,y+236,"В копии    %d E     ·     Транспорт    %d из %d"%[pending[0],pending[1].size(),(g.CARS.size()+g.BOATS.size())],20,WARM)
 				label(x,y+269,"Текущий профиль заменится. Задание придётся начать заново.",18,ICE)
 				button("restore",x,y+291,690,59,"Заменить профиль",Color("9d4146"))
 			button("menu",x,y+367,690,58,"Назад",Color("31536a"))
@@ -961,7 +963,7 @@ func gallery():
 	rect(0,h-133,w,133,Color("081522f5"),0)
 	if wear and g.avatar==8 and g.part_id==0:title=["Куртка «Коралл»","Куртка «Кобальт»","Белая куртка","Куртка «Графит»"][k]
 	label(39,h-77,title,30)
-	var sub=g.EFFECT[0][k] if t==3 else g.CLOTHES[g.part_id] if wear else ["Городское купе","Внедорожник","Спорткупе","Прогулочная лодка","Скоростной катер","Моторная яхта","Пикап","Вездеход","Гоночный катер","Экспедиционный RIB","Трековый суперкар","Гидроцикл • 2 места","Круизный катер","Яхта с флайбриджем"][item]+"    /    %d км/ч"%int(g.SPEED[item]*3.6)
+	var sub=g.EFFECT[0][k] if t==3 else g.CLOTHES[g.part_id] if wear else ["Городское купе","Внедорожник","Спорткупе","Прогулочная лодка","Скоростной катер","Моторная яхта","","","Гоночный катер","Экспедиционный RIB","","Гидроцикл • 2 места","Круизный катер","Яхта с флайбриджем"][item]+"    /    %d км/ч"%int(g.SPEED[item]*3.6)
 	label(40,h-39,sub,18,SOFT)
 	if wear:
 		for i in 4:

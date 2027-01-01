@@ -49,12 +49,28 @@ func facade(dt):
 	var angle=.67*sin(arc*.47-.86)
 	g.cam.position=target+Vector3(sin(angle)*29.,6.+2.*cos(arc*.6),cos(angle)*29.)
 	g.cam.look_at(target)
-func level(pt):
+func grade(pt):
 	if north and pt.x<930. and pt.y< -766.:return north.level(pt)
 	if pt.x<1030. or pt.x>1866. or pt.y> -766.:return 0.
 	# Keep the entire eastern runway and its verges at sea level.
 	var apron=maxf(absf(pt.x-1536.)-28.,absf(pt.y+824.)-70.)
-	return HEIGHT*smoothstep(766.,962.,-pt.y)*smoothstep(0.,54.,apron)
+	return HEIGHT*smoothstep(778.,962.,-pt.y)*smoothstep(0.,70.,apron)
+func meadow(pt):
+	if absf(pt.x-1536.)<=28. and pt.y>=-894.:return false
+	return pt.x>=1032. and pt.x<=1864. and pt.y< -777. and pt.y> -966. and absf(pt.x-RAMP)>10.
+func level(pt):
+	if not meadow(pt):return grade(pt)
+	# Same diagonal and eight-metre samples as the visible eastern foothills.
+	var x=floorf(pt.x/8.)*8.
+	var z=floorf((pt.y+766.)/8.)*8.-766.
+	var u=(pt.x-x)/8.
+	var v=(pt.y-z)/8.
+	var p=terrain_pt(x,z).y
+	var q=terrain_pt(x+8.,z+8.).y
+	var b=terrain_pt(x+8.,z).y if u>=v else terrain_pt(x,z+8.).y
+	var y=p*(1.-maxf(u,v))+q*minf(u,v)+b*absf(u-v)
+	var blend=smoothstep(10.,15.,absf(pt.x-RAMP))*smoothstep(777.,784.,-pt.y)*smoothstep(-966.,-961.,pt.y)
+	return lerpf(grade(pt),y,blend)
 func bay(i):
 	if i>=16:return north.bay(i)
 	return Vector2(g.PLOTS[i]+19.,CENTRE+9.4)
@@ -70,15 +86,25 @@ func valid(p,foot):
 	if p.x>=1056-width and p.x<=1840+width and (absf(p.y+1104)<width or (p.y>=-1104 and p.y<=ROAD and minf(absf(p.x-1056.),absf(p.x-1840.))<width)):return true
 	var lot=lot_at(p)
 	if lot>=6 and lot in g.properties and p.y>=CENTRE+(5. if foot else 7.) and absf(p.x-bay(lot).x)<(3.43 if foot else 2.48):return true
-	var m=10.4 if foot else 7.6
+	if absf(p.x-1536.)<=28. and p.y>=-894.:return true
+	if meadow(p):
+		if absf(p.x-RAMP)<(11.25 if foot else 12.2) and guard(p.y):return false
+		if not a.urban.clear(p,.44 if foot else 1.18):return false
+		var dx=level(p+Vector2.RIGHT*2.)-level(p-Vector2.RIGHT*2.)
+		var dz=level(p+Vector2.DOWN*2.)-level(p-Vector2.DOWN*2.)
+		return Vector2(dx,dz).length()<(3.7 if foot else 2.85)
+	var m=(10.2 if foot else 9.5) if guard(p.y) else 11.
 	return (absf(p.x-RAMP)<=m and p.y>=ROAD) or (p.x>=1050 and p.x<=1846 and absf(p.y-ROAD)<=m)
+func guard(z):
+	return z< -801. and z> -950. and absf(z+870.)>17.
 func terrain_pt(x,z):
-	var h=level(Vector2(x,z))
+	var h=grade(Vector2(x,z))
+	if z>=-782.:return Vector3(x,-.52,z)
 	var d=minf(absf(x-RAMP),absf(z-ROAD))
 	if z<=-965. and z>=-1130.:return Vector3(x,HEIGHT-.32,z)
 	if absf(x-1536.)<=32. and z>=-894.:return Vector3(x,-.54,z)
-	var w=smoothstep(12.,61.,d)
-	return Vector3(x,h-.41+w*(6.*sin(x*.057)+5.*sin(x*.12+z*.089)+3.*cos(z*.112)-9.+maxf(0.,-z-1022.)*.55),z)
+	var w=smoothstep(12.,61.,d)*smoothstep(785.,849.,-z)*smoothstep(0.,55.,absf(x-1536.)+maxf(0.,-z-894.)-30.)
+	return Vector3(x,h-.41+w*(4.1*sin(x*.057)+2.1*sin(x*.12+z*.089)+1.4*cos(z*.112)-2.+maxf(0.,-z-1022.)*.55),z)
 func landscape():
 	var green=Color("588054")
 	for i in range(1032,1864,8):
@@ -92,7 +118,9 @@ func landscape():
 	for j in 52:
 		var x=1040.+j*16.
 		for z in [-1050.-21.*sin(x*.09),-932.+18.*cos(x*.08),-871.+11.*sin(x*.07)]:
-			if absf(x-1056)>12 and absf(x-1840)>12 and absf(x-RAMP)>21 and (absf(x-1536)>30 or z< -900):a.tree(terrain_pt(x,z))
+			if absf(x-1056)>12 and absf(x-1840)>12 and absf(x-RAMP)>21 and (absf(x-1536)>30 or z< -900):
+				a.tree(terrain_pt(x,z))
+				a.urban.index_at(a.urban.cells,Vector2(x,z),[Vector2(x,z),.31])
 	a.part(g).visibility_range_end=460.
 	var asphalt=Color("38414b")
 	for j in 105:
@@ -107,6 +135,7 @@ func landscape():
 			if j%4<2:a.box(mid+Vector3.UP*.014,Vector3(.18,.018,length),STONE,rot)
 			for s in [-1,1]:
 				a.box(mid+Vector3(s*8.6,.02,0),Vector3(.11,.025,length),STONE,rot)
+				if not guard(mid.z):continue
 				a.box(mid+Vector3(s*10.8,.37,0),Vector3(.24,.74,length),STONE,rot)
 				a.box(mid+Vector3(s*10.8,.78,0),Vector3(.28,.11,length),METAL,rot)
 	a.box(Vector3(1448,HEIGHT-.13,ROAD),Vector3(820,.26,22),asphalt)

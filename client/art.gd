@@ -82,29 +82,7 @@ func palm(p,height):
 		quad(head,l,b,a,col,Vector3.UP)
 		quad(head,a,b,r,col.darkened(.17),Vector3.UP)
 
-func building(p,h,style):
-	var wall=[Color("f8ce98"),Color("ed9072"),Color("ffefcf"),Color("73c6c4"),Color("d9d4db"),Color("ffc075")][style%6]
-	var glass=Color("22516b") if h<30 else Color("367796")
-	var w=29.
-	box(p+Vector3(0,h/2.,0),Vector3(w,h,w),wall)
-	box(p+Vector3(0,h,0),Vector3(w+.8,.55,w+.8),Color("fff0cc"))
-	box(p+Vector3(2,h+1.5,4),Vector3(11,3,7),wall.darkened(.16))
-	for side in 4:
-		var r=Basis(Vector3.UP,side*PI/2)
-		var front=p+r*Vector3(0,0,w/2)
-		finish_building(front,r,h,style)
-		box(front+Vector3.UP*1.95,Vector3(w,3.8,.14),Color("153349"),r)
-		for a in range(-14,15,4):
-			box(front+r*Vector3(a,2,.15),Vector3(.29,4,.34),Color("eed7b9"),r)
-		box(front+r*Vector3(0,4,.65),Vector3(w+.1,.44,1.9),Color("fdedce"),r)
-		box(front+r*Vector3(0,3.67,1.49),Vector3(w,.29,.2),[Color("ff7254"),Color("2be0cf"),Color("ffc55a")][style%3],r)
-		for k in range(5,int(h)-1,4):
-			box(front+Vector3.UP*(k+1),Vector3(w-1.6,2.38,.14),glass,r)
-			box(front+r*Vector3(0,k+1.81,.08),Vector3(w-1.6,.59,.03),Color("659bb6"),r)
-			if h<=29:
-				box(front+r*Vector3(0,k-.27,.34),Vector3(w-.7,.31,1.1),Color("fff2d6"),r)
-		for a in range(-12,13,4):
-			box(front+r*Vector3(a,(h+4)/2,.18),Vector3(.45 if h>29 else .91,h-4,.44),wall,r)
+var urban=preload("res://districts.gd").new()
 var districts={}
 func footprint(k,x,z):
 	if k>=30:return "park"
@@ -129,26 +107,12 @@ func block(k):
 			for j in range(-7,8):box(start+r*Vector3(38*side,.026,j),Vector3(2.6,.02,.52),line,r)
 		box(start+r*Vector3(0,0,7.9),Vector3(74,.02,.15),line,r)
 	if k==33:preload("res://promenade.gd").landscape(self)
-	for x in [32,64]:
-		for z in [32,64]:
-			if k==33:continue
-			if k in [30,31,32]:
-				var p=Vector3(x,0,z)
-				var h=2.+(x+z+k)%5
-				blob(p,Vector3(14.,h,14.),Color("58764e"),10)
-				for m in 5:
-					var v=Vector3(sin(m*2.+k)*8,h*.64,cos(m*2.+k)*8)
-					tree(p+v)
-				if k==31:blob(p+Vector3(5.,h*.65,5.),Vector3(5.,h,5.),Color("817f73"),8)
-				continue
-			var h=5+4*rng.randi_range(1,5 if k<5 else 14)
-			var p=Vector3(x,0,z)
-			var shape=footprint(k,x,z)
-			if shape=="lot":continue
-			if shape=="chapel":chapel(p)
-			elif shape=="villa":villa(p)
-			elif shape=="tower":tower(p,float(h+12))
-			else:building(p,float(h),rng.randi_range(0,5))
+	if k<30:urban.parcels(self,k)
+	elif k!=33:
+		for j in 17:
+			var p=Vector3(rng.randf_range(18.,78.),0,rng.randf_range(18.,78.))
+			if j%4==0:tree(p)
+			else:urban.pine(self,p,rng.randf_range(5.,14.))
 	for j in [14,37,61,82]:
 		if j==61 and k in [12,20,21,22]:continue
 		if j==61 or j==14:tree(Vector3(j,0,85))
@@ -171,25 +135,7 @@ func world():
 			if (x==0 and z==-2) or (x==-4 and z==-5):k=12
 			if z<=-7 or (z==-6 and (x+z)%2==0):k=30+posmod(x+z,3)
 			if Vector2(x*96+48,z*96+48) in preload("res://promenade.gd").CENTERS:k=33
-			districts[Vector2(96*x+48,96*z+48)]=k
-			var key="block"+str(k)
-			if not cache.has(key):block(k)
-			var b=part(scene,Vector3(x*96,0,z*96),key)
-			b.visibility_range_end=265.
-			if k>=30:
-				b.visibility_range_end=595.
-				continue
-			var distant_key="far"+str(k)
-			if not cache.has(distant_key):
-				for u in [32,64]:
-					for v in [32,64]:
-						var floors=11+4*posmod(u+v+k,4 if k<5 else 8)
-						box(Vector3(u,floors*.5,v),Vector3(28,floors,28),Color("8da8b5"))
-						box(Vector3(u,floors+1,v),Vector3(19,2,18),Color("a2b9c9"))
-			var far_building=part(scene,Vector3(x*96,0,z*96),distant_key)
-			far_building.visibility_range_begin=260.
-			far_building.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			b.visibility_range_end_margin=30.
+			urban.tile(self,x,z,k)
 	box(Vector3(0,-.33,-384),Vector3(960,.24,768),Color("5c6872"))
 	box(Vector3(0,-.55,9),Vector3(960,1.04,18),Color("414959"))
 	box(Vector3(0,-.38,14),Vector3(960,.95,11),Color("f4d0a1"))
@@ -518,17 +464,21 @@ func showroom():
 		scene.add_child(sign)
 
 const HULL={3:[5.,1.11,.60],4:[7.,1.31,.79],5:[13.,2.13,1.36],8:[9.6,1.27,.68],9:[6.5,1.18,.55],11:[3.48,.65,.49],12:[9.3,1.55,1.01],13:[17.2,2.57,1.72]}
-const RADIUS={0:.37,1:.41,2:.38,6:.45,7:.43,10:.38}
+const RADIUS={0:.37,1:.41,2:.407}
 const FINISH={"black":"151c25","grille":"090c11","chrome":"b3c1cd","tyre":"24252a","rim":"88909c","lens":"40546a","lamp":"daefff","rear":"e20a19","amber":"ff940f","glass":"081423"}
 var coat
 func auto_model(k,road):
-	if k in [6,7,10]:return preload("res://coachwork.gd").new().build(self,k,road)
-	var key={0:"coupe",1:"sport",2:"gt",6:"truck",7:"defender",10:"flare"}[k]+("_road" if road else "")
+	assert(k in [0,1,2])
+	var key={0:"coupe",1:"sport",2:"gt"}[k]+("_road" if road else "")
 	if not cache.has(key):cache[key]=load("res://models/"+key+".glb")
 	var car=cache[key].instantiate()
 	var wheels=[]
 	for q in car.find_children("*","MeshInstance3D",true,false):
-		if q.name.begins_with("Wheel"):wheels.append(q)
+		if q.name.begins_with("Wheel"):
+			var radius=q.mesh.get_aabb().size.y*.5
+			q.set_meta("radius",radius)
+			q.position.y=radius
+			wheels.append(q)
 		for j in q.mesh.get_surface_count():
 			var tag=q.mesh.surface_get_material(j).resource_name
 			var id=tag+str(k) if tag=="paint" or tag=="rim" else tag
@@ -536,7 +486,7 @@ func auto_model(k,road):
 				var m=ShaderMaterial.new()
 				if not coat:coat=preload("res://autopaint.gdshader")
 				m.shader=coat
-				m.set_shader_parameter("tint",Color({0:"be1622",1:"c77722",2:"00899c",6:"375780",7:"466852",10:"ff4608"}[k] if tag=="paint" else ("38414a" if tag=="rim" and k!=1 else FINISH[tag])))
+				m.set_shader_parameter("tint",Color({0:"be1622",1:"c77722",2:"00899c"}[k] if tag=="paint" else ("38414a" if tag=="rim" and k!=1 else FINISH[tag])))
 				m.set_shader_parameter("gloss",{"paint":.81,"chrome":1.,"rim":.68,"lens":.66,"glass":.98,"tyre":.015,"black":.08,"grille":.05}.get(tag,.39))
 				m.set_shader_parameter("light",.87 if tag=="lamp" else (.51 if tag=="rear" else 0.))
 				cache[id]=m
@@ -729,7 +679,7 @@ func intersections():
 				box(p+r*Vector3(-.35,.609-i*.426,0),Vector3(.43,.047,.485),black,r)
 	var pole=part(scene)
 	for x in range(-4,5):
-		for z in range(-7,1):
+		for z in range(-5,1):
 			if x==0 and z==0:continue
 			var copy=MeshInstance3D.new()
 			copy.mesh=pole.mesh
@@ -738,7 +688,7 @@ func intersections():
 			copy.visibility_range_end=156.
 			scene.add_child(copy)
 	for x in range(-4,5):
-		for z in range(-7,1):
+		for z in range(-5,1):
 			for a in 4:
 				var r=Basis(Vector3.UP,a*PI/2)
 				var base=Vector3(x*96,0,z*96)+r*Vector3(-8.42,0,8.46)
@@ -762,29 +712,6 @@ void fragment(){
 	var all=part(scene)
 	all.material_override=bulbs
 	all.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-
-func finish_building(front,r,h,style):
-	var steel=Color("404f55")
-	var trim=Color("e7deca")
-	var tint=Color("41657b")
-	for j in range(-12,13,4):
-		box(front+r*Vector3(j,1.9,.13),Vector3(3.49,3.21,.055),tint.lightened(posmod(style+j,5)*.043),r)
-		box(front+r*Vector3(j,2.82,.17),Vector3(3.7,.073,.065),steel,r)
-		box(front+r*Vector3(j,1.41,.15),Vector3(.078,2.84,.086),steel,r)
-		box(front+r*Vector3(j,2.4,.18),Vector3(3.47,.27,.021),Color("85a4ad"),r)
-	for i in range(-12,13,8):
-		for y in range(6,int(h)-1,4):
-			var p=front+r*Vector3(i+1.86,y,.28)
-			if i==12:continue
-			if posmod(i+y*3+style,7)<3:
-				box(p,Vector3(2.99,2.1,.066),[Color("668093"),Color("7c979b"),Color("c89e72")][posmod(i+y,3)],r)
-			box(p+r*Vector3(0,0,.053),Vector3(.084,2.34,.104),trim,r)
-			if h<=29 and posmod(i+style,3)==1:
-				box(p+r*Vector3(0,-.55,.539),Vector3(3.64,.065,.083),steel,r)
-				for side in [-1,1]:
-					box(p+r*Vector3(1.72*side,-.86,.539),Vector3(.062,.711,.074),steel,r)
-			if h>29 and posmod(style,2)==0:
-				box(p+r*Vector3(0,-1.23,.25),Vector3(3.65,.161,.84),trim,r)
 
 func signboard(at,title,tint,angle=0.,parent=null,scale_m=.033):
 	var ui=Label3D.new()
@@ -887,18 +814,20 @@ func tower(p,h):
 func mountains():
 	var noise=FastNoiseLite.new()
 	noise.seed=1873
-	noise.frequency=.007
-	noise.fractal_octaves=5
-	for r in [Basis.IDENTITY,Basis(Vector3.UP,PI/2),Basis(Vector3.UP,-PI/2),Basis(Vector3.UP,TAU)]:
+	noise.frequency=.0046
+	noise.fractal_octaves=3
+	for r in [Basis(Vector3.UP,PI/2),Basis(Vector3.UP,-PI/2),Basis(Vector3.UP,TAU)]:
 		var last=[]
 		for j in range(-135,136):
 			var row=[]
-			for z in 43:
+			for z in 85:
 				var x=j*8.
 				var region=3456.*r.z.x+1248.*r.z.z
 				var a=noise.get_noise_2d(x+region,z*9)
 				var ribs=1.-absf(noise.get_noise_2d(x*2+region,z*15))
-				var h=(75+68*sin(x*.016+region)+96*a+81*ribs*ribs+46*noise.get_noise_2d(x*4,z*29))*sin(z*PI/48.)+z*2-18
+				var fold=1.-absf(noise.get_noise_2d(x*.57+region,42.+z*4.))
+				var rise=smoothstep(0.,58.,z)
+				var h=-18.+rise*(36.+122.*fold*fold+43.*ribs*ribs+67.*a+9.*noise.get_noise_2d(x*2.,z*14.)+z*.87)
 				if r.z.x<-.8:row.append(r*Vector3(x,h,-492-z*8)+Vector3(1440,0,-384))
 				elif r.z.x>.8:row.append(r*Vector3(x,h,-492-z*8)+Vector3(0,0,-384))
 				else:row.append(r*Vector3(x,h,-492-z*8)+Vector3(1440 if r.z.x<0 else 0,0,-384))
@@ -906,14 +835,22 @@ func mountains():
 				var tip=row[-1]
 				if tip.z< -752. and tip.x<919.:
 					row[-1].y=lerpf(tip.y,-29.,smoothstep(752.,781.,-tip.z))
+				elif tip.z< -752. and tip.x>1000. and tip.x<1870.:
+					row[-1].y*=smoothstep(1180.,1350.,-tip.z)
+					row[-1].y-=24.
 			if last:
-				for z in 42:
+				for z in 84:
 					var n=(row[z]-last[z]).cross(row[z+1]-row[z]).normalized()
 					var c=Color("456858").lerp(Color("877e77"),maxf(smoothstep(42.,139.,row[z].y),smoothstep(.42,.84,1.-absf(n.y))*.81))
 					c=c.lerp(Color("e5edf1"),smoothstep(157.,196.,row[z].y+14*n.y))
 					quad(last[z],row[z],row[z+1],last[z+1],c.darkened((1.-n.y)*.32),n)
 			last=row
-		part(scene).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var range_mesh=part(scene)
+		range_mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var m=ShaderMaterial.new()
+		m.shader=preload("res://north.gdshader")
+		range_mesh.material_override=m
+		range_mesh.add_to_group("summits")
 
 func bulb_material(hex):
 	var id="bulb"+hex
@@ -972,32 +909,10 @@ func archipelago(plots,titles):
 			elif z==-2 or z==-3:k=14+posmod(x+z,3)
 			if z<=-7 or (z==-6 and (x+z)%2==0):k=30+posmod(x+z,3)
 			if Vector2(x*96+48,z*96+48) in preload("res://promenade.gd").CENTERS:k=33
-			districts[Vector2(96*x+48,96*z+48)]=k
-			var key="block"+str(k)
-			if not cache.has(key):block(k)
-			var b=part(scene,Vector3(x*96,0,z*96),key)
-			b.visibility_range_end=292.
-			if k>=30:
-				b.visibility_range_end=595.
-				continue
-			var far_key="skyline"+str(k)
-			if not cache.has(far_key):
-				for u in [32,64]:
-					for v in [32,64]:
-						var h=15+6*posmod(u+v+k,6)
-						box(Vector3(u,h*.5,v),Vector3(27,h,27),Color("8799a6"))
-			var f=part(scene,Vector3(x*96,0,z*96),far_key)
-			f.visibility_range_begin=288.
-			f.visibility_range_end=840.
-			f.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			urban.tile(self,x,z,k)
 	for z in [-96,-576]:crossing(z)
 	for i in plots.size():residential(Vector3(plots[i],0,-32),i,titles[i])
-	for x in range(990,1900,48):
-		var p=Vector3(x,0,-224)
-		tube(p+Vector3.UP*33,6,66,Color("236077"),Basis.IDENTITY,24)
-		for y in range(28,66,4):tube(p+Vector3.UP*y,6.12,.41,edge,Basis.IDENTITY,24)
-		tube(p+Vector3.UP*69,3.8,7,Color("4b677a"))
-	part(scene)
+	urban.build(self)
 # Shared continuous profile, including the horizontal approaches.
 static func arch(x):
 	return 15.*pow(sin(PI*clampf((x-480.)/480.,0.,1.)),2.)
