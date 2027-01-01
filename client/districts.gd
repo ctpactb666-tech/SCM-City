@@ -160,13 +160,17 @@ func bypass(a,side):
 		for n in range(0,83):
 			var dist=n*4.
 			var p=Vector2(edge+side*dist,z)
-			var h=ledge(p) if dist<=end+6. else -4.
+			var excess=maxf(0.,dist-end)
+			# Taper the outer shoulder behind the last traversable point.
+			# Sampling the last valid elevation avoids a four metre sawtooth along the rim.
+			var lip=ledge(Vector2(edge+side*(end+6.),z))
+			var h=ledge(p) if excess<=6. else lerpf(lip,-4.,smoothstep(6.,61.,excess))+.92*sin(z*.09+dist*.09)*sin(PI*smoothstep(6.,61.,excess))
 			var pt=Vector3(p.x,h-.15,z)
 			row.append(pt)
 			if n==0 or j==0:continue
 			var normal=(prev[n]-prev[n-1]).cross(row[n-1]-prev[n-1]).normalized()*side
 			var color=soil.lerp(rock,1.-clampf(normal.y,0.,1.))
-			if dist<maxf(end,width_at(z+4.,side))+13.:
+			if dist<maxf(end,width_at(z+4.,side))+67.:
 				a.quad(prev[n-1],prev[n],pt,row[n-1],color,normal)
 		prev=row
 	var node=a.part(a.scene)
@@ -216,6 +220,7 @@ func house(a,p,h,id,sz,angle=0.):
 	var r=Basis(Vector3.UP,angle)
 	var wall=Color(WALL[id%WALL.size()])
 	var window=Color(["214255","426577","31576a","315564","244554","52748a"][id%6])
+	window.a=.38
 	var trim=wall.lightened(.47)
 	var brick=wall.darkened(.24)
 	var form=id%5
@@ -296,7 +301,7 @@ func tile(a,x,z,k):
 			var p=Vector3(plan[0].x,0,plan[0].y)
 			var h=plan[4]
 			var r=Basis(Vector3.UP,plan[2])
-			a.box(p+Vector3.UP*h*.5,Vector3(plan[1].x,h,plan[1].y),Color("8da8b5"),r)
+			a.box(p+Vector3.UP*h*.5,Vector3(plan[1].x,h,plan[1].y),Color("8da8b587"),r)
 			a.box(p+Vector3.UP*(h+.62),Vector3(plan[1].x*.72,1.3,plan[1].y*.66),Color("b8bfbd"),r)
 	if catalog[code]:
 		var far_node=a.part(a.scene,node.position,far_key)

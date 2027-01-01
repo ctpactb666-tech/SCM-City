@@ -77,6 +77,7 @@ func _init(game):
 	g=game
 	a=g.art
 	surface.shader=preload("res://limestone.gdshader")
+	surface.set_shader_parameter("field",a.detail)
 	whitewater.shader=preload("res://spindrift.gdshader")
 	for x in range(-1140,-480,60):section(x)
 	road()
@@ -91,23 +92,42 @@ func _init(game):
 	breakers()
 func section(x0):
 	var prev=[]
+	var normals=[]
 	for z in range(-54,99,2):
+		var slopes=[]
 		var row=[]
 		for j in 31:
 			var x=x0+j*2.
 			var p=Vector3(x,land(Vector2(x,z))-.052,z)
+			var dx=land(Vector2(x-1,z))-land(Vector2(x+1,z))
+			var dz=land(Vector2(x,z-1))-land(Vector2(x,z+1))
+			slopes.append(Vector3(dx,2.,dz).normalized())
 			if not prev.is_empty() and j>0:
-				var n=(p-row[-1]).cross(prev[j]-p).normalized()
-				var col=Color("7e945a") if z<14 else (Color("e5c597") if z>=47 else Color("ad9382"))
-				a.quad(prev[j-1],prev[j],p,row[-1],col,n)
+				var col=Color("7e945ac0") if z<14 else (Color("e5c597") if z>=47 else Color("ad938281"))
+				a.mesh.set_color(col)
+				for k in [0,1,2,0,2,3]:
+					match k:
+						0:
+							a.mesh.set_normal(normals[j-1])
+							a.mesh.add_vertex(prev[j-1])
+						1:
+							a.mesh.set_normal(normals[j])
+							a.mesh.add_vertex(prev[j])
+						2:
+							a.mesh.set_normal(slopes[j])
+							a.mesh.add_vertex(p)
+						3:
+							a.mesh.set_normal(slopes[j-1])
+							a.mesh.add_vertex(row[-1])
 			row.append(p)
 		prev=row
+		normals=slopes
 	for side in [-54,98]:
 		for j in 30:
 			var x=x0+j*2.
 			var p=Vector3(x,land(Vector2(x,side))-.052,side)
 			var q=Vector3(x+2,land(Vector2(x+2,side))-.052,side)
-			a.quad(p,q,q-Vector3.UP*24,p-Vector3.UP*24,Color("897769"),Vector3.BACK*signf(side))
+			a.quad(p,q,q-Vector3.UP*24,p-Vector3.UP*24,Color("89776977"),Vector3.BACK*signf(side))
 	# Close the cliff behind the houses, down to the mountain shelf.
 	for j in 30:
 		var x=x0+j*2.
@@ -120,14 +140,14 @@ func section(x0):
 			var r=p+hills*k+Vector3.UP*(k*(1.54+.52*sin(x*.053))+.61*sin(x*.69+k))
 			var s=q+hills*k+Vector3.UP*(k*(1.54+.52*sin((x+2)*.053))+.61*sin((x+2)*.69+k))
 			var n=(prev_q-last).cross(r-last).normalized()
-			if x< -550.:a.quad(last,prev_q,s,r,Color("748953") if k<5 else Color("857766"),n)
+			if x< -550.:a.quad(last,prev_q,s,r,Color("748953c0") if k<5 else Color("85776671"),n)
 			last=r
 			prev_q=s
 	if x0==-1140:
 		for z in range(-54,98,2):
 			var p=Vector3(x0,land(Vector2(x0,z))-.05,z)
 			var q=Vector3(x0,land(Vector2(x0,z+2))-.05,z+2)
-			a.quad(p,q,q-Vector3.UP*22,p-Vector3.UP*22,Color("897769"),Vector3.LEFT)
+			a.quad(p,q,q-Vector3.UP*22,p-Vector3.UP*22,Color("89776977"),Vector3.LEFT)
 	a.part(g).material_override=surface
 func road():
 	for j in 324:
@@ -199,6 +219,27 @@ func garden(x,h,i):
 			var pillar=base+Vector3(19.+4.34*j,.4,lerpf(-16.,end,.42*k))
 			a.tube(pillar,.112,.8,GREY)
 			a.tube(pillar+Vector3.UP*.41,.111,.095,CHALK)
+	# Dense ground cover and native clumps frame, but never block, the beach access.
+	var rng=RandomNumberGenerator.new()
+	rng.seed=1600+i
+	for s in [-1,1]:
+		for t in 36:
+			var px=x+s*rng.randf_range(3.,41.)
+			var z=rng.randf_range(14.1,46.)
+			var y=land(Vector2(px,z))
+			var place=Vector3(px,y-.25,z)
+			var size=rng.randf_range(.65,1.56)
+			if t%4==0:a.orchard.bush(place,size,Color("475d32"),i%2==0)
+			else:a.orchard.grass(place,size,Color("a59857") if t%2 else Color("939b4d"))
+		for j in 27:
+			var px=x+s*rng.randf_range(3.,32.)
+			var z=46.5+rng.randf_range(-1.,3.)
+			var place=Vector3(px,land(Vector2(px,z))-.12,z)
+			a.orchard.grass(place,rng.randf_range(.38,.88),Color("ad9e51"))
+		for j in 4:
+			var place=base+Vector3(s*24.+s*j*2.8,-.25,8.+2.*cos(j*3.))
+			if j==1 or (j==3 and i%2==0):a.palm(place,5.3+rng.randf()*3.)
+			a.orchard.bush(place,2.3,Color("366138"),true,16)
 	var features=a.part(g)
 	features.material_override=a.paint.duplicate()
 	features.visibility_range_end=630.
@@ -209,15 +250,16 @@ func boulder(pt,r,rng):
 	var tilt=rng.randf_range(-.23,.23)
 	var phase=rng.randf_range(-PI,PI)
 	var tone=Color("796857").lightened(rng.randf_range(0.,.26))
+	tone.a=.4
 	var last=[]
 	for tier in [Vector2(-1.,1.02),Vector2(.16,1.),Vector2(.73,.81),Vector2(.94,.48),Vector2(1.,.04)]:
 		var row=[]
 		for j in 10:
 			var az=phase+TAU*j*.1
-			var radius=tier.y*(.98+.13*sin(az*3.+phase)+.087*cos(az*5.25+3.))
+			var radius=tier.y*(.95+.19*sin(az*3.+phase)+.126*cos(az*5.+3.+tier.x)+.053*sin(tier.x*12.+az*6.))
 			var x=radius*sin(az)
 			var z=radius*cos(az)
-			row.append(pt+Vector3(x+tilt*tier.x,tier.x+tilt*x+.072*cos(3.*az),z)*r)
+			row.append(pt+Vector3(x+tilt*tier.x,tier.x+tilt*x+.136*cos(3.*az+phase)+.102*sin(az*4.-tier.x),z)*r)
 		if last:
 			for j in 10:
 				var k=(j+1)%10
@@ -262,3 +304,5 @@ func blocks(p,r):
 func tick():
 	whitewater.set_shader_parameter("strength",g.weather.weather.x)
 	surface.set_shader_parameter("tide",g.weather.tide)
+	surface.set_shader_parameter("strength",g.weather.weather.x)
+	surface.set_shader_parameter("elapsed",g.weather.clock)

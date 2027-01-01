@@ -13,7 +13,8 @@ var arc=0.
 var g
 var a
 var water=ShaderMaterial.new()
-var glass=StandardMaterial3D.new()
+var glass=ShaderMaterial.new()
+var finish=ShaderMaterial.new()
 var lamps=StandardMaterial3D.new()
 var screens={}
 func _init(game):
@@ -21,25 +22,10 @@ func _init(game):
 	a=g.art
 	lamps.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
 	lamps.albedo_color=Color("ffe5ad")
-	glass.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
-	glass.albedo_color=Color("569ead54")
-	glass.roughness=.09
-	glass.metallic=.48
-	glass.cull_mode=BaseMaterial3D.CULL_DISABLED
-	water.shader=Shader.new()
-	water.shader.code="""shader_type spatial;
- render_mode cull_disabled;
- void fragment(){
- vec2 p=VERTEX.xy;
- vec3 q=(INV_VIEW_MATRIX*vec4(VERTEX,1.)).xyz;
- float t=TIME;
- float a=sin(9.*q.x+sin(7.*q.z+t)+t)+cos(11.*q.z+.65*t+cos(q.x*6.-t));
- float line=pow(max(0.,1.-abs(a)*.52),6.);
- float f=pow(1.-abs(dot(NORMAL,VIEW)),4.);
- ALBEDO=mix(vec3(.015,.42,.49),vec3(.39,.89,.92),f+.29*line);
- ROUGHNESS=.14;
- NORMAL=normalize(NORMAL+.065*vec3(sin(14.*q.x+t),a,cos(q.z*9.+t)));
- }"""
+	glass.shader=preload("res://glazing.gdshader")
+	water.shader=preload("res://lagoon.gdshader")
+	finish.shader=preload("res://residence.gdshader")
+	for m in [glass,water,finish]:m.set_shader_parameter("field",a.detail)
 	landscape()
 	valley()
 	for i in range(6,16):build(i)
@@ -174,7 +160,7 @@ func build(i,coastal=false):
 	node.name="Residence_%02d"%(j+1)
 	g.add_child(node)
 	node.position=p
-	a.box(Vector3(0,-.17,0),Vector3(70. if coastal else 79.99,.32,37),Color("66965d"))
+	a.box(Vector3(0,-.17,0),Vector3(70. if coastal else 79.99,.32,37),Color("66965d19"))
 	a.box(Vector3(0,.1,3.8),Vector3(2*w+12,.3,21),stucco)
 	a.box(Vector3(0,.255,0),Vector3(w*2,.055,14),wood)
 	for n in 30:a.box(Vector3(0,.286,n*.46-6.73),Vector3(w*2,.005,.014),wood.darkened(.31))
@@ -200,7 +186,7 @@ func build(i,coastal=false):
 		a.palm(Vector3(28*s,0,4),8.9-j*.17)
 	a.box(Vector3(0,2.15,-6.82),Vector3(5.2,2.7,.16),METAL)
 	a.box(Vector3(0,2.15,-6.71),Vector3(5.,2.5,.04),Color("101c28"))
-	a.box(Vector3(0,.3,1),Vector3(6,.03,4),Color("ccbaa3"))
+	a.box(Vector3(0,.3,1),Vector3(6,.03,4),Color("ccbaa381"))
 	# Slatted media wall, floating console, soundbar and a live screen.
 	for s in [-1,1]:
 		for r in 12:a.box(Vector3(s*(2.86+.194*r),2.22,-6.76),Vector3(.128,3.8,.29),wood.lightened(.1*(r%2)))
@@ -234,7 +220,7 @@ func build(i,coastal=false):
 	a.box(Vector3(0,4.25,.5),Vector3(w*2+3.6,.42,17.4),stucco)
 	a.box(Vector3(0,4.48,.5),Vector3(w*2+3.62,.08,17.42),METAL)
 	a.box(u+Vector3.UP*6.37,Vector3(length*2,3.84,11),wood)
-	a.box(u+Vector3(0,6.42,5.52),Vector3(length*2-.25,3.36,.1),Color("274960"))
+	a.box(u+Vector3(0,6.42,5.52),Vector3(length*2-.25,3.36,.1),Color("27496033"))
 	for n in 9:a.box(u+Vector3((n-4)*length*.24,6.39,5.61),Vector3(.08,3.53,.1),METAL)
 	a.box(u+Vector3(0,8.4,.4),Vector3(length*2+1.7,.36,13.66),stucco)
 	a.box(u+Vector3(0,8.62,.4),Vector3(length*2+1.74,.11,13.7),METAL)
@@ -268,7 +254,7 @@ func build(i,coastal=false):
 	for side in [-1,1]:
 		var place=Vector3(side*(w-1.25),4.52,7.56)
 		a.box(place+Vector3.UP*.31,Vector3(1.76,.66,1.14),stucco)
-		for n in 4:a.blob(place+Vector3(.4*n-.6,.89,.02),Vector3(.38,.47+.14*cos(n),.46),Color("43764b"),6)
+		for n in 4:a.orchard.bush(place+Vector3(.4*n-.6,.6,.02),.52,Color("43764b"),true)
 	var pool=Vector3(-sign*7.7,.285,10.84)
 	a.box(pool,Vector3(10.23,.09,5.5),STONE)
 	for n in 2:
@@ -280,7 +266,10 @@ func build(i,coastal=false):
 	a.box(Vector3(3.71,1.1,14.16),Vector3(4.27,2.18,.27),METAL)
 	for n in range(-16,17):
 		if abs(n)<3 or (n>=7 and n<=12) or absf(absf(n*2)-32.)<9.:continue
-		a.blob(Vector3(n*2,.53,14.1),Vector3(1.55,1.04,1.27),Color("326049").lightened(.073*(n%3)),6)
+		var hedge=Vector3(n*2,.02,14.1)
+		for j0 in 3:
+			a.orchard.bush(hedge+Vector3(.68*(j0-1),0,.22*cos(n)),.87+.28*cos(n+j0),Color("2d5a39"),(n+i)%3==0,11)
+			a.orchard.grass(hedge+Vector3(.64*(j0-1),0,.8),.54,Color("708e3f"))
 	# Recessed carport next to the garden. Driveway joins the upper road.
 	a.box(Vector3(19,-.04,10.43),Vector3(8.7,.11,15.87),Color("727981"))
 	a.box(Vector3(19,1.94,3.8),Vector3(8.7,3.91,.37),wood)
@@ -291,14 +280,23 @@ func build(i,coastal=false):
 		a.box(Vector3(19+s*3.1,.025,8.56),Vector3(.08,.02,6.6),STONE)
 	for n in 17:a.box(Vector3(19,.16+.22*n,4.),Vector3(7.86,.035,.038),METAL)
 	preload("res://estate.gd").summit(a,6+i%2 if coastal and i<24 else i)
-	a.part(node).visibility_range_end=790 if coastal else 480
+	var house=a.part(node)
+	house.name="StoneAndTimber"
+	house.material_override=finish
+	house.visibility_range_end=790 if coastal else 480
+	furnish(node,pool,w,sign,j,wood)
 	for n in 12:
 		a.box(u+Vector3((n-5.5)*length*.16,6.4,5.64),Vector3(.038,3.41,.039),STONE)
 	a.part(node).material_override=glass
 	a.box(pool+Vector3.UP*.074,Vector3(9.86,.075,5.15),STONE)
 	a.part(node).material_override=water
 	a.box(Vector3(0,5.,8.75),Vector3(2*w,.92,.026),STONE)
-	for s in [-1,1]:a.box(Vector3((w+1.75)*s*.5,2.17,7),Vector3(w-1.75,3.74,.026),STONE)
+	for s in [-1,1]:
+		var left=Vector3(s*1.14,.28,7.012)
+		var right=Vector3(s*w,.28,7.012)
+		a.quad(left,right,right+Vector3.UP*3.76,left+Vector3.UP*3.76,STONE,Vector3.BACK)
+		a.box(Vector3(s*1.31,2.18,7.043),Vector3(.058,3.8,.051),METAL)
+	a.quad(Vector3(-1.14,3.04,7),Vector3(1.14,3.04,7),Vector3(1.14,4.07,7),Vector3(-1.14,4.07,7),STONE,Vector3.BACK)
 	a.part(node).material_override=glass
 	a.box(Vector3(19.,3.79,11.76),Vector3(7.8,.074,.11),BRASS)
 	for y in [4.1,8.31]:
@@ -325,3 +323,87 @@ func valley():
 		a.tree(Vector3(1448+q[0]*366.,HEIGHT-.34,z))
 	a.part(g).visibility_range_end=470.
 	a.signboard(Vector3(1056,HEIGHT+4.,-1025),"СОЛНЕЧНАЯ ДОЛИНА",BRASS)
+
+func lighting(dusk,dark):
+	var glow=maxf(dusk*.62,dark)
+	for m in [glass,water,finish]:m.set_shader_parameter("lamps",glow)
+
+# One short-range batch per lot. Keep the centre path, steps and carport clear.
+func furnish(node,pool,w,side,design,wood):
+	var warm=Color("f9d79c68")
+	var linen=Color("ded2b94f")
+	var trim=Color("b1babe")
+	var accent=Color(["246766","995145","2a465d","986e35"][design%4])
+	for s in [-1,1]:
+		# Pleats on the inside of the glazed wall
+		for i in 12:
+			var start=Vector3(s*(w-.2-.11*i),.32,6.65+.068*cos(PI*i))
+			var next=Vector3(s*(w-.31-.11*i),.32,6.65-.068*cos(PI*i))
+			a.quad(start,next,next+Vector3.UP*3.66,start+Vector3.UP*3.66,linen.darkened(.13*(i%2)),Vector3(.46*cos(i*PI),0,.87))
+		var table=Vector3(s*(w-3.54),0,-5.95)
+		a.box(table+Vector3.UP*.63,Vector3(.88,.71,1.14),wood)
+		a.box(table+Vector3.UP*.98,Vector3(.92,.08,1.18),STONE)
+		a.tube(table+Vector3.UP*1.1,.194,.11,BRASS)
+		a.tube(table+Vector3.UP*1.45,.039,.71,METAL)
+		a.tube(table+Vector3.UP*1.74,.329,.42,warm,Basis.IDENTITY,16,.224)
+		a.box(Vector3(s*(w-1.71),1.237,-3.22),Vector3(2.612,.093,.611),accent)
+		for j in 3:
+			var q=Vector3((w-2.46+j*.71)*s,1.37,-5.64)
+			a.blob(q,Vector3(.38,.261,.437),linen if j!=1 else accent,10)
+		var edge=Vector3(4.66*s,2.33,-6.57)
+		a.box(edge,Vector3(.041,3.12,.038),warm)
+		for i in 4:
+			var plank=Vector3((w+3.46)*s,.248,-5.08+i*3.02)
+			a.box(plank,Vector3(2.46,.46,2.58),STONE)
+			a.orchard.bush(plank+Vector3.UP*.34,1.4,Color("346342"),i%2==0,13)
+	# Pendant glow and recessed ceiling lights
+	for j in 4:a.tube(Vector3(-2+j*1.3,2.859-.24*sin(j),0),.228,.026,warm,Basis.IDENTITY,16)
+	for dx in [-7,-3,3,7]:
+		for z in [-4.3,2.8,8.35]:
+			a.tube(Vector3(dx,4.023,z),.138,.039,warm,Basis.IDENTITY,12)
+	# Cabinet hardware, backsplash, inset sink and blade mixer
+	for i in 3:
+		var y=1.44*i
+		a.box(Vector3(w-2.61,.91,y),Vector3(.04,1.02,1.34),wood.lightened(.12))
+		a.box(Vector3(w-2.65,1.25,y),Vector3(.062,.04,.47),BRASS)
+		a.box(Vector3(w-.52,2.78,y),Vector3(.773,1.18,1.384),wood)
+		a.box(Vector3(w-.938,2.185,y),Vector3(.078,.024,1.393),warm)
+	var sink=Vector3(w-1.54,1.565,.4)
+	a.box(sink,Vector3(.89,.038,1.08),trim)
+	a.box(sink+Vector3.UP*.02,Vector3(.75,.038,.94),METAL)
+	a.tube(sink+Vector3(.48,.217,0),.034,.43,trim)
+	a.link(sink+Vector3(.48,.42,0),sink+Vector3(.16,.42,0),.032,trim)
+	a.tube(sink+Vector3(.16,.373,0),.035,.13,trim)
+	# Coping, safety rails and ladder
+	for s in [-1,1]:
+		a.box(pool+Vector3(s*5.046,.1,0),Vector3(.208,.159,5.51),STONE)
+		a.box(pool+Vector3(0,.1,s*2.676),Vector3(9.89,.16,.19),STONE)
+		var foot=pool+Vector3(side*5.03,.15,.83+s*.37)
+		a.link(foot,foot+Vector3.UP*.69,.041,trim)
+		var pivot=foot+Vector3(-side*.256,.69,0.)
+		var last=foot+Vector3.UP*.69
+		for k in range(1,9):
+			var q=pivot+Vector3(side*cos(PI*k/8.),sin(PI*k/8.),0)*.256
+			a.link(last,q,.041,trim,6)
+			last=q
+		a.link(last,last-Vector3.UP*.72,.041,trim)
+	# A canvas sunshade with scalloped edge and underside ribs
+	var pole=Vector3(side*7.42,.25,12.34)
+	a.tube(pole+Vector3.UP*.1,.325,.174,METAL)
+	a.tube(pole+Vector3.UP*1.42,.045,2.84,wood)
+	var peak=pole+Vector3.UP*3.08
+	for j in 24:
+		var az=j*PI/12.
+		var next=az+PI/12.
+		var r=Vector3(sin(az),0,cos(az))
+		var v=Vector3(sin(next),0,cos(next))
+		var q=peak+r*2.17-Vector3.UP*(.79+.096*(j%2))
+		var end=peak+v*2.17-Vector3.UP*(.79+.096*((j+1)%2))
+		var shade=STONE if design%3==0 or j%4<2 else accent
+		a.tri(peak,q,end,shade,(Vector3.UP+.34*r).normalized())
+		a.quad(q,end,end-Vector3.UP*.118,q-Vector3.UP*.118,shade.darkened(.16),r)
+		if j%2==0:a.link(pole+Vector3.UP*2.78,q,.019,wood,5)
+	var batch=a.part(node)
+	batch.name="TerraceAndInterior"
+	batch.material_override=finish
+	batch.visibility_range_end=115.

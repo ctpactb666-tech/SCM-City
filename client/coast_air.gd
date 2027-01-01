@@ -16,6 +16,7 @@ func _init(game):
 	g=game
 	a=g.art
 	snow.shader=preload("res://seasonal.gdshader")
+	snow.set_shader_parameter("field",a.detail)
 	for item in g.get_children():
 		if item is MeshInstance3D and item.material_override==a.paint and (item.visibility_range_end!=0. or item.mesh.get_aabb().size.length()>80):
 			item.material_override=snow
@@ -55,6 +56,7 @@ func set_season():
 	season=setting if setting>=0 else floori((Time.get_date_dict_from_system().month%12)/3.)
 	trees.visible=season==0
 	snow.set_shader_parameter("season",season)
+	a.orchard.material.set_shader_parameter("season",season)
 	g.ridge.north.surface.set_shader_parameter("season",season)
 	for peak in g.get_tree().get_nodes_in_group("summits"):peak.material_override.set_shader_parameter("season",season)
 	if alps.get_child_count():

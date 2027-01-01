@@ -1602,14 +1602,14 @@ func evening_light():
 	env.ambient_light_color=Color("abb2ef") if evening else Color("d4e4ff")
 	env.ambient_light_energy=.28 if evening else .39
 	env.fog_light_color=Color("ed9076") if evening else Color("82bcdc")
-	sky.sky_top_color=Color("392a76") if evening else Color("318dce")
-	sky.sky_horizon_color=Color("ff9343") if evening else Color("ffebc8")
+	sky.set_shader_parameter("sky_top_color",Color("392a76") if evening else Color("318dce"))
+	sky.set_shader_parameter("sky_horizon_color",Color("ff9343") if evening else Color("ffebc8"))
 	sea.material_override.set_shader_parameter("evening",evening)
 	sea.material_override.set_shader_parameter("night",night)
 	if night:
-		sky.sky_top_color=Color("070d20")
-		sky.sky_horizon_color=Color("3a4267")
-		sky.ground_horizon_color=Color("272c4b")
+		sky.set_shader_parameter("sky_top_color",Color("070d20"))
+		sky.set_shader_parameter("sky_horizon_color",Color("3a4267"))
+		sky.set_shader_parameter("ground_horizon_color",Color("272c4b"))
 		sun.light_energy=.19
 		sun.light_color=Color("abc7ff")
 		env.ambient_light_color=Color("8aa2d5")
@@ -1617,7 +1617,7 @@ func evening_light():
 		env.fog_light_color=Color("111934")
 	else:
 		sun.light_energy=.55
-		sky.ground_horizon_color=Color("85b6cb")
+		sky.set_shader_parameter("ground_horizon_color",Color("85b6cb"))
 	get_tree().call_group("taillight","set_visible",night)
 	get_tree().call_group("lamps","set_visible",night)
 

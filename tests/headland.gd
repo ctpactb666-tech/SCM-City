@@ -172,4 +172,9 @@ func run():
 	h.trigger("walk")
 	assert(not f.phase and g.ridge.north.apron(g.pos))
 	print("HEADLAND_OK")
+	for voice in g.fx.voices:voice.stop()
+	await create_timer(.14).timeout
+	g.queue_free()
+	await process_frame
+	await process_frame
 	quit()

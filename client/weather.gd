@@ -195,6 +195,7 @@ var damp=0.
 func lighting(dt):
 	var rain_target=smoothstep(.04,.63,weather.z)
 	damp=move_toward(damp,rain_target,dt*(.24 if rain_target>damp else .018))
+	g.ridge.lighting(dusk_mix,dark_mix)
 	var mat=g.flight.world.snow
 	mat.set_shader_parameter("damp",damp)
 	mat.set_shader_parameter("darkness",dark_mix)
@@ -204,13 +205,14 @@ func lighting(dt):
 	var sky=env.sky.sky_material
 	var sun=g.art.sun
 	var gray=weather.y
+	g.art.orchard.material.set_shader_parameter("gust",weather.x)
 	var shade=Color("8293a4").lerp(Color("202d49"),dark_mix).darkened(weather.z*.30)
 	var flare=flash if flashes else 0.
 	var top=Color("318dce").lerp(Color("392a76"),dusk_mix).lerp(Color("070d20"),dark_mix)
 	var horizon=Color("ffebc8").lerp(Color("ff9343"),dusk_mix).lerp(Color("3a4267"),dark_mix)
-	sky.sky_top_color=top.lerp(shade.darkened(.48),gray)
-	sky.sky_horizon_color=horizon.lerp(shade,gray).lightened(.28*flare)
-	sky.ground_horizon_color=Color("85b6cb").lerp(Color("272c4b"),dark_mix).lerp(shade,gray)
+	sky.set_shader_parameter("sky_top_color",top.lerp(shade.darkened(.48),gray))
+	sky.set_shader_parameter("sky_horizon_color",horizon.lerp(shade,gray).lightened(.28*flare))
+	sky.set_shader_parameter("ground_horizon_color",Color("85b6cb").lerp(Color("272c4b"),dark_mix).lerp(shade,gray))
 	env.fog_light_color=Color("82bcdc").lerp(Color("ed9076"),dusk_mix).lerp(Color("111934"),dark_mix).lerp(shade,gray)
 	env.ambient_light_color=Color("d4e4ff").lerp(Color("abb2ef"),dusk_mix).lerp(Color("8aa2d5"),dark_mix)
 	env.ambient_light_energy=lerpf(lerpf(.39,.28,dusk_mix),.21,dark_mix)
@@ -220,6 +222,16 @@ func lighting(dt):
 	# At 06:00 the sun crosses the eastern horizon. The night light follows a lower arc.
 	var arc=sin((hour-6.)*PI/12.)
 	sun.rotation_degrees=Vector3(-maxf(2.,arc*63. if arc>=0. else -arc*32.),(hour-12.)*15.,0.)
+	var solar=sun.basis.z.normalized()
+	sky.set_shader_parameter("solar",solar)
+	var sky_state=Vector4(gray,dusk_mix,dark_mix,clock)
+	sky.set_shader_parameter("state",sky_state)
+	g.art.enamel.set_shader_parameter("solar",solar)
+	g.art.enamel.set_shader_parameter("climate",sky_state)
+	for coat in g.art.paint_coats:
+		coat.set_shader_parameter("solar",solar)
+		coat.set_shader_parameter("climate",Vector3(gray,dusk_mix,dark_mix))
+	g.sea.material_override.set_shader_parameter("solar",solar)
 	g.sea.material_override.set_shader_parameter("dusk_mix",dusk_mix)
 	g.sea.material_override.set_shader_parameter("dark_mix",dark_mix)
 	rain.visible=weather.z>.015

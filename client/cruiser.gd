@@ -57,8 +57,7 @@ func build(a,k):
 		prev=row
 	var shell=a.part(boat)
 	shell.name="Hull"
-	var finish=ShaderMaterial.new()
-	finish.shader=preload("res://enamel_marine.gdshader")
+	var finish=a.enamel
 	shell.material_override=finish
 	var deck=Vector3.UP*.93*h
 	var level=2.15 if k==13 else 1.94

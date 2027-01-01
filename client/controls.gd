@@ -25,7 +25,12 @@ func apply():
 	var q=value[3]
 	g.cam.far=[1000.,1550.,2180.][q]
 	g.get_viewport().scaling_3d_scale=[.57,.79,1.][q]
+	# Restrict multisampling to the opt-in full-resolution profile.
+	g.get_viewport().msaa_3d=Viewport.MSAA_2X if q==2 else Viewport.MSAA_DISABLED
+	g.art.orchard.quality(q)
+	g.flight.world.snow.set_shader_parameter("reduced",q==0)
 	g.art.sun.shadow_enabled=q!=0
+	g.art.env.sky.sky_material.set_shader_parameter("reduced",q==0)
 	g.art.sun.directional_shadow_max_distance=[25.,48.,95.][q]
 	Engine.max_fps=[30,45,60][q]
 func change(i,d):

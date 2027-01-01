@@ -5,6 +5,7 @@ var paint = StandardMaterial3D.new()
 var cache = {}
 var rng = RandomNumberGenerator.new()
 var scene
+var orchard=preload("res://orchard.gd").new()
 func _init(parent):
 	scene = parent
 	rng.seed=707
@@ -65,22 +66,35 @@ func part(parent,pos=Vector3.ZERO,key=""):
 	mi.material_override=paint
 	parent.add_child(mi)
 	mi.position=pos
+	orchard.attach(mi,key)
 	return mi
 func palm(p,height):
-	var head=p+Vector3(0,height,0)
-	tube(p+Vector3(0,height*.5,0),.24,height,Color("965c40"),Basis.IDENTITY,7,.14)
+	var phase=p.x*.217+p.z*.153+height
+	var lean=Vector3(sin(phase),0,cos(phase))*.095*height
+	var head=p+Vector3.UP*height+lean
+	var col=Color("755441")
 	for k in 6:
-		tube(head-Vector3(0,.35*k,0),.22,.13,Color("644435"),Basis.IDENTITY,6)
-	for i in 12:
-		var u=Vector3(sin(i*2.4),0,cos(i*2.4))
-		var w=u.cross(Vector3.UP)
-		var a=head+u*1.35+Vector3.UP*(1.15-i*.095)
-		var b=a+u*(1.6+i*.05)-Vector3.UP*(1+i*.12)
-		var col=[Color("449a56"),Color("79be4d"),Color("21865b"),Color("90c957")][i%4]
-		var l=a-w*.58-Vector3.UP*.25
-		var r=a+w*.58-Vector3.UP*.25
-		quad(head,l,b,a,col,Vector3.UP)
-		quad(head,a,b,r,col.darkened(.17),Vector3.UP)
+		var v=k/6.
+		var u=(k+1)/6.
+		var a=p+Vector3.UP*height*v+lean*sin(v*1.57)
+		var b=p+Vector3.UP*height*u+lean*sin(u*1.57)
+		var r=Basis(Quaternion(Vector3.UP,(b-a).normalized()))
+		tube((a+b)*.5,.165+.102*(1.-v),a.distance_to(b)+.03,col.lightened(.03*(k%2)),r,7,.148+.092*(1.-u))
+	tube(head-Vector3.UP*.38,.21,.77,Color("55452d"),Basis.IDENTITY,8,.35)
+	for i in 16:
+		var az=i*2.4+phase
+		var forward=Vector3(sin(az),0,cos(az))
+		var w=forward.cross(Vector3.UP)
+		var reach=2.24+sin(PI*i/16.)*1.28+.28*sin(az*3.)
+		var h=2.33-.216*i
+		var tint=[Color("688939"),Color("8ca449"),Color("537f37"),Color("4e893d")][i%4]
+		var last=head
+		for j in 3:
+			var u=(j+1)/3.
+			var tip=head+forward*reach*u+Vector3.UP*(h*u-2.28*u*u)+w*.29*sin(2.2*u+az)*u
+			var axis=w*.76+Vector3.UP*.19*sin(az)
+			orchard.sheet(last,tip,axis,axis,0,tint.darkened(.13*j),j/3.,u)
+			last=tip
 
 var urban=preload("res://districts.gd").new()
 var districts={}
@@ -124,7 +138,7 @@ func block(k):
 		for z in [10,86]:
 			var p=Vector3(x,0,z)
 			tube(p+Vector3.UP*3.1,.105,6.2,Color("243849"))
-			box(p+Vector3(0,6.1,0),Vector3(.6,.65,.6),line)
+			box(p+Vector3(0,6.1,0),Vector3(.6,.65,.6),Color("fff0c72c"))
 			box(p+Vector3(0,6.5,0),Vector3(.82,.15,.82),asphalt)
 func world():
 	for z in range(-8,0):
@@ -166,6 +180,9 @@ func vehicle(k,road=false):
 const CRAFT=[3,4,5,8,9,12,13]
 var sun
 var env
+var detail
+var enamel=ShaderMaterial.new()
+var paint_coats=[]
 func setup():
 	sun=DirectionalLight3D.new()
 	sun.rotation_degrees=Vector3(-39,-42,0)
@@ -178,12 +195,24 @@ func setup():
 	env=Environment.new()
 	env.background_mode=Environment.BG_SKY
 	env.sky=Sky.new()
-	var sky=ProceduralSkyMaterial.new()
-	sky.sky_top_color=Color("318dce")
-	sky.sky_horizon_color=Color("ffebc8")
-	sky.sky_curve=.28
-	sky.ground_horizon_color=Color("85b6cb")
-	sky.ground_bottom_color=Color("5786a1")
+	var noise=FastNoiseLite.new()
+	noise.seed=2608
+	noise.frequency=.021
+	noise.noise_type=FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	noise.fractal_octaves=6
+	var grain_map=noise.get_seamless_image(512,512,false,false,.11)
+	grain_map.generate_mipmaps()
+	detail=ImageTexture.create_from_image(grain_map)
+	enamel.shader=preload("res://enamel_marine.gdshader")
+	enamel.set_shader_parameter("field",detail)
+	var sky=ShaderMaterial.new()
+	sky.shader=preload("res://daylight.gdshader")
+	sky.set_shader_parameter("field",detail)
+	env.sky.radiance_size=Sky.RADIANCE_SIZE_64
+	env.sky.process_mode=Sky.PROCESS_MODE_INCREMENTAL
+	sky.set_shader_parameter("sky_top_color",Color("318dce"))
+	sky.set_shader_parameter("sky_horizon_color",Color("ffebc8"))
+	sky.set_shader_parameter("ground_horizon_color",Color("85b6cb"))
 	env.sky.sky_material=sky
 	env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color=Color("d4e4ff")
@@ -205,6 +234,8 @@ func setup():
 	mat.shader.code="""shader_type spatial;
 render_mode unshaded,cull_disabled;
 uniform float elapsed;
+uniform sampler2D field : repeat_enable, filter_linear_mipmap;
+uniform vec3 solar=vec3(.43,.64,.62);
 uniform float dusk_mix=-1.;
 uniform float dark_mix=-1.;
 uniform float amplitude=.18;
@@ -286,10 +317,16 @@ void fragment(){
  sand=mix(sand,vec3(.04,.21,.115),smoothstep(.64,.82,bed+.09*c)*smoothstep(1.,9.,depth));
  deep=mix(deep,sand,exp(-depth*.17)*.87);
  deep+=vec3(.016,.043,.043)*sin(bed*9.+a);
- deep=mix(vec3(.12,.76,.72),deep,smoothstep(.15,8.,depth));
+ float reef=texture(field,floor_uv*.027).r;
+ float caustic=1.-smoothstep(.02,.105,abs(texture(field,floor_uv*.11+.08*n.xz+.004*t).r-.52));
+ deep=mix(deep,vec3(.062,.29,.26),.64*smoothstep(.53,.73,reef)*smoothstep(2.,7.,depth));
+ deep=mix(vec3(.54,.724,.603),deep,smoothstep(.16,6.,depth));
+ deep+=vec3(.11,.141,.10)*caustic*near_factor*(1.-smoothstep(2.,10.,depth));
+ vec2 cloud_uv=r.xz/(max(.0,r.y)+.103)*vec2(.167,.18)+vec2(.00089,.00039)*t;
+ sky=mix(sky,vec3(.87,.86,.793),smoothstep(.55,.78,texture(field,cloud_uv).r)*.63*(1.-twilight));
  vec3 water=mix(deep*mix(vec3(1.),vec3(.58,.42,.65),twilight)*(.77+.38*a),sky,.07+.75*fres);
- float sun=max(dot(r,normalize(vec3(.83,mix(.65,.27,twilight),-.48))),0.);
- water+=vec3(1.,.81,.57)*(1.-overcast)*(1.55*pow(sun,230.)+.24*pow(sun,17.));
+ float sun=clamp(dot(r,solar),0.,1.);
+ water+=vec3(1.,.81,.57)*(1.-overcast)*(2.1*pow(sun,897.)+.41*pow(sun,143.)+.074*pow(sun,12.));
  vec2 diff=u-wake_center;
  float back=-dot(diff,heading);
  float x=abs(dot(diff,vec2(-heading.y,heading.x)));
@@ -321,12 +358,15 @@ void fragment(){
   wake+=contact_legs.w*((1.-smoothstep(.07,.45,radius))+.8*(1.-crest)*(1.-smoothstep(.0,.105,abs(radius-.18-crest*.94))));
  }
  float edge=shoal+(.74*sin(.31*u.x+t*1.62)+.62*(a-.5))*wind;
- float wash=sin(1.05*edge+1.62*t+1.2*a);
- float lace=(1.-smoothstep(.12,1.85,abs(edge)))*(.72+.61*b);
- float foam=lace+smoothstep(.56,.99,wash)*(1.-smoothstep(.7,12.,shoal))*(.36+.56*c);
+ float breakup=texture(field,u*.059+n.xz*.052+vec2(.0,.008*t)).r;
+ float runup=edge+2.6*(breakup-.5);
+ float wash=sin(1.35*runup+1.62*t+.69*a);
+ float lace=(1.-smoothstep(.13,1.44,abs(runup)))*(.77+.47*b);
+ float foam=lace+smoothstep(.45,.99,wash)*(1.-smoothstep(.7,12.,shoal))*(.48+.38*c);
+ foam*=.41+.84*smoothstep(.35,.68,breakup+.21*b);
  if(u.x < -480. && u.x >= -1140.){
   float cliff=smoothstep(22.,38.,abs(mod(u.x+664.,92.)-46.));
-  foam+=.84*(1.-smoothstep(1.,3.,abs(edge)))+cliff*(1.-smoothstep(2.,11.,abs(edge-4.)))*(.85+.6*sin(2.*t+u.x*.18+b*3.));
+  foam+=cliff*(1.-smoothstep(1.1,10.,abs(runup-3.)))*(.76+.57*sin(2.*t+u.x*.18+b*3.))*smoothstep(.17,.61,breakup+.18*c);
  }
  float cap=smoothstep(.43,1.13,(pos.y+.43-level)/max(.001,amplitude));
  foam+=cap*smoothstep(.07,.88,amplitude)*(.43+.61*b);
@@ -357,6 +397,7 @@ void fragment(){
 		for x in 128:grain.set_pixel(x,y,Color(random.randf(),0,0))
 	grain.generate_mipmaps()
 	mat.set_shader_parameter("ripples",ImageTexture.create_from_image(grain))
+	mat.set_shader_parameter("field",detail)
 	sea.mesh=sheet
 	sea.material_override=mat
 	sea.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -494,6 +535,7 @@ func auto_model(k,road):
 				var m=ShaderMaterial.new()
 				if not coat:coat=preload("res://autopaint.gdshader")
 				m.shader=coat
+				paint_coats.append(m)
 				m.set_shader_parameter("tint",Color({0:"be1622",1:"c77722",2:"00899c"}[k] if tag=="paint" else ("38414a" if tag=="rim" and k!=1 else FINISH[tag])))
 				m.set_shader_parameter("gloss",{"paint":.81,"chrome":1.,"rim":.68,"lens":.66,"glass":.98,"tyre":.015,"black":.08,"grille":.05}.get(tag,.39))
 				m.set_shader_parameter("light",.87 if tag=="lamp" else (.51 if tag=="rear" else 0.))
@@ -634,18 +676,23 @@ func freighter(kind):
 	return preload("res://shipping.gd").build(self,kind)
 
 func tree(p,planter=true):
-	var bark=Color("694d38")
-	tube(p+Vector3.UP*1.72,.23,3.54,bark,Basis.IDENTITY,8,.115)
-	for i in 6:
-		var rot=Basis(Vector3.UP,i*2.39)
-		var d=rot*Vector3(1.34,3.49+.46*i,0)
-		link(p+Vector3.UP*(1.9+.3*i),p+d,.097,bark,6)
-		var c=[Color("346444"),Color("427e4c"),Color("76a851")][i/2]
-		blob(p+d,Vector3(1.91,1.67,1.73),c,7)
-		blob(p+d+rot*Vector3(.88,.52,.65),Vector3(1.08,1.13,.97),c.lightened(.045),6)
-	blob(p+Vector3(0,6.17,0),Vector3(2.2,1.88,2.1),Color("729e48"),8)
+	var bark=Color("644435")
+	tube(p+Vector3.UP*1.83,.237,3.8,bark,Basis.IDENTITY,8,.104)
+	for i in 8:
+		var az=i*2.4+p.x*.251+p.z*.38
+		var direction=Vector3(sin(az),0,cos(az))
+		var start=p+Vector3.UP*(1.88+i*.204)
+		var fork=p+Vector3.UP*(3.46+.298*i)+direction*(1.57-.13*i)
+		link(start,fork,.083,bark,5)
+		var tone=Color("245937").lerp(Color("82a740"),i*.095)
+		for j in 2:
+			var tip=fork+direction.rotated(Vector3.UP,.76-.98*j)*(.99-i*.044)+Vector3.UP*(.33+.65*j)
+			link(fork,tip,.037,bark,4)
+			orchard.bush(tip-Vector3.UP*.74,1.39-.2*j,tone,false,7)
+	orchard.bush(p+Vector3.UP*5.29,1.66,Color("67913b"),false,11)
 	if planter:box(p+Vector3.UP*.11,Vector3(2.61,.14,2.46),Color("918673"))
 	box(p+Vector3.UP*.18,Vector3(2.38,.05,2.17),Color("5e553c"))
+	for j in 6:orchard.grass(p+Vector3(.68*sin(j*1.05),.185,.68*cos(j*1.05)),.46,Color("709044"))
 
 func boulevard():
 	var start=Vector3(48,0,96)
@@ -835,8 +882,8 @@ func mountains():
 				var a=noise.get_noise_2d(x+region,z*9)
 				var ribs=1.-absf(noise.get_noise_2d(x*2+region,z*15))
 				var fold=1.-absf(noise.get_noise_2d(x*.57+region,42.+z*4.))
-				var rise=smoothstep(0.,58.,z)
-				var h=-18.+rise*(36.+122.*fold*fold+43.*ribs*ribs+67.*a+9.*noise.get_noise_2d(x*2.,z*14.)+z*.87)
+				var rise=smoothstep(0.,71.,z)
+				var h=-18.+rise*(28.+85.*fold*fold+29.*ribs*ribs+52.*a+9.*noise.get_noise_2d(x*2.,z*14.)+z*1.04)
 				if r.z.x<-.8:row.append(r*Vector3(x,h,-492-z*8)+Vector3(1440,0,-384))
 				elif r.z.x>.8:row.append(r*Vector3(x,h,-492-z*8)+Vector3(0,0,-384))
 				else:row.append(r*Vector3(x,h,-492-z*8)+Vector3(1440 if r.z.x<0 else 0,0,-384))
@@ -852,8 +899,8 @@ func mountains():
 					row[-1].y*=smoothstep(1180.,1350.,-tip.z)
 					row[-1].y-=24.
 				if tip.x< -480. and tip.z> -354.:
-					var taper=45.*sin(tip.x*.035)+27.*cos(tip.x*.07)
-					row[-1].y=lerpf(row[-1].y,-14.,smoothstep(-270.+taper,-60.,tip.z))
+					var taper=27.*sin(tip.x*.026)+18.*cos(tip.x*.058)
+					row[-1].y=lerpf(row[-1].y,-14.,smoothstep(-350.+taper,-73.,tip.z))
 				if row[-1].y>0.:
 					var cell=Vector2i(roundi(tip.x/8.),roundi(tip.z/8.))
 					backdrop[cell]=maxf(backdrop.get(cell,0.),row[-1].y)
