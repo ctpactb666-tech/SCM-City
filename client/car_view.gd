@@ -115,6 +115,18 @@ func label(p,s,color):
 	return l
 func dashboard(g,paint):
 	var top=-.264 if utility else -.285
+	# Closed footwells for downward glances and wide Android displays.
+	a.box(Vector3(.418,-.859,-.204),Vector3(1.919,.108,1.936),RUBBER)
+	a.box(Vector3(.418,-.642,-.823),Vector3(1.919,.641,.144),RUBBER)
+	a.box(Vector3(.454,-.678,-.293),Vector3(.326,.314,.994),LEATHER)
+	for side in [-1,1]:
+		var edge=.454+side*.164
+		a.link(Vector3(edge,-.519,.107),Vector3(edge,-.519,-.55),.006,SEAM)
+		a.link(Vector3(edge,-.519,-.55),Vector3(edge,-.391,-.712),.009,ALLOY)
+	a.box(Vector3(.454,-.512,-.425),Vector3(.208,.018,.226),PANEL)
+	a.tube(Vector3(.454,-.486,-.436),.045,.042,ALLOY,Basis.IDENTITY,24)
+	a.tube(Vector3(.454,-.464,-.436),.041,.009,RUBBER,Basis.IDENTITY,24)
+	a.link(Vector3(.454,-.458,-.456),Vector3(.454,-.458,-.475),.0025,accent)
 	# Rolled dashboard sections, centre console, trim and windscreen pillars.
 	var profile=[[-1.31,top-.107],[-1.17,top-.011],[-.91,top],[-.803,top-.018],[-.772,top-.045],[-.757,top-.08],[-.735,top-.15],[-.65,-.61]]
 	for j in range(1,profile.size()):
@@ -129,7 +141,7 @@ func dashboard(g,paint):
 		a.link(p,q,.061 if sport else .072,LEATHER,12)
 		a.link(p+Vector3(s*.056,0,0),q+Vector3(s*.056,0,0),.043,RUBBER)
 		a.link(p,Vector3(x,top+.035,.18),.049,RUBBER)
-		a.box(Vector3(x,top-.25,-.3),Vector3(.108,.462,1.916),LEATHER)
+		a.box(Vector3(x,top-.319,-.3),Vector3(.108,.6,1.916),LEATHER)
 		a.link(Vector3(x-s*.062,top-.044,.13),p-Vector3(s*.049,0,0),.009,ALLOY)
 		var left=Vector3(.425,top-.113,-1.102)
 		var right=Vector3(x,top-.098,-1.128)

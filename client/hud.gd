@@ -734,9 +734,10 @@ func play():
 			if not g.online:g.controls.car_button(self,"driverView",Vector2(w-110,144),30.,Vector2(100,82),g.cabin.active)
 		else:button("radio",w-357,106,223,56,("Эфир  •  " if g.radio.state==2 else "Радио  •  ")+g.radio.short_name(g.radio.current if g.radio.current>=0 else g.radio.selected),INK,MINT,17)
 		var tank=g.tanks[g.v]
-		rect(32,231,184,65,INK)
-		label(45,257,"Бак    %d%%"%ceili(tank),19,RED if tank<15 else MINT)
-		label(45,283,"АЗС    %d м"%g.pos.distance_to(g.STATIONS[g.station()]),16,WARM)
+		if not g.cabin.active or g.cabin.reversing or tank<15:
+			rect(32,231,184,65,INK)
+			label(45,257,"Бак    %d%%"%ceili(tank),19,RED if tank<15 else MINT)
+			label(45,283,"АЗС    %d м"%g.pos.distance_to(g.STATIONS[g.station()]),16,WARM)
 		if g.can_fill() and tank<100.:
 			button("fill",w*.5-155,h-187,310,64,"Заправить  ·  %d E"%mini(g.cash,g.fill_cost()),MINT,INK)
 		elif tank<=0.:button("recover",w*.5-150,h-187,300,64,"Буксир до АЗС",WARM,INK)
@@ -796,6 +797,7 @@ func _draw():
 		else:dialog()
 	if g.msg_time>0:
 		var y=h-200 if page=="shop" else (h*.5+116 if page=="" else h*.5-345)
+		if g.cabin.active and page=="":y=109.
 		rect(w*.5-260,y,520,55,INK)
 		label(w*.5-260,y+35,g.message,20,MINT,520)
 func dialog():
