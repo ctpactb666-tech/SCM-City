@@ -611,14 +611,7 @@ func person(k=0,look=[0,0,0,0],fitting=false):
 				m.albedo_color=Color(FABRICS[i][look[i]])
 				q.material_override=m
 		if look[3]!=3:
-			var att=BoneAttachment3D.new()
-			sk.add_child(att)
-			att.bone_name="mixamorig_Head"
-			var c=Color(FABRICS[3][look[3]])
-			loft(Vector3.ZERO,[[0,.106,.129,0],[.055,.102,.126,-.002],[.091,.074,.091,0],[.11,.013,.012,0]],c,24)
-			blob(Vector3(0,.003,.121),Vector3(.099,.009,.083),c.lightened(.09),20)
-			var cap=part(att)
-			cap.transform=sk.get_bone_global_rest(sk.find_bone(att.bone_name)).affine_inverse()*Transform3D(Basis.IDENTITY,Vector3(0,sk.get_bone_global_rest(sk.find_bone(att.bone_name)).origin.y+.145,.012))
+			preload("res://tailor.gd").fit(self,sk,k,look[3])
 		if not fitting:
 			var gun=Node3D.new()
 			parent.add_child(gun)
@@ -1234,9 +1227,8 @@ func facility(p,index):
 				box(b+Vector3.UP*1.03,Vector3(1.65,.095,2.89),Color("a98667"))
 				box(b+Vector3.UP*1.46,Vector3(.24,.76,.93),ink)
 			else:
-				box(b+Vector3.UP*.49,Vector3(3.47,.73,1.55),stripe)
-				box(b+Vector3.UP*.91,Vector3(3.52,.23,1.59),white)
-				blob(b+Vector3(s*1.14,1.09,0),Vector3(.51,.21,.65),white)
+				preload("res://clinic.gd").bed(self,b,s)
+	if not index:preload("res://clinic.gd").ward(self,p)
 	box(p+Vector3(0,.71,-5.34),Vector3(5.26,1.21,.95),stripe)
 	box(p+Vector3(0,1.35,-5.34),Vector3(5.42,.09,1.13),white)
 	for s in [-1,1]:

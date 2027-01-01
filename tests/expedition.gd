@@ -287,6 +287,14 @@ func run():
 	for k in g.CARS:
 		g.set_vehicle(k)
 		assert(g.fleet[k].get_meta("wheels").size()==4)
+		if k in [6,7,10]:
+			var car=g.fleet[k]
+			assert(car.get_node("Shell").mesh.get_aabb().size.z>4.)
+			for hub in car.get_meta("wheels"):
+				assert(absf(hub.position.y+hub.mesh.get_aabb().position.y)<.025)
+			preload("res://detailing.gd").lamps(car,true,true,true)
+			assert(car.get_node("BrakeLED").visible and car.get_node("RunningLights").visible and car.get_node("Reverse").visible)
+			preload("res://detailing.gd").lamps(car,false,false,false)
 		g.pos=Vector2(24,-7.95)
 		g.facing=0.
 		g.speed=1.5
@@ -562,12 +570,18 @@ func check_sea(g,h):
 	g.animate(.05)
 	h.trigger("phone")
 	var ph=g.phone
-	ph.raise_hand(.8)
+	var view=g.cam.global_transform
+	var fov=g.cam.fov
+	for i in 16:
+		ph.raise_hand(.05)
+		assert(g.cam.global_transform.is_equal_approx(view) and is_equal_approx(g.cam.fov,fov))
+	assert(ph.device.get_node("CloseGrip").visible)
 	assert(ph.device.visible and ph.pixel(h.size*.5).distance_to(ph.PX*.5)<1.)
 	var at=h.size*.5
 	ph.touch(4,at,true)
 	ph.touch(4,at-Vector2(123,0),false)
 	assert(ph.sheet==1 and ph.pointer==-99)
+	assert(g.cam.global_transform.is_equal_approx(view) and is_equal_approx(g.cam.fov,fov))
 	ph.launch("climate")
 	assert(h.page=="phone" and ph.app=="climate" and ph.device.visible)
 	ph.launch("navHome")
@@ -761,7 +775,8 @@ func check_ocean(g,h):
 	for i in 51:
 		if f.trapped:f.lift(.05)
 	assert(g.intake==0 and g.hp==100 and g.pos==g.SERVICES[0] and g.cause=="Морской смерч")
-	g.release()
+	g.hud.trigger("release")
+	assert(g.intake==-1 and g.pos==g.SERVICES[0]+Vector2(0,18))
 	g.pos=f.center
 	sh.enter()
 	w.tick(.05)

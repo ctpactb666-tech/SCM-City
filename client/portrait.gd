@@ -55,7 +55,12 @@ func make(index,outfit,style,fitting=true):
 	var a=g.art
 	var body=a.person(g.AVATARS[index],outfit,fitting)
 	var sk=body.get_meta("sk")
-	if index==8:wardrobe.dress(sk,outfit)
+	if index==8:
+		wardrobe.dress(sk,outfit)
+		var cap=sk.get_node_or_null("Ballcap")
+		if cap:
+			cap.free()
+			preload("res://tailor.gd").fit(a,sk,8,outfit[3])
 	var face=style[0]
 	var cut=style[1]
 	var color=Color(COLORS[style[2]])
@@ -69,11 +74,13 @@ func make(index,outfit,style,fitting=true):
 	var attach=BoneAttachment3D.new()
 	sk.add_child(attach)
 	attach.bone_name="mixamorig_Head"
-	var z=[.019,-.041,.019,-.047,-.044,.02,.025,.02,-.04][index]
-	var top=[1.816,1.74,1.822,1.75,1.75,1.811,1.819,1.815,1.71][index]
-	var width=[.105,.101,.108,.103,.098,.091,.098,.111,.1][index]
+	var fit=preload("res://tailor.gd").FIT[8 if index==8 else g.AVATARS[index]]
+	var z=fit[1]
+	var top=fit[0]
+	var width=fit[2]
 	var base=Vector3(0,top-.128,z)
 	var low=outfit[3]!=3
+	if low and cut==5:cut=4
 	var dark=color.darkened(.29)
 	var length=[0.,.042,.212,.415,.059,.046,.314,.078][cut]
 	# Continuous scalp with a recessed hairline and layered, tapered locks.
@@ -87,6 +94,7 @@ func make(index,outfit,style,fitting=true):
 			var phi=f*(2.08-.98*front+.046*cos(angle*8))
 			var wide=width*(1.025+.021*cos(18*angle))
 			var pos=Vector3(sin(angle)*sin(phi)*wide,cos(phi)*(.124 if low else .155),cos(angle)*sin(phi)*.143)
+			if low:pos=tuck(pos,width)
 			row.append(pos)
 			if i and j:
 				a.quad(last[i-1],row[i-1],row[i],last[i],color.lerp(dark,f*.68),pos.normalized())
@@ -97,7 +105,7 @@ func make(index,outfit,style,fitting=true):
 		var delta=length*(1.+.084*cos(j*51.))
 		if cut in [5,7]:delta*=.33+.25*sin(j*.36)
 		var start=Vector3(r.x*width*.37,.137,r.z*.066)
-		var prev=start
+		var prev=tuck(start,width) if low else start
 		var tint=color.lerp(dark,.46+.45*sin(j*17.))
 		for k in range(1,8):
 			var f=k/7.
@@ -112,6 +120,7 @@ func make(index,outfit,style,fitting=true):
 				q.x+=.022*f*sin(15.*f+t*2.)+.011*f*sin(j*.337+f*10.)
 				q.z+=.015*f*cos(13.*f+t)
 			if cut==3:q.x+=.014*sin(f*6.+t)
+			if low:q=tuck(q,width)
 			a.link(prev,q,.0076*(1.16-.62*f),tint,6)
 			prev=q
 	if cut==5:
@@ -148,6 +157,9 @@ func make(index,outfit,style,fitting=true):
 	var wig=a.part(attach)
 	wig.transform=rest.affine_inverse()*Transform3D(Basis.IDENTITY,base)
 	return body
+func tuck(p,width):
+	var f=smoothstep(-.012,.045,p.y)
+	return p.lerp(Vector3(p.x*.75,minf(.092,p.y),p.z*.73),f)
 func ui(h):
 	var w=h.size.x
 	var height=h.size.y

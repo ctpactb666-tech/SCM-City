@@ -4,7 +4,7 @@ const INK=Color("11171e")
 const RUBBER=Color("1c2127")
 const SILVER=Color("ccd4d9")
 const ALLOY=Color("87929e")
-const GLASS=Color("172f40")
+const GLASS=Color("102d4b")
 const RED=Color("ea1c28")
 const CROSS=Basis(Vector3.BACK,PI/2)
 const AX=Basis(Vector3.RIGHT,PI/2)
@@ -26,28 +26,27 @@ func build(art,k,road):
 	r=a.RADIUS[k]
 	axle={6:1.68,7:1.33,10:1.42}[k]
 	belt={6:1.24,7:1.33,10:.84}[k]
-	paint=Color({6:"45759a",7:"cab68d",10:"fa4615"}[k])
+	paint=Color({6:"245d83",7:"b89c6b",10:"cf1b12"}[k])
 	var car=Node3D.new()
 	car.name=["Atlas","Ridge","Nova"][[6,7,10].find(k)]
 	var key="scm_body"+str(k)+str(road)
+	lod=road
 	if not a.cache.has(key):
 		for s in [-1,1]:
-			shell(s,road)
-			cabin(s,road)
-			fascia(s,road)
-			bumper(s)
-		if k==7:
-			a.tube(Vector3(0,1.08,l+.14),.404,.26,RUBBER,AX,32)
-			a.tube(Vector3(0,1.08,l+.28),.284,.038,INK,AX,32)
-			a.tube(Vector3(0,1.08,l+.3),.238,.033,ALLOY,AX,32)
-			for i in 8:a.tube(Vector3(.17*sin(i*PI/4),1.08+.17*cos(i*PI/4),l+.32),.041,.018,INK,AX,10)
-		if sport:
-			a.box(Vector3(0,1.03,l-.24),Vector3(1.86,.047,.246),INK,Basis(Vector3.RIGHT,-.11))
-			for j in 7:a.box(Vector3(0,.89-.009*j,1.16+j*.115),Vector3(1.05,.038,.085),INK)
-		if ute:
-			for i in 14:a.box(Vector3(0,1.253,.998+i*.113),Vector3(1.67,.029,.109),RUBBER)
-			for s in [-1,1]:a.link(Vector3(s*.86,1.278,.91),Vector3(s*.86,1.27,2.52),.038,INK)
+			shell(s)
+			glazing(s)
+			trim(s)
+		ends()
+	if not road:
+			for s in [-1,1]:
+				for z in [-axle,axle]:
+					var radius=r*(.785 if sport else (.669 if ute else .566))
+					for j in 6:
+						var spin=Basis(Vector3.RIGHT,1.11+(j-2.5)*.136)
+						var p=Vector3(s*(w-.021),r,z)+spin*Vector3.UP*radius*.68
+						a.box(p,Vector3(.014,radius*.303,.039),Color("c03117") if sport else Color("be8542"),spin)
 	var shell_node=a.part(car,Vector3.ZERO,key)
+	shell_node.name="Shell"
 	if not a.cache.has("enamel"):
 		var m=ShaderMaterial.new()
 		m.shader=preload("res://enamel.gdshader")
@@ -56,158 +55,326 @@ func build(art,k,road):
 	var wheels=[]
 	for s in [-1,1]:
 		for z in [-axle,axle]:
-			var id="wheel"+str(k)+str(road)
-			if not a.cache.has(id):
-				var count=16 if road else 36
-				a.tube(Vector3.ZERO,r,.245,RUBBER,CROSS,count)
-				for side in [-1,1]:
-					var p=Vector3.RIGHT*side
-					a.tube(p*.123,r*.94,.028,RUBBER,CROSS,count)
-					a.tube(p*.139,r*.735,.028,ALLOY,CROSS,count)
-					a.tube(p*.153,r*.67,.016,INK,CROSS,count)
-					a.tube(p*.162,r*.49,.015,Color("58616b"),CROSS,count)
-					for i in 10:
-						var rot=Basis(Vector3.RIGHT,TAU*i/10.)
-						a.link(p*.185+rot*Vector3.UP*.058,p*.174+rot*Vector3(0,r*.689,.051),.021 if sport else .033,SILVER,6)
-					a.tube(p*.186,.087,.031,INK,CROSS,16)
-					if not road:
-						for j in 24:
-							var spin=Basis(Vector3.RIGHT,TAU*j/24.)
-							a.tube(p*.171+spin*Vector3.UP*r*.412,.008,.006,INK,CROSS,5)
-							a.box(spin*Vector3(0,r-.001,0),Vector3(.228,.009,.014),INK,spin)
-						for j in 6:a.tube(p*.203+Basis(Vector3.RIGHT,PI*j/3.)*Vector3.UP*.057,.011,.014,ALLOY,CROSS,6)
+			var id="wheel"+str(k)+str(road)+str(s)
+			if not a.cache.has(id):rim(s)
 			wheels.append(a.part(car,Vector3(s*(w-.158),r,z),id))
 	car.set_meta("wheels",wheels)
 	return car
-func shell(s,road):
-	var last=[]
-	var count=40 if road else 112
-	for i in count+1:
-		var z=l*(2.*i/count-1.)
-		var t=absf(z)/l
-		var gap=absf(absf(z)-axle)
-		var lower=.143 if sport else .287
-		var arch=sqrt(maxf(0.,pow(r+.053,2.)-gap*gap))
-		if gap<r+.084:lower=lerpf(r+arch,lower,smoothstep(r+.05,r+.084,gap))
-		var b=w*(.977+.033*exp(-gap*gap*4.)-(.18 if sport else .084)*pow(t,12.))
-		var upper=belt-(.33 if sport and z<0 else .092)*pow(t,6.)
-		var crown=maxf(upper,lower+.071)
+
+var lod
+const LED=Color("d4f7ff")
+const SEAL=Color("070b11")
+const DARK=Color("263443")
+
+# Clockwise winding on either side of the centre line. Keep the tangent
+# across the mirror plane horizontal, even at the edge of a curved window.
+func loft(rows,s,colors):
+	var norms=[]
+	for i in rows.size():
+		var ns=[]
+		var row=rows[i]
+		for j in row.size():
+			var d=rows[mini(i+1,rows.size()-1)][j]-rows[maxi(i-1,0)][j]
+			var t=row[mini(j+1,row.size()-1)]-row[maxi(j-1,0)]
+			if absf(row[j].x)<.00001:t=Vector3.RIGHT*signf(t.x)
+			ns.append(d.cross(t).normalized()*s)
+		norms.append(ns)
+	for i in range(1,rows.size()):
+		for j in range(1,rows[i].size()):
+			a.mesh.set_color(colors[j-1])
+			var seq=[[i-1,j-1],[i,j-1],[i,j],[i-1,j-1],[i,j],[i-1,j]]
+			if s>0:seq.reverse()
+			for p in seq:
+				a.mesh.set_normal(norms[p[0]][p[1]])
+				a.mesh.add_vertex(rows[p[0]][p[1]])
+func waist(z):
+	if sport:return .849-.27*smoothstep(1.05,l,-z)-.043*smoothstep(1.87,l,z)
+	return belt-(.116 if ute else .082)*smoothstep(1.18,l,-z)
+func flare(z):
+	return exp(-pow(absf(absf(z)-axle)/(.56 if sport else .64),2.))
+func breadth(z):
+	return w-(.118 if sport else .063)*(1.-flare(z))-(.12 if sport else .067)*smoothstep(l-.44,l,absf(z))
+func side_x(z,t):
+	var v=1.-t
+	var f=flare(z)
+	return breadth(z)-.016+.015*exp(-pow((v-.14)/.075,2.))-(.055 if sport else .022)*(1.-f)*exp(-pow((v-.66)/.18,2.))+.012*smoothstep(.78,.97,v)
+func shell(s):
+	var rows=[]
+	var m=38 if lod else 102
+	var gap=r+(.034 if sport else .06)
+	var base=.142 if sport else .289
+	var zs=PackedFloat32Array()
+	for i in m+1:zs.append(l*(2.*i/m-1.))
+	for center in [-axle,axle]:
+		for sign_z in [-1,1]:
+			for d in [-.032,-.01,0.,.016,.031]:zs.append(center+(gap+d)*sign_z)
+	zs.sort()
+	var last
+	for z in zs:
+		if last!=null and absf(z-last)<.003:continue
+		last=z
+		var b=breadth(z)
+		var y=waist(z)
+		var f=flare(z)
+		var dist=absf(absf(z)-axle)
+		var low=lerpf(r,base,smoothstep(gap,gap+.031,dist))+sqrt(maxf(0.,gap*gap-dist*dist))
+		var hip=maxf(y+(.17 if sport else .028)*f-.02,low+.105)
+		var deck=y+.023
+		if ute and z>1.17:deck-=.41*smoothstep(1.17,1.22,z)*(1.-smoothstep(l-.19,l-.143,z))
+		var coords=[[0.,deck],[b*.43,deck-.007],[b*.661,deck-.018],[b*.726,deck-.026],[b*.769,hip-.016],[b*.829,hip],[b*.912,hip-.012],[b*.968,hip-.035]]
+		for t in [.915,.86,.81,.70,.53,.35,.21,.091,.044,0.]:
+			coords.append([side_x(z,t),lerpf(low,hip,t)])
+		coords.append_array([[b-.12,low-.006],[0.,low-.006]])
 		var row=[]
-		for uv in [[.74,0],[.96,0],[.98,.09],[1,.56],[1,.78],[.976,.91],[.921,.985],[.81,1],[.55,.98],[0,.98]]:
-			var q=Vector3(s*b*uv[0],lerpf(lower,crown,uv[1]),z)
-			if uv[0]<.8 and uv[1]>.8:q.y=upper-.019
-			var j=row.size()
-			if j and last:
-				var n=(q-row[-1]).cross(q-last[j]).normalized()*s
-				a.quad(last[j-1],last[j],q,row[-1],INK if j<=2 else paint,n)
-				if i==count:a.quad(q,row[-1],Vector3(0,row[-1].y,z),Vector3(0,q.y,z),paint,Vector3.BACK)
-				if j==2:a.link(last[j],q,.016 if sport else .036,INK,5)
-				if j==5 and not road:a.link(last[j],q,.006,paint.lightened(.23),5)
-			row.append(q)
-		last=row
-	for end in [-1,1]:
-		a.box(Vector3(0,.364 if sport else .681,end*(l-.032)),Vector3(w*1.68,.37 if sport else .741,.083),paint)
-		a.box(Vector3(0,.192 if sport else .322,end*l),Vector3(w*1.72,.085,.097),INK)
-func cabin(s,road):
-	var start=-1.24 if sport else -1.16
-	var rear=1.41 if sport else (.895 if ute else 2.101)
-	var high=1.304 if sport else (1.89 if ute else 2.034)
-	var lead=-.345 if sport else (-.523 if ute else -.788)
-	var end=.68 if sport else rear-.145
-	var low=w*.854
-	var top=w*(.598 if sport else .727)
-	var y=belt-.036
-	var first=Vector3(s*low,y,start)
-	var front=Vector3(s*top,high-.065,lead)
-	var back=Vector3(s*top,high-.065,end)
-	var last=Vector3(s*low,y,rear)
-	var n=Vector3(s,.36,0).normalized()
-	a.quad(first,front,back,last,GLASS,n)
-	var prev=[first,front,back,last]
-	for i in range(1,9):
-		var u=i/8.
-		var curve=1.-pow(1.-u,2.)
-		var d=1.-u
-		var row=[Vector3(s*low*d,y,start-.14*curve),Vector3(s*top*d,front.y+.065*curve,lead-.105*curve),Vector3(s*top*d,back.y+.065*curve,end+.051*curve),Vector3(s*low*d,y,rear+.064*curve)]
-		for j in 3:
-			var normal=(prev[j+1]-prev[j]).cross(row[j]-prev[j]).normalized()*-s
-			a.quad(prev[j],prev[j+1],row[j+1],row[j],paint if j==1 else GLASS,normal)
-		for j in [1,2]:a.link(prev[j],row[j],.031,paint)
+		for p in coords:row.append(Vector3(s*p[0],p[1],z))
+		rows.append(row)
+	var colors=[]
+	colors.resize(rows[0].size()-3)
+	colors.fill(paint)
+	colors.append_array([INK,SEAL])
+	loft(rows,s,colors)
+	for e in [-1,1]:
+		var row=rows[-1 if e>0 else 0]
+		var mid=Vector3(.34*s,(row[0].y+row[-1].y)*.5,row[0].z)
+		for j in row.size():
+			var p=row[j-1]
+			var q=row[j]
+			if s*e>0:a.tri(p,q,mid,paint,Vector3.BACK*e)
+			else:a.tri(q,p,mid,paint,Vector3.BACK*e)
+	for center in [-axle,axle]:
+		var sections=[]
+		var count=14 if lod else 38
+		for i in range(-1,count+2):
+			var t=clampf(float(i)/count,0.,1.)*PI
+			var y=r if i>=0 and i<=count else base
+			var row=[]
+			var lip=.025 if sport else .071
+			for pair in [[-.155,-.008],[-.008,-.008],[.01,.003],[.011,lip*.55],[.002,lip*.91],[-.037,lip]]:
+				var z=center-(gap+pair[1])*cos(t)
+				row.append(Vector3((breadth(z)+pair[0])*s,y+(gap+pair[1])*sin(t),z))
+			sections.append(row)
+		var edge=paint if sport else DARK
+		loft(sections,-s,[SEAL,edge,edge,edge,edge])
+	a.box(Vector3(s*.32,base+.14,0),Vector3(.641,.28,l*1.95),SEAL)
+
+# Curved screen, B pillars and door glass form a continuous greenhouse.
+func point(s,h,u):
+	var front=-1.38 if sport else (-1.432 if ute else -1.062)
+	var rear=1.56 if sport else (1.076 if ute else 2.155)
+	var x=(.852 if sport else .913)-(.218 if sport else (.145 if ute else .089))*pow(h,1.27)
+	var z1=front+(.99 if sport else (.644 if ute else .335))*pow(h,1.14)
+	var z2=rear-(.994 if sport else (.153 if ute else .111))*pow(h,1.14)
+	var y=lerpf(belt-.085,(1.273 if sport else (1.89 if ute else 1.99)),h)
+	var z
+	if u<0.:
+		x*=1.+u
+		z=z1-(.137 if sport else .087)*(1.-pow(u+1.,2.))
+	elif u>1.:
+		x*=2.-u
+		z=z2+.065*(1.-pow(2.-u,2.))
+	else:
+		z=lerpf(z1,z2,u)
+		var bow=sin(PI*u)
+		x+=.034*bow
+		y+=.037*bow*h
+		if sport:y+=.087*pow(u,3.)*(1.-h)
+	return Vector3(x*s,y,z)
+func glazing(s):
+	var roof=paint if ute else INK
+	var levels=[0.,.142,.166,.183,.32,.5,.68,.83,.875,.91,.969,1.]
+	var cuts=[-1.,-.74,-.49,-.25,-.11,-.075,0.,.047,.07,.224,.438,.454,.497,.518,.66,.69,.741,.862,.912,.944,1.,1.077,1.128,1.32,1.58,1.8,2.]
+	var prev=[]
+	for h in levels:
+		var row=[]
+		var colors=[]
+		for j in cuts.size():
+			row.append(point(s,h,cuts[j]))
+			if j==0:continue
+			var u=(cuts[j]+cuts[j-1])*.5
+			var c=GLASS
+			if absf(u)<.047 or absf(1.-u)<.066:c=paint if ute or sport else DARK
+			elif absf(u)<.075 or absf(1.-u)<.098:c=SEAL
+			if not sport and u>.454 and u<.497:c=INK
+			if not ute and u>.69 and u<.741:c=INK
+			if sport and u>.741 and u<1.128:c=paint
+			if h<=.183 or h>.875:c=(roof if h>.91 else paint) if h>.91 or h<=.142 else INK
+			colors.append(c)
+		if prev:loft([prev,row],s,colors)
 		prev=row
-	for pair in [[first,front],[front,back],[back,last],[last,first]]:
-		a.link(pair[0],pair[1],.035 if sport else .052,paint)
-	a.link(first,last,.017,SILVER)
-	a.link(first+Vector3(s*.13,-.023,.39),first+Vector3(s*.19,.16,.32),.034,INK)
-	a.blob(first+Vector3(s*.227,.16,.327),Vector3(.137,.061,.101),paint,12)
-	if not sport:
-		for z in [.041,end-.49]:
-			a.link(Vector3(s*low,y,z),Vector3(s*top,high-.06,z),.065,INK)
-		if not ute:a.link(front+Vector3.UP*.11,back+Vector3.UP*.11,.026,INK)
-		a.box(Vector3(s*w,.292,0),Vector3(.142,.075,1.63),INK)
-	else:
-		var p=Vector3(.996*s,.38,.77)
-		a.tri(p+Vector3(0,.25,-.53),p+Vector3(0,.31,.16),p+Vector3(0,-.077,-.047),INK,n)
-		a.link(Vector3(s*.525,.76,1.91),Vector3(s*.525,1.039,2.072),.034,INK)
-	if road:return
-	for z in ([-.79,.745] if sport else [-.759,.041,.72]):
-		a.link(Vector3(s*w*.965,y-.061,z),Vector3(s*w*.989,.378,z),.008,INK,5)
-		a.link(Vector3(s*w*.99,y-.135,z),Vector3(s*w*.99,y-.135,z-.171),.017,INK,6)
-func fascia(s,road):
-	var height=.46 if sport else belt-.263
-	var nose=Vector3(s*w*.61,height,-l-.023)
-	var rear=Vector3(s*w*.595,belt-.193,l+.022)
-	a.blob(nose,Vector3(.216,.084,.053),INK,16)
-	for j in [-1,1]:
-		a.link(nose+Vector3(-s*.154,j*.029,-.05),nose+Vector3(s*.162,j*.029+.019,-.05),.014,Color("e9faff"))
-	a.box(rear,Vector3(.47,.139,.052),INK)
-	a.box(rear+Vector3(0,.012,.033),Vector3(.435,.061,.022),RED)
-	a.box(Vector3(s*.22,height-.061,-l-.026),Vector3(.46,.196,.073),INK)
-	a.box(Vector3(s*.211,.341 if sport else .572,l+.036),Vector3(.428,.193,.041),INK)
-	for i in 8:
-		a.box(Vector3(s*(.037+i*.049),height-.061,-l-.07),Vector3(.009,.17,.01),ALLOY)
-	if not ute:
-		var p=Vector3(s*.64,.232 if sport else .36,l+.046)
-		a.tube(p,.078,.152,ALLOY,AX,16)
-		a.tube(p+Vector3.BACK*.08,.061,.02,INK,AX,16)
-	if road:return
-	for j in 5:a.box(Vector3(s*(.11+.086*j),.206,l+.029),Vector3(.033,.12,.199),RUBBER)
-func bumper(s):
-	var z=-l-.056
-	if sport:
-		var low=Vector3(s*.088,.264,z)
-		var outer=Vector3(s*.845,.244,z+.054)
-		a.quad(low,outer,outer+Vector3(-s*.048,.112,-.042),low+Vector3(s*.164,.081,0),INK,Vector3.FORWARD)
-		a.link(low,outer,.033,RUBBER)
-		for j in 3:
-			a.link(Vector3(s*(.55+j*.082),.287,z-.029),Vector3(s*(.574+j*.085),.35,z-.032),.012,ALLOY)
-		a.link(Vector3(s*.72,.475,z),Vector3(s*.852,.662,z+.346),.032,Color("d2ecff"))
-		a.link(Vector3(s*.904,.274,z+.099),Vector3(s*.91,.156,z+.01),.035,INK)
-		a.link(Vector3(s*.33,.544,z+.112),Vector3(s*.49,.827,-1.27),.017,paint.lightened(.11))
-		a.link(Vector3(s*.99,.178,.95),Vector3(s*.988,.178,-.91),.046,INK)
-		return
-	var nose=Vector3(.456*s,.491,z)
-	a.box(nose,Vector3(.94,.229,.157),RUBBER)
-	a.box(nose+Vector3(0,-.116,0),Vector3(.914,.044,.171),ALLOY)
-	a.box(nose+Vector3(0,.202,.012),Vector3(.89,.123,.068),INK)
-	a.box(nose+Vector3(.239*s,.02,-.087),Vector3(.293,.143,.031),INK)
-	a.box(nose+Vector3(.239*s,.031,-.11),Vector3(.171,.034,.023),SILVER)
-	for j in 3:
-		a.box(nose+Vector3(-.233*s,.17+.037*j,-.078),Vector3(.456,.013,.055),ALLOY)
-	a.box(Vector3(s*.443,.746,l+.021),Vector3(.861,.047,.049),ALLOY)
-	a.box(Vector3(s*.466,.417,l+.024),Vector3(.94,.146,.114),INK)
+	var top=[]
+	for u in cuts:
+		if u<0 or u>1:continue
+		var p=point(s,1.,u)
+		var row=[]
+		for x in [0.,.26,.51,.75,.89,.925,1.]:
+			var v=p
+			v.x*=x
+			v.y+=.057*(1.-pow(x,3.))*sin(PI*u)
+			v.z+=lerpf(-.137 if sport else -.087,.065,u)*(1.-x*x)
+			row.append(v)
+		top.append(row)
+	loft(top,s,[roof,roof,roof,roof,roof,roof])
+	if lod:return
+	for h in [.168,.893]:
+		for j in range(7,21):
+			a.link(point(s,h,cuts[j-1]),point(s,h,cuts[j]),.009,ALLOY if not sport else INK)
+	if not sport and not ute:
+		a.link(Vector3(.654*s,2.112,-.59),Vector3(.654*s,2.112,1.896),.036,INK)
+		for z in [-.59,.66,1.896]:a.box(Vector3(.654*s,2.052,z),Vector3(.077,.132,.149),DARK)
+func trim(s):
+	var post=point(s,.235,.09)
+	var mirror=post+Vector3(s*.219,.055,-.04)
+	a.link(post-Vector3(s*.08,.079,0),mirror,.029,INK)
+	var sz=Vector3(.138,.061,.084) if sport else Vector3(.149,.091,.092)
+	a.blob(mirror,sz,INK,10)
+	a.blob(mirror+Vector3(0,.026,-.012),sz*Vector3(1.,.79,.94),paint,12)
+	a.blob(mirror+Vector3.BACK*.057,sz*Vector3(.837,.734,.373),ALLOY,10)
+	var sill=axle-r-.087
+	var bottom=.162 if sport else .317
+	var x=breadth(0.)*s
+	a.box(Vector3(x,bottom,0),Vector3(.118,.089,sill*2.),INK)
+	a.link(Vector3(x+s*.053,bottom+.014,-sill),Vector3(x+s*.053,bottom+.014,sill),.016,paint if sport else ALLOY)
 	if ute:
-		a.box(Vector3(0,1.093,z-.037),Vector3(1.59,.036,.034),Color("e8ffff"))
-		a.box(Vector3(0,.95,l+.04),Vector3(1.26,.043,.039),RED)
+		a.box(Vector3(s*.857,1.238,1.83),Vector3(.184,.048,1.656),INK)
+		for i in 7:a.box(Vector3(s*(.055+i*.098),.856,1.877),Vector3(.065,.067,1.38),DARK)
+	if sport:
+		var p=Vector3(x,.306,.05)
+		var q=Vector3(s*.987,.711,.825)
+		var t=Vector3(s*.99,.534,.946)
+		var u=Vector3(s*.965,.29,.791)
+		a.quad(p,q,t,u,SEAL,Vector3.RIGHT*s)
+		a.link(p,q,.021,paint)
+		a.link(u,t,.034,DARK)
+		a.link(t,q,.03,DARK)
+		for i in 4:a.link(p.lerp(u,.64+i*.085),p.lerp(q,.62+i*.085),.009,DARK)
+	if lod:return
+	var breaks=[-.895,.659] if sport else ([-1.077,.03,1.045] if ute else [-.799,.11,.803])
+	for z in breaks:
+		var prev
+		for i in 19:
+			var t=lerpf(.089,.92,i/18.)
+			var dz=z+(.108*(1.-t) if z<0 else -.098*(1.-t))
+			var hip=waist(dz)+(.17 if sport else .028)*flare(dz)-.02
+			var y=lerpf(.142 if sport else .289,hip,t)
+			var p=Vector3(s*(side_x(dz,t)+.003),y,dz)
+			if prev:a.link(prev,p,.006,INK,5)
+			prev=p
+	for j in range(1,breaks.size()):
+		var z=breaks[j]-.167
+		var p=Vector3((breadth(z)-.006)*s,belt-.175,z)
+		a.blob(p,Vector3(.022,.032,.123),SEAL,9)
+		a.box(p+Vector3(s*.018,.006,0),Vector3(.022,.028,.181),ALLOY if not sport else paint)
+	if not sport and not ute:
+		for i in 3:a.box(Vector3(s*.999,1.104,-1.286+i*.065),Vector3(.046,.131,.034),INK,Basis(Vector3.RIGHT,-.21))
+	for i in 13:
+		var z=lerpf(-l+.118,-1.51,i/13.)
+		var t=lerpf(-l+.118,-1.51,(i+1)/13.)
+		a.link(Vector3(s*(.44+.012*i),waist(z)+.014,z),Vector3(s*(.452+.012*i),waist(t)+.014,t),.008,paint.darkened(.41))
+
+func ends():
+	var fit=preload("res://detailing.gd").FIT[10 if sport else (6 if ute else 7)]
+	var y=fit[1]
+	var x=fit[2]
+	var n=.46 if sport else y-.07
+	var lower=.22 if sport else .393
+	var cover=.132 if sport else .214
+	a.box(Vector3(0,lower,-l),Vector3(1.63,cover,.114),INK,Basis.IDENTITY,1.048)
+	a.box(Vector3(0,lower,l),Vector3(1.72,cover,.119),DARK)
+	a.box(Vector3(0,.367 if sport else .615,l),Vector3(1.63,.196,.091),paint)
+	a.box(Vector3(0,y,l+.026),Vector3(1.675,.137,.071),INK)
+	a.box(Vector3(0,y,l+.064),Vector3(1.576,.026,.008),RED)
+	a.box(Vector3(0,n,-l-.03),Vector3(1.62,.166,.068),INK)
+	if sport:
+		for i in 7:
+			a.box(Vector3(0,.914-i*.009,1.54+i*.112),Vector3(1.21,.042,.107),INK,Basis(Vector3.RIGHT,.16))
+			a.link(Vector3(-.571,.944-i*.009,1.486+i*.112),Vector3(.571,.944-i*.009,1.486+i*.112),.007,DARK)
+		for i in 9:a.box(Vector3((i-4)*.162,.184,l-.037),Vector3(.021,.158,.285),INK,Basis(Vector3.RIGHT,-.216))
+		for i in 4:a.box(Vector3(0,.26+i*.04,-l-.06),Vector3(.911,.013,.024),DARK)
+		a.blob(Vector3(0,.838,l-.092),Vector3(.886,.052,.125),paint,24)
+	elif ute:
+		a.box(Vector3(0,n+.055,-l-.066),Vector3(1.412,.029,.012),LED)
+		for i in 8:a.box(Vector3(0,.521+i*.046,-l-.019),Vector3(1.47,.032,.041),DARK)
+		a.box(Vector3(0,.864,l+.017),Vector3(1.48,.154,.056),paint)
+		a.box(Vector3(0,.944,l+.043),Vector3(.387,.06,.021),INK)
 	else:
-		var lamp=Vector3(s*.622,1.06,z-.07)
-		a.tube(lamp,.182,.123,INK,AX,24)
-		a.tube(lamp-Vector3.BACK*.071,.142,.023,SILVER,AX,24)
-		a.tube(lamp-Vector3.BACK*.09,.109,.029,GLASS,AX,24)
-		a.tube(lamp-Vector3.BACK*.116,.065,.037,WHITE_LED,AX,18)
-		for i in 5:
-			a.box(Vector3(s*.31,2.079,-.57+i*.54),Vector3(.61,.052,.082),INK)
-		for end in [-1,1]:
-			for j in 15:
-				var p=Vector3(w*s,r,axle*end)
-				a.link(p+Basis(Vector3.RIGHT,-PI*j/15.)*Vector3.BACK*.537,p+Basis(Vector3.RIGHT,-PI*(j+1)/15.)*Vector3.BACK*.537,.053,RUBBER)
-const WHITE_LED=Color("f1fcff")
+		a.box(Vector3(0,.998,-l-.03),Vector3(.999,.378,.078),SEAL)
+		for i in 11:a.box(Vector3((i-5)*.084,1.002,-l-.075),Vector3(.034,.32,.022),ALLOY)
+		a.tube(Vector3(0,1.068,l+.14),.406,.268,RUBBER,AX,42)
+		a.tube(Vector3(0,1.068,l+.285),.345,.061,DARK,AX,42)
+		a.tube(Vector3(0,1.068,l+.319),.31,.016,paint,AX,42)
+		a.tube(Vector3(0,1.068,l+.332),.105,.016,INK,AX,20)
+		for i in 36:
+			var spin=Basis(Vector3.BACK,TAU*i/36.)
+			a.box(Vector3(0,1.068,l+.14)+spin*Vector3.UP*.407,Vector3(.049,.018,.213),DARK,spin)
+	for s in [-1,1]:
+		var front=Vector3(x*s*1.025,n,-l-.063)
+		# Side return on each bumper, integrated grille and front cooling ducts.
+		if sport:
+			var inside=Vector3(.404*s,.309,-l-.068)
+			var corner=Vector3(.774*s,.359,-l-.068)
+			a.quad(inside,corner,corner+Vector3(0,-.148,0),inside+Vector3(.068*s,-.104,0),SEAL,Vector3.FORWARD)
+			for j in 4:
+				var p=inside+Vector3(s*(.087+j*.071),-.083,0)
+				a.link(p,p+Vector3(-s*.041,.091,0),.009,DARK)
+			a.link(corner+Vector3(0,-.177,0),Vector3(s*.938,.17,-l+.28),.032,INK)
+		else:
+			var p=Vector3(.549*s,.742,-l-.045)
+			a.box(p,Vector3(.352,.153,.045),INK)
+			for j in 3:a.box(p+Vector3(0,(j-1)*.043,-.027),Vector3(.271,.012,.014),ALLOY)
+			a.link(Vector3(.61*s,.334,-l-.067),Vector3(.863*s,.36,-l+.104),.046,INK)
+			a.link(Vector3(.863*s,.36,-l+.104),Vector3(.959*s,.36,-l+.291),.046,INK)
+			a.box(Vector3(.433*s,.398,-l-.058),Vector3(.664,.037,.036),ALLOY)
+		if ute or sport:
+			a.box(front,Vector3(.406,.128,.021),SEAL)
+			for j in [-1,1]:a.link(front+Vector3(-s*.154,j*.029,-.011),front+Vector3(s*.162,j*.029+.019,-.011),.014,LED)
+			if sport:
+				for i in 2:
+					var exhaust=Vector3((.502+.147*i)*s,.272,l+.057)
+					a.tube(exhaust,.068,.126,ALLOY,AX,20)
+					a.tube(exhaust+Vector3.BACK*.065,.054,.005,SEAL,AX,20)
+		else:
+			for ring in [[.194,0.,INK],[.161,-.029,ALLOY],[.137,-.047,LED],[.117,-.056,DARK],[.066,-.066,GLASS]]:
+				a.tube(front+Vector3.BACK*ring[1],ring[0],.027,ring[2],AX,24)
+			a.box(Vector3(s*.776,.979,l+.042),Vector3(.11,.431,.046),RED)
+		for i in 8:a.box(Vector3(s*(x+(i-3.5)*.045),y,l+.062),Vector3(.036,.073,.01),RED)
+		a.box(Vector3(.655*s,lower+.165,-l-.023),Vector3(.32,.107,.067),SEAL)
+		a.box(Vector3(.656*s,lower+.166,-l-.06),Vector3(.232,.02,.016),ALLOY)
+
+func rim(s):
+	var count=16 if lod else 44
+	var radius=r*(.785 if sport else (.669 if ute else .566))
+	var rows=[]
+	for i in count+1:
+		var rot=Basis(Vector3.RIGHT,TAU*i/count)
+		var row=[]
+		for pair in [[-.138,radius],[-.142,r*.889],[-.11,r*.985],[-.079,r],[.098,r],[.132,r*.974],[.149,r*.927],[.154,(radius+r*.927)*.5],[.151,radius],[.149,radius*.949],[.123,radius*.923]]:
+			row.append(rot*Vector3(s*pair[0],pair[1],0))
+		rows.append(row)
+	loft(rows,s,[RUBBER,RUBBER,INK,RUBBER,INK,RUBBER,RUBBER,RUBBER,SILVER,DARK])
+	var axis=Vector3.RIGHT*s
+	a.tube(Vector3.ZERO,radius,.225,SEAL,CROSS,count)
+	a.tube(axis*.119,radius*.823,.014,Color("58616b"),CROSS,count)
+	a.tube(axis*.127,radius*.435,.012,INK,CROSS,count)
+	var spokes=5 if sport else (6 if ute else 8)
+	for i in spokes:
+		var rot=Basis(Vector3.RIGHT,TAU*i/spokes)
+		var v=rot*Vector3.UP
+		var f=rot*Vector3.BACK
+		var p=axis*.164+v*.063
+		var q=axis*.143+v*radius*.968
+		if sport:
+			for j in [-1,1]:a.link(p,q+f*j*.061,.018,SILVER,6)
+		else:
+			var width=.092 if ute else .056
+			var mid=p.lerp(q,.48)
+			a.box(mid,Vector3(.036,radius-.056,width),ALLOY,rot)
+			a.box(mid+axis*.02,Vector3(.012,radius-.044,width*.48),DARK,rot)
+		if not lod:a.tube(axis*.184+v*.055,.011,.014,ALLOY,CROSS,8)
+	a.tube(axis*.163,.079,.033,SEAL,CROSS,16)
+	a.tube(axis*.182,.039,.013,ALLOY,CROSS,16)
+	if lod:return
+	for i in 36:
+		var rot=Basis(Vector3.RIGHT,TAU*i/36.)
+		a.tube(axis*.128+rot*Vector3.UP*radius*.704,.008,.006,INK,CROSS,5)
+		if not sport:a.box(rot*Vector3(0,r-.004,0),Vector3(.241,.016,.027),INK,rot)
+		a.link(rot*Vector3(s*.155,r*.864,0),rot*Vector3(s*.155,r*.851,.054),.004,INK,5)

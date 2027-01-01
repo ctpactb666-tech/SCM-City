@@ -14,6 +14,7 @@ static func lamp(a,obj,p,size,tint):
 	return node
 
 static func brakes(a,car,k):
+	if k>=6:return # Incorporated in the shaped rims and valances.
 	var fit=preload("res://detailing.gd").FIT[k]
 	for hub in car.get_meta("wheels"):
 		var s=signf(hub.position.x)

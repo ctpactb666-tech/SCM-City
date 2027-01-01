@@ -670,6 +670,12 @@ func pose(body,angle,walk,aim=false,dt=.016):
 	if body==player and v<0 and fx and park:fx.footfall(ap,clip=="Walk")
 	if body==player or body.position.distance_squared_to(player.position)<169.:
 		portrait.expression(body,clock,aim)
+		if body==player and v<0 and not aim and clip=="Idle" and not hud.page and not shore.swimming:
+			var sk=body.get_meta("sk")
+			var breathe=sin(clock*1.63)
+			art.turn_bone(sk,"Spine",Vector3.RIGHT,.008*breathe)
+			art.turn_bone(sk,"Head",Vector3.UP,.115*sin(clock*.81)*smoothstep(.1,.92,sin(clock*.61)))
+			art.turn_bone(sk,"Head",Vector3.RIGHT,-.011*breathe)
 	if absf(walk)>2.7:
 		var sk=body.get_meta("sk")
 		var run=smoothstep(2.7,6.,absf(walk))
@@ -812,6 +818,11 @@ func street_tick(dt):
 		traffic[i].position.y+=art.road_height(ahead)
 		traffic[i].rotation.x=art.incline(ahead,along)
 func update_camera(dt):
+	if intake==0:
+		cam.fov=59.
+		cam.position=ground(pos,2.1)+Vector3(1.59,0,4.32)
+		cam.look_at(ground(pos,1.48)+Vector3(.1,0,-2.61))
+		return
 	if shore.climb.active:
 		shore.climb.camera(self,dt)
 		return
@@ -1725,6 +1736,9 @@ func show_model(dt):
 	var distance=8.9 if gallery_tab==0 and selection==3 else 7.92
 	var lift=2.11
 	var h=.86
+	if gallery_tab==0 and selection>=3:
+		h=.94 if selection==5 else 1.24
+		lift=2.03 if selection==5 else 2.64
 	if portrait.editing:
 		distance=1.08
 		h=1.621 if portrait.draft[0] in portrait.MEN else 1.552
@@ -1733,6 +1747,10 @@ func show_model(dt):
 		distance=4.05
 		lift=1.41
 		h=1.17
+	elif gallery_tab==2 and part_id==3:
+		distance=1.48
+		h=1.63 if avatar in portrait.MEN else 1.56
+		lift=h+.09
 	elif gallery_tab==2:
 		distance=4.85
 		lift=1.28

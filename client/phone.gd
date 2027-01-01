@@ -64,6 +64,10 @@ func open(garage=false):
 	slide=0.
 	memory=[g.cam.global_transform,g.cam.fov,g.cam.near]
 	pointer=-99
+	if grip_owner!=g.avatar:
+		if grip_view:grip_view.queue_free()
+		grip_view=preload("res://grip_view.gd").build(g,device)
+		grip_owner=g.avatar
 	device.show()
 	refresh()
 	raise_hand(0.)
@@ -313,6 +317,8 @@ const PAGES=[
 	[["garage","Гараж","3180e6"],["shop","Автосалон","df603d"],["store1","Яхты","1baba5"],["store2","Одежда","a060d6"],["store3","Оружие","53687c"],["store4","Снаряжение","209370"],["store5","Рыбалка","1687ae"],["homes","Жильё","ca8c36"],["gesture","Жесты","c54c85"]],
 	[["jobs","Работа","3787cf"],["map","Карта","218a7b"],["climate","Погода","477ed5"],["beach","Пляж","d39130"],["island","Космопорт","8850ce"],["north","Перевал","309794"],["dive","Погружение","146494"],["backup","Прогресс","476588"],["pets","Питомцы","a066ce"]]]
 var device
+var grip_view
+var grip_owner=-1
 var display
 var screen
 var memory=[]
@@ -381,7 +387,7 @@ func raise_hand(dt):
 	var space=b.global_transform.affine_inverse()*sk.global_transform
 	var inv=space.affine_inverse()
 	var shoulder=space*sk.get_bone_global_pose(rig.joint(sk,"LeftArm")).origin
-	var lift=smoothstep(.0,.48,opened)
+	var lift=smoothstep(.0,.32,opened)
 	var rest=shoulder+Vector3(-.04,-.51,-.14)
 	var hand=shoulder+Vector3(.09,-.092,-.414)
 	var basis=Basis(Vector3.UP,.19)*Basis(Vector3.RIGHT,-.49*lift)*Basis(Vector3.BACK,-.038)
@@ -402,35 +408,17 @@ func raise_hand(dt):
 		rig.turn(sk,rig.joint(sk,name+"1"),rig.joint(sk,name+"2"),local*second)
 		rig.turn(sk,rig.joint(sk,name+"2"),rig.joint(sk,name+"3"),local*tip)
 	g.art.turn_bone(sk,"Head",Vector3.RIGHT,.29*lift)
-	var zoom=smoothstep(.13,.76,opened)
-	var aim=device.global_transform*Transform3D(Basis.IDENTITY,Vector3(0,0,.209))
-	# Approach on a shoulder arc in the avatar's frame. Interpolating directly
-	# from the follow camera cuts through the chest on the last few frames.
-	var start=b.to_local(memory[0].origin)
-	var end=b.to_local(aim.origin)
-	var from_angle=atan2(start.x,start.z)
-	var to_angle=atan2(end.x,end.z)
-	var heading=lerp_angle(from_angle,to_angle,smoothstep(.26,1.,zoom))
-	var from_radius=Vector2(start.x,start.z).length()
-	var to_radius=Vector2(end.x,end.z).length()
-	var radius=lerpf(from_radius,maxf(.63,to_radius),1.-pow(1.-zoom,3.))
-	radius=lerpf(radius,to_radius,smoothstep(.79,1.,zoom))
-	var eye=Vector3(sin(heading)*radius,lerpf(start.y,end.y,zoom)+.13*sin(PI*zoom),cos(heading)*radius)
-	var camera=memory[0].interpolate_with(aim,zoom)
-	camera.origin=b.to_global(eye)
-	g.cam.global_transform=camera
-	if zoom>0. and zoom<1.:
-		var focus=device.global_position.lerp(b.global_position+Vector3.UP*1.35,(1.-zoom)*.38)
-		g.cam.look_at(focus)
-		var orientation=g.cam.global_basis.get_rotation_quaternion()
-		orientation=memory[0].basis.get_rotation_quaternion().slerp(orientation,smoothstep(0.,.27,zoom))
-		g.cam.global_basis=Basis(orientation.slerp(aim.basis.get_rotation_quaternion(),smoothstep(.85,1.,zoom)))
+	# Keep the world camera fixed and animate the close grip in view space.
+	var ratio=g.hud.size.aspect()
+	var depth=.078
+	var extent=2.*depth*tan(deg_to_rad(g.cam.fov)*.5)
+	var height=extent/ratio if g.cam.keep_aspect==Camera3D.KEEP_WIDTH else extent
+	var size_factor=minf(height*.855/GLASS.y,height*ratio*.69/GLASS.x)
+	var rest_weight=1.-lift
+	var grip=Basis(Vector3.BACK,-.13*rest_weight)*Basis(Vector3.RIGHT,-.21*rest_weight)
+	var position=Vector3(-.12*rest_weight*height,-1.16*rest_weight*height,-depth)
 	g.cam.near=.023
-	var fov=43.
-	if g.cam.keep_aspect==Camera3D.KEEP_WIDTH:
-		var ratio=g.hud.size.aspect()
-		fov=rad_to_deg(2.*atan(maxf(.254,.394*ratio)))
-	g.cam.fov=lerpf(memory[1],fov,zoom)
+	device.global_transform=g.cam.global_transform*Transform3D(grip.scaled(Vector3.ONE*size_factor),position)
 	if slide!=0. or int(g.weather.hour*60)!=last_minute:
 		if pointer==-99:slide=move_toward(slide,0.,dt*1700.)
 		refresh()
@@ -454,7 +442,7 @@ func drag(i,p):
 	if prefs.current>=0:prefs.change(self,origin.x+motion.x);return
 	if app=="":slide=clampf(motion.x,-410.,410.)
 func touch(i,pt,on):
-	if opened<.72:return
+	if opened<.32:return
 	var p=pixel(pt)
 	if on:
 		if pointer!=-99:return

@@ -58,7 +58,8 @@ static func build(a,car,k,road):
 		rear.hide()
 		for s in [-1,1]:
 			var p=Vector3(s*x*1.025,.46 if k==10 else y-.07,-z-.077)
-			for j in [-1,1]:a.link(p+Vector3(-s*.154,j*.029,0),p+Vector3(s*.162,j*.029+.019,0),.014,Color.WHITE)
+			if k==7:a.tube(p+Vector3.FORWARD*.061,.058,.018,Color.WHITE,Basis(Vector3.RIGHT,PI*.5),20)
+			else:for j in [-1,1]:a.link(p+Vector3(-s*.154,j*.029,0),p+Vector3(s*.162,j*.029+.019,0),.014,Color.WHITE)
 		var front=a.part(car)
 		front.name="RunningLights"
 		front.material_override=a.bulb_material("def8ff")

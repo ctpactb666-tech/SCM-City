@@ -541,7 +541,7 @@ func play():
 		rect(size.x*.5-361,size.y-135,722,101,INK)
 		label(size.x*.5-335,size.y-93,"Штраф   −%d E"%g.penalty if g.intake==1 else "Здоровье восстановлено",22)
 		label(size.x*.5-335,size.y-60,"Баланс   %d E"%g.cash,19,MINT)
-		button("release",size.x*.5+77,size.y-117,256,66,"Выйти на улицу",MINT,INK)
+		button("release",size.x*.5+77,size.y-117,256,66,"Выйти",MINT,INK)
 		return
 	if g.club.active:
 		nightclub()
