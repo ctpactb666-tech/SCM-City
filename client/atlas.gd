@@ -82,6 +82,9 @@ func _init(game):
 	add("Трамплин • Восток",preload("res://airspace.gd").RAMPS[0],"car",4)
 	add("Трамплин • Запад",preload("res://airspace.gd").RAMPS[1],"car",4)
 	add("Высотный аэродром",g.ridge.north.PAD,"plane",4)
+	for j in range(2,g.ridge.north.routes.size()):
+		var end=g.ridge.north.routes[j][-1]
+		add(g.ridge.north.LAKES[j-2][3],Vector2(end.x,end.z),"fish",4)
 	add("Космодром",g.flight.PAD,"plane",4)
 	add("Аэропорт Северный",Vector2(-201,-831),"plane",4)
 	add("Военная база Скала",Vector2(620,399),"pol",3)
@@ -318,7 +321,7 @@ func buy(i):
 	g.note("Здоровье • %d / 100"%g.hp)
 	g.save_game()
 func fit_map(world):
-	var bounds=Rect2(Vector2(-1190,-1760),Vector2(3390,2240))
+	var bounds=Rect2(Vector2(-1190,-2155),Vector2(3390,2635))
 	if not world and not path.is_empty():
 		bounds=Rect2(g.pos,Vector2.ZERO)
 		for p in path:bounds=bounds.expand(p)

@@ -305,8 +305,10 @@ func tick(dt):
 		var flying=smoothstep(.15,3.,altitude)
 		bank=lerpf(bank,-g.rudder*(.11+absf(g.speed)*.005)*flying,1.-exp(-dt*4.))
 		pitch=lerpf(pitch,clampf(-g.speed*.003-.08*accel,-.23,.16)*flying,1.-exp(-dt*3.))
-		frame.rotation.x=pitch
-		frame.rotation.z=bank
+		var rest=g.airspace.undercarriage(g.pos,g.facing) if flying<1. else Vector3.ZERO
+		frame.position.y+=rest.y*(1.-flying)
+		frame.rotation.x=lerpf(rest.x,pitch,flying)
+		frame.rotation.z=lerpf(rest.z,bank,flying)
 		g.sea.position=Vector3(g.pos.x,-.43,g.pos.y)
 	travel+=g.speed*dt
 	wheels(model,travel,g.rudder)
@@ -350,8 +352,6 @@ func tick(dt):
 		model.get_node("Beacon").visible=fposmod(g.weather.clock,1.55)<.15
 		model.get_node("rotor_main").rotate_y(dt*21.)
 		model.get_node("rotor_rear").rotate_x(dt*37.)
-		frame.rotation.z=-g.rudder*.23
-		frame.rotation.x=-g.speed*.003
 	g.sea.position=Vector3(roundf(g.pos.x),-.43,roundf(g.pos.y))
 	g.sea.material_override.set_shader_parameter("wake_center",g.pos)
 	g.sea.material_override.set_shader_parameter("heading",g.forward(g.facing))

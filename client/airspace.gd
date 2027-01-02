@@ -50,6 +50,16 @@ func landing(p,r=4.):
 	return true
 func bound(p):
 	return p.x>=-1270. and p.x<2320. and p.y> -2170. and p.y<1170.
+# Fit the same three points when driving the rotorcraft and when parking it.
+func undercarriage(p,az):
+	var forward=g.forward(az)
+	var side=forward.orthogonal()
+	var front=surface(p+forward*3.65)
+	var left=surface(p-forward*.91-side*1.55)
+	var right=surface(p-forward*.91+side*1.55)
+	var rear=(left+right)*.5
+	var slope=clampf((front-rear)/4.56,-.16,.16)
+	return Vector3(atan(slope),maxf(0.,rear+.91*slope-surface(p)),atan(clampf((right-left)/3.1,-.16,.16)))
 func rotor(d,dt,p):
 	var h=surface(p)
 	var bottom=obstacle(p,7.)
@@ -65,7 +75,7 @@ func rotor(d,dt,p):
 	if next_y<=clearance and d.climb<0.:
 		d.climb=0.
 		if clearance>h+.2 and d.timeout<.1:d.notice("Для посадки нужна ровная свободная площадка")
-	d.height=maxf(minf(clearance,d.height),next_y)
+	d.height=maxf(h,maxf(minf(clearance,d.height),next_y))
 	d.altitude=maxf(0.,d.height-h)
 	g.pos=p
 func reset():

@@ -13,6 +13,7 @@ const RATE=TAU/240.
 var hangar=PAD
 var mooring=PI*.5
 var pilot
+var lunar
 func ramp():
 	return hangar-g.forward(mooring)*11.3
 func approach():
@@ -71,6 +72,7 @@ func _init(game):
 	g=game
 	pilot=preload("res://pilot.gd").new(self)
 	world=preload("res://coast_air.gd").new(g)
+	lunar=preload("res://lunar.gd").new(self)
 	ship=preload("res://shuttle.gd").new(game)
 	body=preload("res://airframe.gd").new(g)
 	floatplane=preload("res://bushplane.gd").new(game)
@@ -192,6 +194,7 @@ func cmd(key):
 		mooring=PI*.5
 		finish(PAD+Vector2(-10,-12))
 		return
+	if phase in [BAY,DECK] and pilot.inside_action(key):return
 	if phase==BAY:
 		if key=="launch" and not pilot.touchdown:pilot.board()
 		elif key=="backout" and local.z>=9.8:
@@ -207,6 +210,7 @@ func cmd(key):
 		if key=="reenter" and local.distance_to(pilot.ramp_point())<3.6:
 			ship.suit.rotation.x=0.
 			phase=BAY
+			pilot.reset_bay()
 			local=Vector3(0,-2.36,11.15)
 			g.yaw=0.
 			g.pitch=.08
@@ -267,6 +271,7 @@ func space(on):
 		g.evening_light()
 		sky.material_override.set_shader_parameter("heat",0.)
 func deck():
+	pilot.reset_bay()
 	phase=DECK
 	chart=false
 	g.yaw=pilot.sky_axis+1.49
@@ -277,6 +282,8 @@ func deck():
 	t=0.
 	ship.frame(0.,0.,1.)
 func finish(pt):
+	if lunar.active:lunar.clear()
+	pilot.reset_bay()
 	free_flight=false
 	stopped=false
 	ship.lift(0.)

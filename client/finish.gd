@@ -18,7 +18,7 @@ static func brakes(a,car,k):
 	for hub in car.get_meta("wheels"):
 		var s=signf(hub.position.x)
 		var r=hub.position.y
-		var face=s*minf(.147,fit[4]-absf(hub.position.x)+.008)
+		var face=s*clampf(fit[4]-absf(hub.position.x)-.048,.025,.073)
 		for j in 28:
 			var spin=Basis(Vector3.RIGHT,TAU*j/28.)
 			var p=spin*Vector3(0,r*.565,0)
@@ -35,12 +35,7 @@ static func brakes(a,car,k):
 		caliper.visibility_range_end=23.
 		hub.set_meta("caliper",caliper)
 	for s in [-1,1]:
-		var pipes=2 if k in [2,10] else 1
-		if k!=7:
-			for j in pipes:
-				var p=Vector3(s*(fit[2]*.94-.126*j),.253 if k<6 or k==10 else .344,fit[0]+.024)
-				a.tube(p,.061,.16,ALLOY,AX,16)
-				a.tube(p+Vector3.BACK*.081,.049,.008,DARK,AX,16)
+		# Production cars use their original rear valance and exhaust outlets.
 		# Sill insert and rubber edging, inside the wheelbase.
 		var w=fit[4]-.028
 		var y=.236 if k in [0,2,10] else .373

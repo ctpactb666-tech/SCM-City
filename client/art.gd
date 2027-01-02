@@ -924,6 +924,9 @@ func mountains():
 				if tip.x< -480. and tip.z> -354.:
 					var taper=27.*sin(tip.x*.026)+18.*cos(tip.x*.058)
 					row[-1].y=lerpf(row[-1].y,-14.,smoothstep(-350.+taper,-73.,tip.z))
+				# Erode the outer border of the distant ridges into the sea.
+				var shelf=minf((135.-absf(j))/23.,(84.-z)/32.)
+				row[-1].y=lerpf(-12.,row[-1].y,smoothstep(.04,1.,shelf+.12*a))
 				if row[-1].y>0.:
 					var cell=Vector2i(roundi(tip.x/8.),roundi(tip.z/8.))
 					backdrop[cell]=maxf(backdrop.get(cell,0.),row[-1].y)

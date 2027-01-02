@@ -10,6 +10,12 @@ uniform float heat;
 uniform float phase_time;
 uniform float axis;
 uniform float opacity;
+uniform bool deep_space;
+uniform vec3 earth_dir;
+uniform float earth_radius;
+uniform vec3 solar;
+uniform float sidereal;
+uniform float dust;
 uniform float overcast;
 uniform vec2 path;
 varying vec3 world_dir;
@@ -41,24 +47,43 @@ void fragment(){
  float arc=smoothstep(.03,1.,1.-transit);
  float radius=mix(.986,.802,arc);
  vec3 pole=normalize(vec3(.04,-mix(4.5,1.58,arc),-1.));
- vec3 east=normalize(cross(pole,vec3(0,1,0)));
+ if(deep_space){pole=earth_dir;radius=earth_radius;}
+ vec3 east=normalize(cross(pole,abs(pole.y)>.999 ? vec3(0.,0.,1.) : vec3(0,1,0)));
  vec3 north=cross(east,pole);
  vec2 p=chart?screen/.402:vec2(dot(ray,east),-dot(ray,north))/radius;
  float r=length(p);
  if(!chart && dot(ray,pole)<0.) r=3.;
  vec3 sun=normalize(vec3(-.84,.32,.21));
  vec3 source=normalize(vec3(-.71,.19,-1.));
+ if(deep_space){sun=solar;source=sun;}
  float sd=chart?length(screen+vec2(.416,.338)):length(ray-source);
  vec2 space=chart?screen:vec2(atan(ray.x,-ray.z),asin(clamp(ray.y,-1.,1.)));
+ if(deep_space){
+  vec3 stellar=ray;
+  stellar.xz=mat2(vec2(cos(sidereal),sin(sidereal)),vec2(-sin(sidereal),cos(sidereal)))*ray.xz;
+  space=vec2(atan(stellar.x,-stellar.z),asin(clamp(stellar.y,-1.,1.)));
+ }
  vec2 cell=space*297.;
  float luminous=pow(star(floor(cell)),92.);
  vec3 c=vec3(.0013,.003,.012)+vec3(.73,.85,1.)*luminous*(1.-smoothstep(.05,.52,length(fract(cell)-.5)));
  c+=vec3(.014,.019,.036)*noise2(space*4.3)*exp(-abs(space.y-.43*space.x)*4.);
  c+=vec3(1.,.79,.52)*(.00083/(sd*sd+.00048)+.043*exp(-abs(ray.y-source.y)*209.-sd*3.)+1.-smoothstep(.022,.026,sd));
+ if(deep_space){
+  vec3 loc=vec3(cos(space.y)*sin(space.x),sin(space.y),-cos(space.y)*cos(space.x));
+  vec2 q=vec2(dot(loc,vec3(.65,.66,.367)),dot(loc,vec3(.311,-.71,.632)));
+  float band=dot(loc,normalize(vec3(.66,-.24,-.71)));
+  float swirl=noise2(q*9.5)*.49+noise2(q*23.9)*.3+noise2(q*81.)*.21;
+  float milky=exp(-abs(band+(swirl-.5)*.22)*6.8);
+  vec3 tint=mix(vec3(.095,.167,.331),vec3(.46,.29,.167),swirl);
+  c+=tint*swirl*milky*(.53+.47*noise2(q*117.));
+  float spark=pow(star(floor(space*566.)),26.);
+  c+=vec3(.74,.82,1.)*milky*spark*(1.-smoothstep(.08,.51,length(fract(space*566.)-.5)));
+  c=mix(c,vec3(.34,.163,.082)+vec3(.5,.32,.195)*exp(-sd*6.),dust*.86);
+ }
  vec3 luna=normalize(vec3(.98,.26,-1.));
  vec3 me=normalize(cross(luna,vec3(0,1,0)));
  vec2 mp=chart?(screen-vec2(.41,-.347))/.057:vec2(dot(ray,me),-dot(ray,cross(me,luna)))/.071;
- if(length(mp)<1. && (chart||dot(ray,luna)>0.)){
+ if(!deep_space && length(mp)<1. && (chart||dot(ray,luna)>0.)){
   float nz=sqrt(max(0.,1.-dot(mp,mp)));
   vec3 mn=vec3(mp.x,-mp.y,nz);
   float regolith=noise2(mp*4.)*.52+noise2(mp*18.)*.2+noise2(mp*63.)*.18;
@@ -71,7 +96,7 @@ void fragment(){
   if(!chart){
    float d=dot(ray,pole)-radius*z;
    vec3 norm=normalize(ray*d-pole);
-   n=vec3(dot(norm,east),dot(norm,north),dot(norm,-pole));
+   n=deep_space?norm:vec3(dot(norm,east),dot(norm,north),dot(norm,-pole));
   }
   vec2 uv=vec2(.5+(atan(n.x,n.z)-angle)/TAU,.5-asin(clamp(n.y,-1.,1.))/PI);
   float f=dot(n,sun);

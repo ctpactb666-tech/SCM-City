@@ -71,4 +71,5 @@ static func read_model(id):
 		bounds=box if bounds==null else bounds.merge(box)
 	root.set_meta("bounds",bounds)
 	root.position.y=-data.floor
+	root.set_meta("ground_lift",root.position.y)
 	return root

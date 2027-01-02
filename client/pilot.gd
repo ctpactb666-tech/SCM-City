@@ -37,7 +37,10 @@ var roll_input=0.
 func _init(flight):
 	f=flight
 	g=f.g
+	recorder=preload("res://recorder.gd").new(self)
 func begin():
+	reset_bay()
+	f.ship.bridge.update(2.,false,false)
 	docked=false
 	returning=false
 	touchdown=false
@@ -60,7 +63,7 @@ func begin():
 	plasma=0.
 	f.ship.heat(0.)
 func board():
-	if f.local.z> -2.86:return
+	if f.local.z> -4.98:return
 	g.hud.panel("")
 	f.ship.suit.hide()
 	g.player.hide()
@@ -89,12 +92,32 @@ func board():
 	vs=0.
 	planar=Vector2.ZERO
 	travel=0.
-	opening=1.
-	camera=0
+	camera=2 if sealed else 0
+	sealed=true
 	prompt="Закрытие трапа"
 	g.fx.hit("servo",.47,1.,"Flight")
 	f.chart=false
+func open_orbit():
+	return (f.phase==f.SPACE or returning and not descending) and not docked and not landing and height>=12. and not f.chart
 func command(key):
+	if aboard:
+		inside_action(key)
+		return
+	if f.lunar.active:
+		f.lunar.command(key)
+		return
+	if key=="stand" and open_orbit():
+		stand()
+		return
+	if key=="orbitflight" and open_orbit():
+		f.lunar.start()
+		return
+	if key=="helm":
+		camera=0 if camera==2 else 2
+		g.auto_camera=0.
+		g.yaw=heading
+		g.pitch=.24
+		return
 	if key=="view":
 		camera=(camera+1)%4
 		g.auto_camera=0.
@@ -134,22 +157,21 @@ func walk(dt):
 	var turn=atan2(d.x,-d.y) if d.length()>.12 else g.yaw
 	var c=g.cam
 	if in_ship:
-		at.x=clampf(at.x,-.82,.82)
-		at.z=clampf(at.z,-3.94,11.45 if opening>.98 else 7.59)
-		# The bottom edge of the hinged ramp follows the same transform as the feet.
-		at.y=-.945-clampf((at.z-8.02)*.71,0.,1.43)
-		actor.position=f.jet.to_global(at)
-		g.pose(actor,turn-f.jet.rotation.y,d.length()*2.2,false,dt)
-		var focus=at+Vector3.UP*1.32
-		var v=g.ground(g.forward(g.yaw))
-		var eye=focus-v*lerpf(1.54,3.54,smoothstep(8.,10.4,at.z))+Vector3.UP*.43
-		eye.x=clampf(eye.x,-1.05,1.05)
-		eye.z=clampf(eye.z,-4.32,15.4)
-		eye.y=clampf(eye.y,-.32 if eye.z>8 else .35,1.04)
-		c.position=f.jet.to_global(eye+g.ground(g.forward(g.yaw+PI/2))*.095)
-		c.look_at(f.jet.to_global(focus+v*1.07-Vector3.UP*g.pitch))
+		walk_bay(dt,actor)
+		return
 	else:
+		if recorder.channel>=0:
+			actor.hide()
+			recorder.view()
+			return
+		c.fov=64.
 		var tile=at.rotated(Vector3.UP,f.bearing)
+		var prev=f.local.rotated(Vector3.UP,f.bearing)
+		f.ship.bridge.cycle(dt,elapsed,absf(tile.x-21.54)<3.19 and absf(tile.z)<1.76)
+		if absf(tile.x-21.54)<.548 and (absf(tile.z)>.84 or f.ship.bridge.stroke<.77):tile.x=prev.x
+		if tile.x<21.5:talk=false
+		if tile.x>23.34 and tile.x<30.39:tile.z=maxf(tile.z,-2.77)
+		if tile.x>24.94 and tile.x<28.16:tile.z=minf(tile.z,2.4)
 		# The observation passage has one open end. Sliding along its wall
 		# must not snap the astronaut back onto the runway.
 		if tile.x>20.8 and absf(tile.z)>3.72 and f.local.rotated(Vector3.UP,f.bearing).x>20.8:
@@ -183,6 +205,10 @@ func nav_goal():
 	return f.hangar
 func tick(dt):
 	elapsed+=dt
+	if f.lunar.active:
+		f.lunar.tick(dt)
+		return
+	if not aboard and f.phase!=f.BAY:f.ship.bridge.update(dt,false,true)
 	var in_space=f.phase==f.SPACE or returning and not descending
 	if f.sky.visible:
 		f.angle=fposmod(f.angle+dt*f.RATE*(18. if f.fast else 1.),TAU)
@@ -190,8 +216,13 @@ func tick(dt):
 		f.sky.material_override.set_shader_parameter("angle",f.angle)
 		f.sky.material_override.set_shader_parameter("horizon",0. if f.chart else .46)
 		f.sky.material_override.set_shader_parameter("phase_time",elapsed)
+	if aboard:
+		f.ship.frame(elapsed,0.,0.)
+		walk_bay(dt,f.ship.suit)
+		return
 	if f.phase in [f.BAY,f.DECK]:
-		if touchdown:opening=move_toward(opening,1.,dt*.65)
+		if f.phase==f.DECK:f.ship.bridge.update(dt,false,false)
+		opening=move_toward(opening,0. if sealed and f.phase==f.BAY else 1.,dt*.65)
 		f.ship.frame(elapsed,0.,opening)
 		f.ship.glass.show()
 		walk(dt)
@@ -331,6 +362,7 @@ func tick(dt):
 				g.hud.panel("")
 			else:
 				touchdown=true
+				sealed=false
 				f.t=0.
 				f.phase=f.BAY
 				f.airlock=false
@@ -399,6 +431,7 @@ func goal_for_return():
 	return f.FIELD[f.target]
 func camera_tick(dt):
 	var c=g.cam
+	c.fov=64.
 	g.auto_camera-=dt
 	if g.auto_camera<=0:g.yaw=lerp_angle(g.yaw,heading,1.-exp(-dt*6.))
 	var yaw=g.yaw+(.91 if camera==1 else 0.)
@@ -409,8 +442,7 @@ func camera_tick(dt):
 		c.position=look+Vector3.UP*minf(125.,38.+height*.7)
 		c.look_at(look,-rel)
 	elif camera==2:
-		c.position=f.jet.to_global(Vector3(-.25,.515,-6.04))
-		c.look_at(c.position-f.jet.basis.z*10.-f.jet.basis.y*.59,f.jet.basis.y)
+		flightdeck(dt)
 	else:
 		var h=clampf(g.pitch*29.,3.,25.)
 		if not forward_mode and height>4. and (f.phase==f.SPACE or returning):h=maxf(19.,h)
@@ -428,21 +460,20 @@ func camera_tick(dt):
 func hud(h):
 	var w=h.size.x
 	var y=h.size.y
-	if f.phase in [f.BAY,f.DECK]:
-		stick(h)
-		h.rect(22,22,472,70,h.INK)
-		h.label(43,66,"МЕРИДИАН   /   Грузовой отсек" if f.phase==f.BAY else "СТАНЦИЯ    /   Орбитальный порт",21,h.MINT)
-		if f.phase==f.BAY:
-			if f.local.z<=-2.86 and not touchdown:h.button("launch",w-346,y-105,320,78,"В кресло пилота",h.WARM,h.INK)
-			elif touchdown and opening<.98:h.label(w-395,y-143,"Открывается трап…",19,h.MINT)
-			elif touchdown:h.label(w-395,y-143,"Посадка выполнена • Иди к выходу",19,h.MINT)
-			else:h.label(w-359,y-142,"До кабины   %.1f м"%maxf(0.,f.local.z+3.1),23,h.WARM)
-			if f.local.z>=9.8:h.button("backout",w-272,y-100,248,69,"Выйти")
-		else:
-			var dist=f.local.distance_to(ramp_point())
-			if dist<3.6:h.button("reenter",w-298,y-105,272,74,"На трап",h.MINT,h.INK)
-			else:h.label(w-317,y-59,"До трапа  %d м"%dist,23)
+	if aboard or f.phase==f.BAY:
+		bay_hud(h)
 		return
+	if f.phase==f.DECK:
+		station_hud(h)
+		return
+	if f.lunar.active:
+		f.lunar.hud(h)
+		return
+	if camera==2:console(h,f.speed,height,vs)
+	h.button("helm",w-477,24,144,62,"Снаружи" if camera==2 else "Кабина",h.INK,h.MINT)
+	if open_orbit():
+		h.button("orbitflight",22,226,220,62,"Орбита • Луна",h.WARM,h.INK,20)
+		h.button("stand",22,301,220,62,"Встать",h.INK,h.ICE,20)
 	if not docked:instruments(h)
 	h.button("view",w-317,24,141,62,"Камера")
 	if docked:
@@ -459,14 +490,14 @@ func hud(h):
 	h.label(w*.5-238,172,prompt,17,h.WARM,476)
 	if f.phase==f.SPACE or returning and descending:
 		var delta=nav_goal()-point
-		var p=Vector2(w*.5,y-135)
+		var p=Vector2(w*.5,y-215 if camera==2 else y-135)
 		h.draw_circle(p,83,h.INK)
 		h.ring(p,61.,h.SOFT)
 		h.ring(p,18.,h.MINT)
 		h.draw_line(p-Vector2(9,0),p+Vector2(9,0),h.ICE,2)
 		h.draw_line(p-Vector2(0,9),p+Vector2(0,9),h.ICE,2)
 		h.draw_circle(p+delta.rotated(-heading).limit_length(28)*2.18,7,h.WARM)
-		h.label(p.x-136,p.y+109,"Цель   %.1f м"%delta.length(),18,h.ICE,272)
+		h.label(p.x-136,p.y+102,"Цель   %.1f м"%delta.length(),18,h.ICE,272)
 		var drift=planar.rotated(-heading).limit_length(28)
 		h.draw_line(p,p+drift*2.18,h.MINT,2.5)
 		if delta.length()<8.3 and not forward_mode and planar.length()<3.2 and height<25.:h.ring(p,22,h.MINT,3.)
@@ -525,5 +556,168 @@ func instruments(h):
 		if gap<100.:
 			var good=gap<8.3 and planar.length()<3.2 and not forward_mode
 			var state="Можно снижаться" if good else ("Погаси скорость" if gap<=brake_range+8.3 else "До цели  %.0f м"%gap)
-			h.rect(w*.5-118,y-270,236,36,ink)
-			h.label(w*.5-118,y-246,state,17,h.MINT if good else h.WARM,236)
+			h.rect(w*.5-118,y-(346 if camera==2 else 270),236,36,ink)
+			h.label(w*.5-118,y-(322 if camera==2 else 246),state,17,h.MINT if good else h.WARM,236)
+
+var sealed=false
+var aboard=false
+var recorder
+var talk=false
+var cabin_camera=0
+func reset_bay():
+	sealed=false
+	aboard=false
+	talk=false
+	recorder.close()
+	g.cam.fov=64.
+	f.ship.suit.rotation=Vector3.ZERO
+func inside_action(key):
+	if recorder.command(key):return true
+	if key=="intercom":
+		talk=not talk
+		return true
+	if key=="hatch" and f.local.z<7.6 and (not aboard or f.lunar.active and f.lunar.landed):
+		sealed=not sealed
+		g.fx.hit("servo",.57,1.,"Flight")
+		return true
+	if key=="launch" and aboard and f.local.z< -4.98:
+		aboard=false
+		f.ship.suit.hide()
+		camera=cabin_camera
+		g.hud.panel("")
+		f.stick=Vector2.ZERO
+		g.yaw=heading
+		g.pitch=.24
+		g.auto_camera=0.
+		sealed=true
+		return true
+	if key=="backout" and aboard and f.lunar.active and f.lunar.landed and f.local.z>=9.8:
+		f.lunar.eva()
+		return true
+	return false
+func stand(on_ground=false):
+	aboard=true
+	cabin_camera=camera
+	f.local=Vector3(0,-.945,-5.64)
+	g.yaw=PI
+	g.pitch=.11
+	sealed=not on_ground
+	f.stick=Vector2.ZERO
+	g.hud.panel("")
+	planar=Vector2.ZERO
+	cruise=false
+	vs=0.
+func flightdeck(dt):
+	var c=g.cam
+	f.ship.glass.visible=false
+	c.fov=79.
+	var yaw=clampf(wrapf(g.yaw-heading,-PI,PI),-1.08,1.08) if g.auto_camera>0. else 0.
+	var tilt=clampf(g.pitch-.19,-.55,.65) if g.auto_camera>0. else .196
+	var gaze=g.ground(g.forward(yaw))*cos(tilt)-Vector3.UP*sin(tilt)
+	c.position=f.jet.to_global(f.ship.bridge.EYE)
+	c.look_at(c.position+f.jet.basis*gaze,f.jet.basis.y)
+func walk_bay(dt,actor):
+	var d=g.forward(g.yaw)*(-f.stick.y)+g.forward(g.yaw+PI/2)*f.stick.x
+	var at=f.local+Vector3(d.x,0,d.y)*dt*3.25
+	var turn=atan2(d.x,-d.y) if d.length()>.12 else g.yaw
+	var c=g.cam
+	if recorder.channel>=0:
+		actor.hide()
+		recorder.view()
+		return
+	f.ship.bridge.update(dt,at.z< -2.41,aboard)
+	var width=lerpf(.177,.813,smoothstep(-5.32,-4.18,at.z))
+	at.x=clampf(at.x,-width,width)
+	at.z=clampf(at.z,-6.02 if f.ship.bridge.opening>.8 else -4.49,11.45 if opening>.98 else 7.59)
+	at.y=-.945-clampf((at.z-8.02)*.71,0.,1.43)
+	f.local=at
+	var v=g.ground(g.forward(g.yaw))
+	var first=at.z< -2.74 or aboard
+	actor.visible=not first
+	f.ship.glass.visible=not first
+	if first:
+		c.position=f.jet.to_global(at+Vector3.UP*1.592)
+		c.look_at(c.position+f.jet.basis*(v*cos(g.pitch)-Vector3.UP*sin(g.pitch)),f.jet.basis.y)
+		c.fov=79.
+		return
+	c.fov=64.
+	actor.position=f.jet.to_global(at)
+	g.pose(actor,turn-f.jet.rotation.y,d.length()*2.2,false,dt)
+	var focus=at+Vector3.UP*1.32
+	var eye=focus-v*lerpf(1.54,3.54,smoothstep(8.,10.4,at.z))+Vector3.UP*.43
+	eye.x=clampf(eye.x,-1.05,1.05)
+	eye.z=clampf(eye.z,-4.32,15.4)
+	eye.y=clampf(eye.y,-.32 if eye.z>8 else .35,1.04)
+	c.position=f.jet.to_global(eye+g.ground(g.forward(g.yaw+PI/2))*.095)
+	c.look_at(f.jet.to_global(focus+v*1.07-Vector3.UP*g.pitch))
+func bay_hud(h):
+	if recorder.channel>=0:
+		recorder.hud(h)
+		return
+	var w=h.size.x
+	var y=h.size.y
+	stick(h)
+	h.rect(22,22,392,70,h.INK)
+	var place="Кабина" if f.local.z< -4.6 else "Грузовой отсек"
+	h.label(43,66,"МЕРИДИАН   /   "+place,21,h.MINT)
+	var landed=aboard and f.lunar.active and f.lunar.landed
+	if f.local.z<7.6 and (not aboard or landed) and not touchdown:
+		h.button("hatch",w-408,24,226,62,"Открыть трап" if sealed else "Закрыть трап",h.INK,h.ICE,19)
+	if f.local.z< -4.98 and not touchdown:
+		h.button("launch",w-307,y-103,282,76,"За штурвал",h.WARM,h.INK)
+	elif f.local.z>=9.8:
+		h.button("backout",w-307,y-103,282,76,("Выйти • "+f.lunar.names[f.lunar.body]) if landed else "Выйти",h.MINT,h.INK)
+	elif aboard and f.local.z> -3.4:
+		h.button("feeds",w-289,y-103,264,76,"Камеры • Альбом",h.MINT,h.INK)
+	var hint="К креслу  ·  %.1f м"%maxf(0.,f.local.z+5.25)
+	if aboard and f.local.z< -3.4:hint="Бортовые камеры в грузовом отсеке"
+	if (landed or touchdown or f.airlock) and not sealed:hint="По трапу к выходу" if opening>.98 else "Открывается трап…"
+	elif not aboard and sealed and opening>0.:hint="Закрытие трапа"
+	elif aboard and not landed and f.local.z>=-3.4:hint="Курс удерживается  ·  Кабина в носу"
+	if f.local.z< -4.98 and not touchdown:hint="Осмотритесь движением пальца"
+	h.rect(w*.5-208,y-92,416,58,h.INK)
+	h.label(w*.5-208,y-55,hint,18,h.ICE,416)
+func station_hud(h):
+	var w=h.size.x
+	var y=h.size.y
+	if recorder.channel>=0:
+		recorder.hud(h)
+		return
+	stick(h)
+	var tile=f.local.rotated(Vector3.UP,f.bearing)
+	var inside=tile.x>21.55
+	var gate=Vector3(21.54,0,0).rotated(Vector3.UP,-f.bearing)
+	var dist=f.local.distance_to(ramp_point())
+	h.rect(22,22,436,70,h.INK)
+	h.label(43,66,"SAT ONE   /   "+("Жилой модуль" if inside else "Орбитальный порт"),21,h.MINT)
+	if not inside:
+		var pin=g.cam.unproject_position(f.ORBIT+gate+Vector3.UP*2.85)
+		if not g.cam.is_position_behind(f.ORBIT+gate):
+			h.rect(pin.x-104,pin.y-39,208,42,h.INK)
+			h.label(pin.x-104,pin.y-10,"ШЛЮЗ    %d м"%f.local.distance_to(gate),18,h.MINT,208)
+		h.rect(w*.5-201,y-85,402,53,h.INK)
+		h.label(w*.5-201,y-51,"Шлюз у голубых полос   ·   %d м"%f.local.distance_to(gate),18,h.ICE,402)
+		if dist<3.6:h.button("reenter",w-298,y-105,272,74,"На трап",h.MINT,h.INK)
+		else:h.label(w-275,y-56,"До трапа  %d м"%dist,22)
+	else:
+		h.button("feeds",w-310,y-101,286,71,"Камеры корабля")
+		h.button("intercom",w-310,y-189,286,71,"Закрыть связь" if talk else "Экипаж",h.MINT,h.INK)
+		if talk:
+			h.rect(w*.5-242,119,484,121,h.INK)
+			h.label(w*.5-218,155,"Лера    /    Бортинженер",20,h.MINT)
+			h.label(w*.5-218,190,"Чтобы выйти к Луне, вернись за штурвал.",18)
+			h.label(w*.5-218,218,"Подними корабль на 12 м и выбери «Орбита».",18)
+func console(h,speed,alt,climb):
+	var w=h.size.x
+	var y=h.size.y
+	var x=w/2.
+	h.rect(x-229,y-108,458,90,Color("07141cf0"),11,Color("356476"))
+	var data=[["СКОРОСТЬ","%.0f"%speed],["ВЫСОТА","%.1f"%alt],["ВЕРТИКАЛЬ","%+.1f"%climb]]
+	for i in 3:
+		var xx=x-222+i*148.
+		h.label(xx,y-79,data[i][0],14,h.SOFT,148)
+		h.label(xx,y-43,data[i][1]+" "+("м" if i==1 else "м/с"),21,h.MINT if i==0 else h.ICE,148)
+		if i<2:h.draw_line(Vector2(xx+147,y-96),Vector2(xx+147,y-38),Color("395877"),1.)
+	for j in 35:
+		h.draw_rect(Rect2(x-219+12.56*j,y-31,9.3,4.),h.MINT if j<maxf(f.ship.thrust,f.ship.hover)*35 else Color("27394b"))
+

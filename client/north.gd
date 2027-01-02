@@ -22,6 +22,52 @@ var cells={}
 var pins=[]
 var lodges
 var stage=-1
+const LAKES=[[Vector2(-120,-1240),Vector2(120,49),105.,"Озеро Лесное"],[Vector2(-278,-1825),Vector2(172,99),222.,"Озеро Зеркальное"]]
+var relief
+func water(p):
+	for lake in LAKES:
+		var q=(p-lake[0])/lake[1]
+		if q.length_squared()>1.76:continue
+		var b=q.angle()
+		if q.length()<(1.+.098*sin(3.*b+.4)+.065*cos(5.*b)+.023*cos(9.*b))*1.17 and raw(p)<lake[2]:return true
+	return false
+func basins():
+	for lake in LAKES:
+		var lake_mesh=MeshInstance3D.new()
+		lake_mesh.name=lake[3]
+		var plane=PlaneMesh.new()
+		plane.size=lake[1]*2.5
+		lake_mesh.mesh=plane
+		lake_mesh.position=Vector3(lake[0].x,lake[2],lake[0].y)
+		var water_mat=ShaderMaterial.new()
+		water_mat.shader=preload("res://tarn.gdshader")
+		water_mat.set_shader_parameter("deep",Color("125062") if lake==LAKES[0] else Color("145b76"))
+		lake_mesh.material_override=water_mat
+		lake_mesh.cast_shadow=0
+		root.add_child(lake_mesh)
+		var rng=RandomNumberGenerator.new()
+		rng.seed=int(lake[2])
+		for i in 145:
+			var dir=Vector2.RIGHT.rotated(rng.randf()*TAU)
+			var q=lake[0]+lake[1]*dir*rng.randf_range(.85,1.31)
+			var y=raw(q)
+			if absf(y-lake[2])>2.42 or sample(q).w<170:continue
+			var size=rng.randf_range(.22,1.15)
+			a.blob(Vector3(q.x,y-.06,q.y),Vector3(size,size*.56,size*.7),ROCK.lerp(RAIL,rng.randf()*.84),7)
+		a.part(root).visibility_range_end=365.
+	# Topographic map sampled from the mesh, clipped to the actual viewport.
+	var im=Image.create(W,H,false,Image.FORMAT_RGBA8)
+	for j in H:
+		for i in W:
+			var k=j*W+i
+			var y=field[k]
+			if y< -1.6:continue
+			var color=Color("2b544c").lerp(Color("87978b"),smoothstep(20.,342.,y))
+			var light=clampf((field[maxi(0,k-1)]-field[mini(k+1,W*H-1)])*.03,-.21,.21)
+			color=color.lightened(light) if light>0 else color.darkened(-light)
+			if water(Vector2(i*6.-780.,-766.-6*j)):color=Color("3198ac")
+			im.set_pixel(i,H-1-j,color)
+	relief=ImageTexture.create_from_image(im)
 func _init(game):
 	g=game
 	a=g.art
@@ -34,6 +80,10 @@ func _init(game):
 		index_line(line)
 	var pines=file.get_buffer(4*file.get_32()).to_vector3_array()
 	field=file.get_buffer(4*file.get_32()).to_float32_array()
+	while file.get_position()<file.get_length():
+		var trail=file.get_buffer(4*file.get_32()).to_vector3_array()
+		routes.append(trail)
+		index_line(trail)
 	file.close()
 	# The road at z=-768 used to intersect the first terrain triangles.
 	# Let the verge rise only beyond the white edge marking.
@@ -53,7 +103,8 @@ func _init(game):
 	surface.shader=preload("res://north.gdshader")
 	terrain()
 	forest(pines)
-	for line in routes:pave(line)
+	for j in routes.size():pave(routes[j],j>=2)
+	basins()
 	terminal()
 	lodges=preload("res://chalets.gd").new()
 	for j in Z.size():lodges.build(g,root,j+FIRST,HEIGHTS[j],Z[j])
@@ -103,6 +154,7 @@ func apron(p):
 	return absf(p.x-PAD.x)<=31. and p.y>=PAD.y-28. and p.y<=PAD.y+28. or (absf(p.x-PAD.x)<9.4 and p.y>PAD.y and p.y< -1603.)
 func valid(p,foot):
 	if p.y>=-766. or p.x>900 or p.y< -2176:return false
+	if water(p):return false
 	if apron(p):return true
 	if p.x>=571 and p.x<749 and p.y> -875 and p.y< -832:return true
 	var lot=lot_at(p)
@@ -166,27 +218,32 @@ func forest(centers):
 	for p in centers:
 		if preload("res://sites.gd").AIRFIELD.grow(26.).has_point(Vector2(p.x,p.z)):continue
 		if p.z< -804.:a.urban.index_at(a.urban.cells,Vector2(p.x,p.z),[Vector2(p.x,p.z),.22])
-		var w=rng.randf_range(.62,1.48)
+		var w=rng.randf_range(.58,1.24)
 		var y=rng.randf_range(.73,1.28)
 		a.spruce.plant(p,10.*w*y,1./y,p.x*2.33+p.z)
 func opening(p):
+	for j in range(2,routes.size()):
+		if p.distance_to(routes[j][0])<21.:return true
 	if absf(p.x-440.)<17 and absf(p.z+1072.)<17:return true
 	if absf(p.x-PAD.x)<15 and absf(p.z+1604.)<16:return true
 	if p.x>565 and p.z> -888:return true
 	for j in Z.size():
 		if absf(p.z-Z[j])<15 and absf(p.x-g.PLOTS[j+FIRST]-8)<20:return true
 	return false
-func pave(line):
+func pave(line,trail=false):
 	var last=[]
 	var colors=[Color("82928d"),Color("45505a"),WHITE,Color("3c4651"),AMBER,Color("3c4651"),WHITE,Color("45505a"),Color("82928d")]
+	if trail:
+		colors=[Color("746954"),Color("9b8769"),Color("806f55"),Color("a99677"),Color("9f896a"),Color("a99677"),Color("806f55"),Color("9b8769"),Color("746954")]
 	for i in line.size():
 		var p=line[i]
+		if trail:p.y+=.038
 		var dir=(line[mini(i+1,line.size()-1)]-line[maxi(i-1,0)]).normalized()
 		var right=dir.cross(Vector3.UP).normalized()
 		var normal=right.cross(dir)
 		var row=[]
 		for x in [-11.,-10.1,-8.25,-8.07,-.118,.118,8.07,8.25,10.1,11.]:
-			row.append(p+right*x)
+			row.append(p+right*x*(.56 if trail else 1.))
 		if i>0:
 			for k in colors.size():
 				var c=colors[k] if k!=4 or i%5<3 else colors[3]
@@ -194,7 +251,7 @@ func pave(line):
 			for k in [0,9]:
 				var s=-1. if k==0 else 1.
 				a.quad(last[k],row[k],row[k]-Vector3.UP*2.3,last[k]-Vector3.UP*2.3,ROCK,right*s)
-				if opening(p) or (i/40)%4==0 or i<4 or i>line.size()-4:continue
+				if trail or opening(p) or (i/40)%4==0 or i<4 or i>line.size()-4:continue
 				var post=row[k]+Vector3.UP*.78
 				a.quad(row[k]+Vector3.UP*.58,post,last[k]+Vector3.UP*.78,last[k]+Vector3.UP*.58,RAIL,-right*s)
 				if i%2==0:
@@ -248,12 +305,14 @@ func go():
 	g.save_game()
 	g.note("Северный перевал  •  4,6 км")
 func draw_map(h,mid,area,scale_m,full):
-	var region=Rect2(mid+Vector2(-619,-1760)*scale_m,Vector2(1400,994)*scale_m).intersection(area)
+	var bounds=Rect2(mid+Vector2(-780,-2182)*scale_m,Vector2(1704,1416)*scale_m)
+	var region=bounds.intersection(area)
 	if not region.has_area():return
-	h.draw_rect(region,Color("28493e"))
-	for k in [0,1]:
-		var inner=Rect2(mid+Vector2(-486.+k*65,-1716.+k*65)*scale_m,Vector2(1010.-130*k,480.-130*k)*scale_m).intersection(area)
-		if inner.has_area():h.draw_rect(inner,Color("486456" if k==0 else "627463"))
+	var ratio=Vector2(W,H)/bounds.size
+	h.draw_texture_rect_region(relief,region,Rect2((region.position-bounds.position)*ratio,region.size*ratio))
+	for lake in LAKES:
+		var p=mid+lake[0]*scale_m
+		if full and scale_m>.39 and area.grow(-70.).has_point(p):h.label(p.x-90,p.y+5,lake[3],15,h.ICE,180)
 	for line in routes:
 		var pair=PackedVector2Array()
 		for i in range(0,line.size(),5 if full else 2):
@@ -274,6 +333,8 @@ func draw_map(h,mid,area,scale_m,full):
 		h.draw_circle(point,5,h.MINT)
 		if full:h.label(point.x-41,point.y-14,"Скалы",15,h.MINT,83)
 func title(p):
+	for lake in LAKES:
+		if ((p-lake[0])/lake[1]).length()<1.77:return lake[3].to_upper()
 	if apron(p):return "ГОРНЫЙ ПОРТ"
 	if p.x>512. and p.y> -1082:return "СКАЛЫ"
 	return "СЕВЕРНЫЙ ПЕРЕВАЛ"

@@ -103,7 +103,16 @@ func run():
 	for i in 27:f.pilot.walk(.05)
 	assert(f.local.x>31. and absf(f.local.z)<3.73)
 	f.stick=Vector2.LEFT
-	for i in 61:f.pilot.walk(.05)
+	# The module now has a pressure wall. Walking along the window must
+	# stop there; line up with the illuminated door before exiting.
+	for i in 52:f.pilot.walk(.05)
+	assert(f.local.x>21.5 and absf(f.local.z)>.9)
+	f.stick=Vector2.DOWN
+	for i in 12:f.pilot.walk(.05)
+	f.stick=Vector2.LEFT
+	for i in 11:f.pilot.walk(.05)
+	assert(f.ship.bridge.stroke>.8)
+	for i in 10:f.pilot.walk(.05)
 	assert(f.local.x<20.)
 	assert(f.ship.port.has_node("SatOne/HighGain"))
 	print("LANDMARKS_OK")

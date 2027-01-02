@@ -42,8 +42,10 @@ func relocate(p,az):
 	pad=p
 	bearing=az
 	if helicopter:
-		helicopter.position=g.ground(p,g.art.road_height(p)+.04)
-		helicopter.rotation.y=-az
+		var support=g.airspace.undercarriage(p,az)
+		helicopter.rotation=Vector3(support.x,-az,support.z)
+		# The exported pivot is above the tyres, not at their contact plane.
+		helicopter.position=Vector3(p.x,g.airspace.surface(p)+.04+support.y,p.y)+helicopter.basis.y*helicopter.get_meta("ground_lift")
 var deployed=false
 var shelters=[]
 var prototype

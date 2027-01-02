@@ -353,7 +353,7 @@ func drag(idx,pt,delta):
 				g.cabin.look(delta)
 				return
 			g.yaw+=delta.x*.0042
-			g.pitch=clampf(g.pitch+delta.y*.003,-1.28 if g.blue.sea.active else -.42,1.35 if g.blue.sea.active else 1.03)
+			g.pitch=clampf(g.pitch+delta.y*.003,-1.47 if (g.flight.lunar.active and g.flight.lunar.outside) else (-1.28 if g.blue.sea.active else -.42),1.35 if g.blue.sea.active else 1.03)
 			g.auto_camera=2.2
 func _input(e):
 	if handset:return

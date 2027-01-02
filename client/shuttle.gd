@@ -30,6 +30,7 @@ var hover=0.
 var previous_time=0.
 var exhaust=[]
 var elevators=[]
+var bridge
 func _init(g):
 	a=g.art
 	g.add_child(model)
@@ -115,10 +116,6 @@ func _init(g):
 			a.box(Vector3(1.08*s,1.29,z),Vector3(.5,.12,1.4),TILE)
 			a.box(Vector3(.84*s,-.973,z),Vector3(.049,.021,1.19),HOT)
 		for j in 7:a.link(Vector3(.22*s+j*.105*s,-1.,-5.),Vector3(.22*s+j*.105*s,-1.,7.97),.009,INK,5)
-		a.box(Vector3(.84*s,.11,-4.88),Vector3(1.61,2.47,.15),EDGE)
-		a.box(Vector3(.61*s,.37,-4.77),Vector3(.79,1.09,.06),INK)
-		a.box(Vector3(.61*s,.37,-4.71),Vector3(.68,.96,.08),GLASS)
-		a.box(Vector3(.117*s,.16,-4.68),Vector3(.055,2.4,.05),HOT)
 	a.box(Vector3(0,-1.094,1.5),Vector3(3.24,.18,13),EDGE)
 	a.box(Vector3(0,1.4,1.5),Vector3(3.18,.145,13),DARK)
 	var hull=a.part(model)
@@ -284,12 +281,31 @@ func _init(g):
 		if q is MeshInstance3D and q.material_override:
 			q.material_override.albedo_color=WHITE
 	a.blob(Vector3(0,1.64,0),Vector3(.236,.265,.245),WHITE,24)
-	a.blob(Vector3(0,1.64,-.121),Vector3(.216,.178,.192),GLASS,24)
+	a.blob(Vector3(0,1.64,-.121),Vector3(.216,.178,.192),Color("bb8133"),24)
 	a.box(Vector3(0,1.19,.235),Vector3(.43,.58,.21),TILE)
 	for i in 4:a.box(Vector3(0,1.07+i*.082,.353),Vector3(.32,.048,.03),EDGE)
+	for s in [-1,1]:
+		var cell=Vector3(s*.183,1.173,.257)
+		a.tube(cell,.07,.53,WHITE,Basis.IDENTITY,14)
+		for y in [-.22,-.13,.14,.22]:a.tube(cell+Vector3.UP*y,.074,.035,HOT if y<0 else DARK)
+		var prev=cell-Vector3.UP*.26
+		for i in 12:
+			var ang=PI*(i+1)/12.
+			var tip=Vector3(s*(.19+.078*sin(ang)),.927-.121*sin(ang)+.108*(1.-cos(ang)),.042+.214*cos(ang))
+			a.link(prev,tip,.023,EDGE if i%2 else DARK,6)
+			prev=tip
+		a.tube(Vector3(.225*s,1.647,0),.089,.053,EDGE,Basis(Vector3.BACK,PI/2),16)
+		a.link(Vector3(.151*s,1.761,-.14),Vector3(.151*s,1.761,-.224),.038,TILE)
+		a.link(Vector3(.151*s,1.761,-.224),Vector3(.151*s,1.761,-.233),.029,WHITE)
+		a.box(Vector3(.139*s,1.24,-.139),Vector3(.062,.352,.075),TILE,Basis(Vector3.BACK,-s*.21))
+	a.tube(Vector3(0,1.435,0),.191,.094,EDGE,Basis.IDENTITY,24)
+	a.tube(Vector3(0,1.46,0),.204,.032,HOT,Basis.IDENTITY,24)
+	a.box(Vector3(0,1.212,-.177),Vector3(.265,.157,.086),DARK)
+	for j in 4:a.box(Vector3(-.092+.061*j,1.227,-.226),Vector3(.035,.071,.019),HOT if j==3 else WHITE)
 	a.part(suit)
 	suit.hide()
 	preload("res://finish.gd").meridian(a,model)
+	bridge=preload("res://cockpit.gd").new(a,model,port)
 func frame(t,burn,opening):
 	if port.visible:antenna.rotation.y=.56*sin(t*.1)
 	var dt=clampf(t-previous_time,0.,.1)
