@@ -113,6 +113,10 @@ def build():
  # Rolling shoreline with low tidal inlets on the western side.
  y+=smooth(934.,1362.,north)*smooth(0.,87.,margin)*(1-smooth(88.,195.,margin))*noise(58)*7.
  y=preserve+(y-preserve)*smooth(14.,42.,d)
+ # A gentle positive grade across the grass between the city and the
+ # mountain. No below-sea-level strip across the first drivable metres.
+ entry=smooth(779.,845.,north)*4.3
+ y+=np.maximum(0.,entry-y)*(1-smooth(807.,862.,north))*(1-smooth(400.,475.,abs(x)))*smooth(13.,29.,d)
  # Preserve the airport, chalets and lake shores where they abut the slopes.
  for cx,cz,ch in homes:
   y=ch-.45+(y-ch+.45)*smooth(0,21,np.maximum(abs(x-cx)-34,abs(z-cz+21)-29))
