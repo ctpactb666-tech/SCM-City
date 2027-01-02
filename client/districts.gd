@@ -3,6 +3,7 @@ extends RefCounted
 # A single centre line is shared by the road mesh, tyres, GPS and map.
 var roads=[]
 var lots=[]
+var fronts=preload("res://frontage.gd").new()
 var scatter=[]
 var spatial={}
 var cells={}
@@ -114,7 +115,7 @@ func build(a):
 			for j in rows:
 				var p=Vector2(origin-432+i*96,-720+96*j)
 				var tile=Vector3(p.x,0,p.y)
-				a.box(tile-Vector3.UP*.246,Vector3(96,.35,96),GRASS)
+				a.box(tile-Vector3.UP*.246,Vector3(96,.35,96),Color("657e52e0"))
 				for m in 17:
 					var v=p+Vector2(rng.randf_range(-43,43),rng.randf_range(-43,43))
 					if absf(v.x-1680)<23 and absf(v.y+485)<23 or v.distance_to(Vector2(-144,-677))<21:continue
@@ -134,6 +135,7 @@ func build(a):
 						scatter.append(v)
 				var patch=a.part(a.scene)
 				patch.visibility_range_end=518.
+				fronts.flush(a)
 	for side in [-1,1]:bypass(a,side)
 func bypass(a,side):
 	var edge=-480. if side<0 else 1920.
@@ -197,12 +199,11 @@ func bypass(a,side):
 			scatter.append(p)
 			count+=1
 		if count:a.part(a.scene).visibility_range_end=400.
+var park_trees=[]
+var park_cache={}
 func pine(a,p,h):
-	var base=p-Vector3.UP*.13
-	a.tube(base+Vector3.UP*h*.35,h*.021,h*.7,Color("53463b"),Basis.IDENTITY,7,h*.01)
-	for i in 4:
-		var width=h*(.24-.038*i)
-		a.tube(base+Vector3.UP*h*(.41+.153*i),width,h*.4,Color("215144").lightened(.061*i),Basis(Vector3.UP,h*i),9,.12)
+	if p.z>0:park_trees.append([p,h])
+	else:a.spruce.plant(p-Vector3.UP*.13,h,1.,p.x*.1+p.z)
 func clearance(p):
 	var best=INF
 	for s in spatial.get(key(p),[]):
@@ -218,12 +219,16 @@ func clear(p,pad):
 # Separate floor plans, window cadence, roof profiles and setbacks.
 func house(a,p,h,id,sz,angle=0.):
 	var r=Basis(Vector3.UP,angle)
-	var wall=Color(WALL[id%WALL.size()])
+	# Keep each original plot and collider. Decouple facade cadence from the
+	# 32 m lot grid, which produced the same modulo for adjacent buildings.
+	var variant=posmod(id*23+floori(p.x/32.)*7+floori(p.z/32.)*5,8179)
+	var wall=Color(WALL[variant%WALL.size()])
 	var window=Color(["214255","426577","31576a","315564","244554","52748a"][id%6])
 	window.a=.38
-	var trim=wall.lightened(.47)
+	var trim=wall.lightened(.42)
 	var brick=wall.darkened(.24)
 	var form=id%5
+	wall.a=[.62,.68,.74,.62,.74][(variant/5)%5]
 	var w=sz.x
 	var d=sz.y
 	var top=h if form!=1 else maxf(8.,h*.7)
@@ -237,35 +242,48 @@ func house(a,p,h,id,sz,angle=0.):
 	if form==1:
 		var peak=Vector3.UP*(2.45+w*.062)
 		var c=Color(["72473c","455867","9b4e3a"][id%3])
+		c.a=.489
 		for side in [-1,1]:
 			var e=p+r*Vector3((w*.5+.58)*side,base,0)
 			var span=r.z*(d*.5+.48)
 			var ridge=p+Vector3.UP*base+peak
-			a.quad(e-span,e+span,ridge+span,ridge-span,c,(r.x*side*.41+Vector3.UP).normalized())
+			a.quad(e-span,e+span,ridge+span,ridge-span,c,(r.x*side*(peak.y/(w*.5+.58))+Vector3.UP).normalized())
 			var m=p+Vector3.UP*base+span*side
 			a.tri(m-r.x*w*.5,m+r.x*w*.5,m+peak,brick,r.z*side)
 	else:
-		a.box(p+r*Vector3(w*.18,top+1.09,-d*.13),Vector3(w*.31,2.1,d*.33),brick,r)
-		if form==4:a.tube(p+Vector3.UP*(top+2.3),1.68,4.6,Color("778086"),Basis.IDENTITY,14)
+		var raised=base<top
+		var terrace=p+r*Vector3(-w*.1,top+.19,d*.04) if raised else p+Vector3.UP*(top+.19)
+		fronts.roof(a,terrace,r,w*.79 if raised else w,d*.75 if raised else d,variant,trim)
 	for side in 4:
 		var t=r*Basis(Vector3.UP,side*PI*.5)
 		var width=w if side%2==0 else d
 		var face=p+t.z*(d if side%2==0 else w)*.5
-		var span=width/(4+id%4)
+		var bays=4+posmod(variant+side,4)
+		var span=width/bays
+		var forward=(p-Vector3(48,0,48)).dot(t.z)
+		var outer=forward>0. if angle==0. else side in [0,1]
 		var ledge=form in [0,2] and side%2==0
-		a.box(face+t.y*1.75,Vector3(width-.6,3.42,.23),window,t)
+		var lobby=window.darkened(.24)
+		lobby.a=.296
+		a.box(face+t.y*1.75,Vector3(width-.6,3.42,.23),lobby,t)
+		var frame=wall.lightened(.15)
+		for s in [-1,1]:
+			a.box(face+t*Vector3((width*.5-.25)*s,1.76,.11),Vector3(.58,3.52,.47),frame,t)
+		if outer:fronts.entrance(a,face,t,width,variant,side,(posmod(variant+side,3)-1)*width*.123)
 		a.box(face+t*Vector3(0,3.56,.76),Vector3(width,.29,1.71),brick,t)
-		for j in range(4+id%4):
+		for j in range(bays):
 			var x=(j+.5)*span-width*.5
-			a.box(face+t*Vector3(x,1.8,.15),Vector3(.138,3.5,.15),trim,t)
+			a.box(face+t*Vector3(x,1.8,.15),Vector3(.088,3.5,.128),Color("354348"),t)
 			if form in [0,3,4]:a.box(face+t*Vector3(x,(base+3.6)*.5,.29),Vector3(.26 if form!=4 else .61,base-3.6,.68),trim,t)
 		for floor_id in range(4,floori(base-2.),4):
 			var at=face+Vector3.UP*(floor_id+1.56)
 			if form in [1,2]:
-				for j in range(4+id%4):
+				for j in range(bays):
 					var x=(j+.5)*span-width*.5
 					a.box(at+t.x*x,Vector3(span*.63,2.12,.18),window if posmod(j+floor_id+id,7) else Color("c29f78"),t)
 					a.box(at+t*Vector3(x,-1.06,.12),Vector3(span*.72,.16,.38),trim,t)
+					if outer and floor_id<=20 and (j+variant+side)%3==0:
+						fronts.balcony(a,at+t.x*x,t,span*.92,variant+side+j+floor_id)
 			else:
 				a.box(at,Vector3(width-.78,2.83,.24),window,t)
 				a.box(at+t*Vector3(0,.82,.144),Vector3(width-.88,.56,.05),window.lightened(.19),t)
@@ -286,12 +304,17 @@ func tile(a,x,z,k):
 	var cache_id="district"+code
 	if not a.cache.has(cache_id):
 		var start=lots.size()
+		park_trees=[]
 		a.block(k)
+		if park_trees:park_cache[code]=park_trees
 		catalog[code]=lots.slice(start)
 		lots.resize(start)
 	var node=a.part(a.scene,Vector3(origin.x,0,origin.y),cache_id)
+	fronts.flush(a,node.position,code)
 	node.visibility_range_end=300.
 	if k>=30:
+		for pair in park_cache.get(code,[]):
+			a.spruce.plant(node.position+pair[0]-Vector3.UP*.12,pair[1],1.,pair[0].x+pair[0].z)
 		node.visibility_range_end=520.
 		return
 	var far_key="far"+code

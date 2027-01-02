@@ -147,67 +147,18 @@ func slots(p):
 	return out
 func terrain():
 	var points=PackedVector3Array()
-	var normals=PackedVector3Array()
-	var indices=PackedInt32Array()
 	for z in H:
 		for x in W:
-			var k=z*W+x
-			points.append(Vector3(x*6.-780.,field[k],-766.-z*6.))
-			var dx=field[k-1]-field[k+1] if x>0 and x<W-1 else 0.
-			var dz=field[k+W]-field[k-W] if z>0 and z<H-1 else 0.
-			normals.append(Vector3(dx,12.,dz).normalized())
-			if x<W-1 and z<H-1:indices.append_array(PackedInt32Array([k,k+W,k+1,k+1,k+W,k+W+1]))
-	var arrays=[]
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX]=points
-	arrays[Mesh.ARRAY_NORMAL]=normals
-	arrays[Mesh.ARRAY_INDEX]=indices
-	var land=MeshInstance3D.new()
-	land.mesh=ArrayMesh.new()
-	land.mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
-	land.material_override=surface
-	land.cast_shadow=0
-	root.add_child(land)
+			points.append(Vector3(x*6.-780.,field[z*W+x],-766.-z*6.))
+	preload("res://ridge_mesh.gd").build(root,points,W,H,surface,false)
 func forest(centers):
 	var rng=RandomNumberGenerator.new()
 	rng.seed=1604
-	a.tube(Vector3.UP*2.35,.27,4.7,Color("483a32"),Basis.IDENTITY,6,.12)
-	for k in 6:
-		var y=2.+k*1.35
-		var w=2.35-k*.268
-		var tint=Color("173f34").lerp(Color("618452"),k/10.)
-		for j in 9:
-			var d=TAU*(j+k*.42)/9.
-			var edge=Vector3(sin(d),0,cos(d))
-			var side=Vector3(edge.z,0,-edge.x)
-			var p=Vector3.UP*(y+rng.randf_range(-.4,.15))+edge*w
-			var top=Vector3.UP*(y+3.46)
-			for s in [-1,1]:
-				var q=p-edge*w*.32+side*(s*w*.49)+Vector3.UP*.46
-				a.tri(top,p,q,tint.darkened(.05*(j%3)),(edge+Vector3.UP*.34+side*s*.44).normalized())
-	var pine=a.part(root)
-	pine.hide()
-	var groups={}
 	for p in centers:
 		if p.z< -804.:a.urban.index_at(a.urban.cells,Vector2(p.x,p.z),[Vector2(p.x,p.z),.22])
-		var key=Vector2i(floori(p.x/190),floori(p.z/190))
-		if not groups.has(key):groups[key]=[]
-		groups[key].append(p)
-	for key in groups:
-		var group=groups[key]
-		var node=MultiMeshInstance3D.new()
-		node.multimesh=MultiMesh.new()
-		node.multimesh.transform_format=MultiMesh.TRANSFORM_3D
-		node.multimesh.mesh=pine.mesh
-		node.multimesh.instance_count=group.size()
-		node.material_override=a.paint
-		node.visibility_range_end=526.
-		node.cast_shadow=0
-		node.position=Vector3(key.x*190+95,0,key.y*190+95)
-		for j in group.size():
-			var s=rng.randf_range(.62,1.48)
-			node.multimesh.set_instance_transform(j,Transform3D(Basis(Vector3.UP,j*2.33).scaled(Vector3(s,s*rng.randf_range(.73,1.28),s)),group[j]-node.position))
-		root.add_child(node)
+		var w=rng.randf_range(.62,1.48)
+		var y=rng.randf_range(.73,1.28)
+		a.spruce.plant(p,10.*w*y,1./y,p.x*2.33+p.z)
 func opening(p):
 	if absf(p.x-440.)<17 and absf(p.z+1072.)<17:return true
 	if absf(p.x-PAD.x)<15 and absf(p.z+1604.)<16:return true

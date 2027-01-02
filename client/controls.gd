@@ -28,6 +28,8 @@ func apply():
 	# Restrict multisampling to the opt-in full-resolution profile.
 	g.get_viewport().msaa_3d=Viewport.MSAA_2X if q==2 else Viewport.MSAA_DISABLED
 	g.art.orchard.quality(q)
+	g.art.spruce.quality(q)
+	g.art.urban.fronts.quality(q)
 	g.flight.world.snow.set_shader_parameter("reduced",q==0)
 	g.art.sun.shadow_enabled=q!=0
 	g.art.env.sky.sky_material.set_shader_parameter("reduced",q==0)

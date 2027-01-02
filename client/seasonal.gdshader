@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode cull_disabled;
 uniform int season;
 uniform float damp;
+uniform vec2 showers;
 uniform bool reduced=false;
 uniform float darkness;
 uniform sampler2D field : repeat_enable,filter_linear_mipmap;
@@ -16,6 +17,13 @@ float patch_noise(vec2 p){
  vec2 i=floor(p),f=fract(p);
  f=f*f*(3.-2.*f);
  return mix(mix(hashroad(i),hashroad(i+vec2(1.,0.)),f.x),mix(hashroad(i+vec2(0.,1.)),hashroad(i+1.),f.x),f.y);
+}
+// Filter mortar lines in screen space, including oblique angles on mobile.
+float seams(vec2 uv,vec2 span){
+ vec2 area=max(fwidth(uv),vec2(.0002));
+ vec2 margin=abs(fract(uv+.5)-.5);
+ vec2 joint=(1.-smoothstep(span,span+area*.85,margin))*(1.-smoothstep(.07,.38,area));
+ return max(joint.x,joint.y);
 }
 varying float up;
 varying vec3 world;
@@ -51,6 +59,103 @@ void fragment(){
  }
  ALBEDO=mix(c,vec3(.84,.9,.98)*(.88+.12*variation),cover);
  ROUGHNESS=.84;
+ float tag=COLOR.a;
+ float range_m=length(CAMERA_POSITION_WORLD-world);
+ // The normal defines the uphill direction on pitched roofs and solar racks.
+ if(tag>.445 && tag<.5 && up>.52 && up<.999 && range_m<208.){
+  vec3 ridge=normalize(vec3(facade.z,0.,-facade.x));
+  vec2 slope=vec2(dot(world,ridge),dot(world,cross(facade,ridge)));
+  if(tag>.475){
+   vec2 grid=slope/vec2(.236,.334);
+   grid.x+=mod(floor(grid.y),2.)*.5;
+   float lines=seams(grid,vec2(.015,.021));
+   float roll=.86+.102*cos(grid.x*6.283)+.14*hashroad(floor(grid));
+   vec3 tile=c*roll*(1.-lines*.52)*(1.-damp*.31);
+   ALBEDO=mix(tile,ALBEDO,max(cover,smoothstep(82.,208.,range_m)));
+   ROUGHNESS=.71-.24*damp;
+  }else{
+   float frame=seams(slope/vec2(.197,.211),vec2(.009));
+   ALBEDO=mix(c+vec3(.11,.148,.15)*frame,ALBEDO,cover);
+   ROUGHNESS=.16+.55*cover;
+   METALLIC=.28;
+   SPECULAR=.65;
+  }
+ }
+ if(tag>.568 && tag<.59 && up>.989){
+  float join=seams(world.xz/vec2(1.19,3.55),vec2(.007));
+  float stain=texture(field,world.xz*.107).r;
+  float roll=.89+.179*stain+.061*hashroad(floor(world.xz/vec2(1.19,3.55)));
+  ALBEDO=mix(c*roll*(1.-.43*join-.39*damp),ALBEDO,cover);
+  ROUGHNESS=.79-.42*damp;
+ }
+ if(tag>.60 && tag<.76 && abs(up)<.21 && range_m<160.){
+  float u=dot(world,vec3(facade.z,0.,-facade.x));
+  vec2 wall=vec2(u,world.y);
+  vec2 grid=wall/vec2(1.48,.63);
+  bool brick=tag>.65 && tag<.706;
+  if(brick)grid=wall/vec2(.46,.19);
+  else if(tag>.71)grid=wall/vec2(1.28,2.);
+  float row=floor(grid.y);
+  if(brick)grid.x+=mod(row,2.)*.5;
+  float crack=seams(grid,brick?vec2(.011,.026):vec2(.003,.006));
+  float tint=hashroad(floor(grid));
+  float grain=texture(field,wall*.082).r;
+  float base=.85+.12*tint+.122*grain;
+  if(brick)base+=.14*(tint-.6);
+  float cornice=smoothstep(.0,.68,mod(world.y+.26,4.));
+  vec3 block=c*base*(.76+.24*cornice);
+  ALBEDO=mix(c,mix(block,brick?vec3(.69,.626,.55):block*.45,crack*.62),1.-smoothstep(74.,160.,range_m));
+ }
+ if(tag>.86 && tag<.9 && up>.81){
+  float field1=texture(field,world.xz*.011).r;
+  float field2=texture(field,world.xz*.14).r;
+  float stems=texture(field,world.xz*vec2(1.7,.76)).r;
+  vec3 meadow=mix(vec3(.051,.125,.043),vec3(.39,.412,.122),field1*field2*1.63)*(.72+.54*stems);
+  if(season==3)meadow=mix(meadow,vec3(.46,.29,.12),field2);
+  if(season==0)meadow=mix(meadow,vec3(.774,.831,.903),smoothstep(.19,.62,field1+.4*field2));
+  ALBEDO=meadow;
+ }
+ if(tag>.78 && tag<.83 && up>.92){
+  vec2 p=world.xz;
+  vec2 k=abs(mod(p+48.,96.)-48.);
+  float edge=min(k.x,k.y)-9.;
+  vec2 grid=(k.x<k.y?p.yx:p)/vec2(1.24,.82);
+  grid.x+=mod(floor(grid.y),2.)*.5;
+  float joint=seams(grid,vec2(.006,.009));
+  float stain=texture(field,p*.094).r;
+  float speck=texture(field,p*.993).r;
+  vec3 tile=c*(.74+.11*hashroad(floor(grid))+.16*stain+.09*speck);
+  tile*=1.-.33*joint;
+  tile*=1.-.28*smoothstep(5.,11.,edge)-.48*damp;
+  if(edge<.54){
+   tile*=.71+.078*step(.06,fract(edge*7.));
+   tile+=vec3(.186,.092,.008)*(1.-smoothstep(.07,.13,abs(edge-.28)))*step(.32,fract(grid.x*5.));
+  }
+  float snow=(season==0?.80:0.)*smoothstep(.28,.99,stain+.34*smoothstep(.2,4.,edge));
+  ALBEDO=mix(tile,vec3(.839,.883,.946)*(.82+.22*speck),snow);
+  ROUGHNESS=.86-.45*damp;
+ }
+ if(tag>.27 && tag<.31 && abs(up)<.2){
+  // Separate layers in the lobby slide past the glazing as the camera moves.
+  vec3 view_dir=normalize(CAMERA_POSITION_WORLD-world);
+  vec3 tangent=vec3(facade.z,0.,-facade.x);
+  float u=dot(world,tangent);
+  vec2 projected=vec2(dot(tangent,view_dir),view_dir.y)/max(.26,abs(dot(view_dir,facade)));
+  vec2 back=vec2(u,world.y)-projected*1.56;
+  float entry=hashroad(floor(vec2(u*.18,dot(world,facade))));
+  float fins=step(.51,fract(back.x*3.2))*step(.6,fract(.22*back.x));
+  float cornice=1.-smoothstep(.017,.071,abs(back.y-2.57));
+  float frame=1.-smoothstep(.009,.029,abs(fract(u*.502)-.5));
+  float pendants=(1.-smoothstep(.04,.31,length(vec2((fract(back.x*.319)-.5)*3.1,back.y-2.24))))*step(.24,entry);
+  float sill=1.-smoothstep(.045,.1,min(abs(world.y-.56),abs(world.y-2.71)));
+  vec3 reflection=mix(vec3(.077,.107,.144),vec3(.26,.401,.48),smoothstep(-.31,-.02,-view_dir.y))*(.62+texture(field,vec2(u*.026,world.y*.081)-view_dir.xy*.31).r*.55);
+  vec3 timber=mix(vec3(.158,.088,.058),vec3(.33,.216,.121),fins);
+  float gloss=pow(1.-clamp(abs(dot(view_dir,facade)),.0,1.),3.);
+  vec3 pane=mix(timber,reflection,.42+.43*gloss);
+  ALBEDO=mix(pane,c*.67,max(frame,sill));
+  EMISSION=(1.-frame)*((1.-darkness)*reflection*.18+vec3(1.,.668,.374)*(.13+.77*darkness)*(.19*entry+.119*fins+.46*cornice+.97*pendants));
+  ROUGHNESS=.178;
+ }
  bool window=COLOR.a>.33 && COLOR.a<.42;
  bool distant=COLOR.a>.51 && COLOR.a<.56;
  // Perspective shift through glass. Every apartment independently picks a shade,
@@ -110,6 +215,34 @@ void fragment(){
   ROUGHNESS=clamp(.78-.66*wet+.08*detail,.1,.84);
   SPECULAR=.26+.55*wet;
   vec3 gleam=mix(vec3(.39,.51,.6),vec3(.064,.12,.17),darkness)*wet_rim;
+  if(!reduced && wet>.09){
+   float dist=length(CAMERA_POSITION_WORLD-world);
+   if(dist<22. && showers.x>.08 && season!=0){
+    // Expanding rings disappear as the rain eases. Use the simulation clock
+    // so puddles freeze on pause and the wet surface dries after a shower.
+    vec2 cell=uv*1.72;
+    float seed=hashroad(floor(cell));
+    vec2 shift=vec2(fract(seed*41.),fract(seed*17.))*.39-.195;
+    float rad=length(fract(cell)-.5-shift);
+    float phase=fract(showers.y*(1.68+.72*seed)+seed*13.);
+    float ring=1.-smoothstep(.007,.037+fwidth(rad),abs(rad-phase*.34));
+    gleam+=vec3(.23,.29,.33)*ring*(1.-phase)*wet*wet*(1.-smoothstep(8.,22.,dist))*showers.x;
+   }
+   if(darkness>.02 && dist<76. && world.z> -576. && world.z<8. && (abs(world.x)<480. || (abs(world.x-1440.)<480. && world.z> -192.))){
+    // Reflect the 6.1 m junction lanterns in the local road plane. Resolve
+    // the nearest lamp algebraically instead of drawing a second scene.
+    vec2 axis=ray.xz/max(length(ray.xz),.001);
+    float range_lamp=6.1*length(ray.xz)/max(ray.y,.05);
+    vec2 ideal=uv-axis*min(range_lamp,51.);
+    vec2 block=mod(ideal+48.,96.)-48.;
+    vec2 delta=sign(block)*10.-block+vec2(detail-.5,breakup-.5)*1.32;
+    float across=abs(dot(delta,vec2(axis.y,-axis.x)));
+    float along=abs(dot(delta,axis));
+    float pool=exp(-across*1.39-along*.16)+.34*exp(-across*4.3-along*.088);
+    float streak=pool*(1.-smoothstep(32.,63.,range_lamp))*wet*darkness;
+    gleam+=vec3(.99,.623,.283)*streak*(.7+detail*1.18)*(.61+grit*.56);
+   }
+  }
   if(road_car.w>0.){
    vec2 dir=vec2(sin(road_car.z),-cos(road_car.z));
    vec2 delta=uv-road_car.xy;

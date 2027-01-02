@@ -96,6 +96,7 @@ func palm(p,height):
 			orchard.sheet(last,tip,axis,axis,0,tint.darkened(.13*j),j/3.,u)
 			last=tip
 
+var spruce=preload("res://evergreen.gd").new()
 var urban=preload("res://districts.gd").new()
 var districts={}
 func footprint(k,x,z):
@@ -110,8 +111,8 @@ func block(k):
 	var asphalt=Color("414959")
 	var line=Color("fff7db")
 	box(Vector3(48,-.17,48),Vector3(96,.3,96),asphalt)
-	box(Vector3(48,.01,48),Vector3(79,.12,79),Color("d6c9b9"))
-	box(Vector3(48,.075,48),Vector3(78,.04,78),Color("c4b8ac"))
+	box(Vector3(48,.01,48),Vector3(79,.12,79),Color("bdb7aeba"))
+	box(Vector3(48,.075,48),Vector3(78,.04,78),Color("b8ad9dcf"))
 	for i in 2:
 		var r=Basis(Vector3.UP,PI/2*i)
 		var start=Vector3(48,0,48)+r*Vector3(0,0,-48)
@@ -134,6 +135,13 @@ func block(k):
 		palm(Vector3(11,0,j),rng.randf_range(5.,8.))
 		palm(Vector3(j,0,11),rng.randf_range(5.,8.))
 		palm(Vector3(85,0,j),rng.randf_range(6.,8.))
+		for p in [Vector3(j,0,11),Vector3(11,0,j),Vector3(85,0,j),Vector3(j,0,85)]:
+			if p.z==85 and j in [14,61]:continue
+			tube(p+Vector3.UP*.096,.584,.024,Color("756550"),Basis.IDENTITY,9)
+			tube(p+Vector3.UP*.112,.506,.018,Color("483a2c"),Basis.IDENTITY,9)
+			for k0 in 3:
+				var dir=Vector3(sin(k0*2.094+j),0,cos(k0*2.094+j))
+				orchard.grass(p+dir*.343+Vector3.UP*.11,.29+.095*k0,Color("749146"))
 	for x in [10,86]:
 		for z in [10,86]:
 			var p=Vector3(x,0,z)
@@ -601,6 +609,7 @@ func person(k=0,look=[0,0,0,0],fitting=false):
 	ap.play("Idle")
 	ap.advance(0)
 	if k in range(8):
+		preload("res://fitting.gd").prepare(self,sk,k,look)
 		for q in sk.get_children():
 			var nm=str(q.name)
 			if nm.ends_with("_tee"):q.visible=look[0]<2
@@ -626,6 +635,7 @@ func turn_bone(sk,bone,x,angle):
 
 var exhibits=[]
 var showroom_shell
+var fitting_room
 var stage_root
 var turntable
 const STUDIO=Vector3(0,0,-3000)
@@ -670,6 +680,8 @@ func studio():
 		light.light_color=Color("fce4c5") if s<0 else Color("b4deff")
 		stage_root.add_child(light)
 		light.position=Vector3(s*3,3.4,1.3*s)
+	fitting_room=preload("res://dressing.gd").new()
+	fitting_room.build(self)
 	stage_root.hide()
 
 func freighter(kind):
@@ -732,25 +744,23 @@ func intersections():
 			box(p+r*Vector3(-.193,0,0),Vector3(.03,1.34,.544),Color("b29e62"),r)
 			for i in 3:
 				box(p+r*Vector3(-.35,.609-i*.426,0),Vector3(.43,.047,.485),black,r)
+	# The bulbs are local to the same intersection as the poles. Use a single
+	# shared set of lenses rather than 1,296 complete cylinders in a city mesh.
 	var pole=part(scene)
-	for x in range(-4,5):
-		for z in range(-5,1):
-			if x==0 and z==0:continue
-			var copy=MeshInstance3D.new()
-			copy.mesh=pole.mesh
-			copy.material_override=paint
-			copy.position=Vector3(x*96,0,z*96)
-			copy.visibility_range_end=156.
-			scene.add_child(copy)
-	for x in range(-4,5):
-		for z in range(-5,1):
-			for a in 4:
-				var r=Basis(Vector3.UP,a*PI/2)
-				var base=Vector3(x*96,0,z*96)+r*Vector3(-8.42,0,8.46)
-				for j in 2:
-					for i in 3:
-						var p=base+r*Vector3(-.24,3.54+j*1.48-i*.426,-4.58*j)
-						tube(p+r*Vector3(.24,0,0),.176,.58,Color(float(a%2),float(i)*.5,0),r*Basis(Vector3.FORWARD,PI/2),10)
+	pole.visibility_range_end=156.
+	for a in 4:
+		var r=Basis(Vector3.UP,a*PI/2)
+		var base=r*Vector3(-8.42,0,8.46)
+		for j in 2:
+			for i in 3:
+				var p=base+r*Vector3(-.251,3.54+j*1.48-i*.426,-4.58*j)
+				var tint=Color(float(a%2),float(i)*.5,0)
+				for k in 12:
+					var v=Vector2.from_angle(k*TAU/12.)*.171
+					var u=Vector2.from_angle((k+1)*TAU/12.)*.171
+					for side in [-1,1]:
+						var center=p+r.x*(.251+.251*side)
+						tri(center,center+r*Vector3(0,v.y,v.x),center+r*Vector3(0,u.y,u.x),tint,r.x*side)
 	bulbs=ShaderMaterial.new()
 	bulbs.shader=Shader.new()
 	bulbs.shader.code="""shader_type spatial;
@@ -764,9 +774,16 @@ void fragment(){
  bool is_on=tag.g<.08?t>=11.:(tag.g<.8?(t>=9.&&t<11.):t<9.);
  ALBEDO=c*(is_on?1.:.09);
 }"""
-	var all=part(scene)
+	var all=part(pole)
 	all.material_override=bulbs
 	all.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	all.visibility_range_end=156.
+	for x in range(-4,5):
+		for z in range(-5,1):
+			if x==0 and z==0:continue
+			var copy=pole.duplicate(0)
+			copy.position=Vector3(x*96,0,z*96)
+			scene.add_child(copy)
 
 func signboard(at,title,tint,angle=0.,parent=null,scale_m=.033):
 	var ui=Label3D.new()
@@ -841,26 +858,42 @@ func chapel(p):
 		box(top+Vector3.UP*2.15*r,Vector3(.18,r,.18),gold)
 		box(top+Vector3.UP*2.32*r,Vector3(.56*r,.17,.17),gold)
 func villa(p):
-	var roof=Color("af5539")
-	var sand=Color("f0daae")
+	var roof=Color("91442c")
+	var sand=Color("ebd1acbd")
 	for s in [-1,1]:
 		var a=p+Vector3(s*7.,0,0)
 		var h=7 if s>0 else 10
-		box(a+Vector3.UP*h*.5,Vector3(13,h,27),sand if s<0 else Color("da9977"))
+		box(a+Vector3.UP*h*.5,Vector3(13,h,27),sand if s<0 else Color("c48462a0"))
 		for j in [-1,1]:
 			box(a+Vector3(j*3.54,h+1.6,0),Vector3(8.13,.53,28),roof,Basis(Vector3.BACK,-j*.45))
 			for z in [3.,6.,9.]:
 				if z>h:continue
 				for u in [-4,0,4]:
-					box(a+Vector3(u,z,13.52*j),Vector3(2.18,2.09,.24),Color("254961"))
+					box(a+Vector3(u,z,13.52*j),Vector3(2.18,2.09,.24),Color("25496160"))
 					for side in [-1,1]:box(a+Vector3(u+side*1.43,z,13.54*j),Vector3(.63,2.22,.31),Color("396d65"))
-				for k in range(-11,12,4):box(a+Vector3(6.56*s,z,k),Vector3(.21,1.92,2.21),Color("27465b"))
+				for k in range(-11,12,4):
+					var at=a+Vector3(6.56*s,z,k)
+					box(at,Vector3(.21,1.92,2.21),Color("27465b60"))
+					box(at+Vector3(.11*s,-1.,0),Vector3(.47,.115,2.45),sand)
+					box(at+Vector3(.112*s,0,0),Vector3(.094,1.94,.075),Color("634f38"))
+					if z==3. and k in [-7,5]:
+						var t=Basis(Vector3.UP,s*PI*.5)
+						urban.fronts.canopy(self,at+t.y*1.11,t,2.81,Color("346153"))
 				box(a+Vector3(0,z-1.11,14*j),Vector3(12,.24,1.55),sand)
 		box(a+Vector3(2,h+2.6,-7),Vector3(1.45,4.,1.45),sand)
+		box(a+Vector3(2,h+4.57,-7),Vector3(1.68,.22,1.68),roof)
+		box(a+Vector3(s*6.52,.46,0),Vector3(.23,.66,26.99),Color("aa876d"))
+		box(a+Vector3(s*6.62,h-.23,0),Vector3(.26,.26,27.23),Color("f0d7b6"))
+		for j in [-1,1]:
+			box(a+Vector3(0,1.39,13.71*j),Vector3(1.84,2.64,.18),Color("533928"))
+			box(a+Vector3(0,1.63,13.82*j),Vector3(1.56,1.64,.08),Color("3c505960"))
+			box(a+Vector3(0,1.44,13.91*j),Vector3(.061,2.52,.062),Color("f4d8ac"))
+			for k in 3:
+				box(a+Vector3(0,.162+.09*k,(14.14-.2*k)*j),Vector3(2.46-k*.11,.117,1.12-.24*k),Color("c8b29d"))
 func tower(p,h):
 	for j in int(h/4)+1:
 		var r=13.8 if j<h/5 else 11.
-		tube(p+Vector3.UP*(j*4+2),r,4,Color("315c73") if j%2 else Color("38708d"),Basis.IDENTITY,24)
+		tube(p+Vector3.UP*(j*4+2),r,4,Color("315c7360") if j%2 else Color("38708d60"),Basis.IDENTITY,24)
 		tube(p+Vector3.UP*(j*4+3.86),r+.51,.42,Color("dccdbb"),Basis.IDENTITY,24)
 	for j in 24:
 		var r=Basis(Vector3.UP,j*TAU/24)
@@ -873,7 +906,7 @@ func mountains():
 	noise.frequency=.0046
 	noise.fractal_octaves=3
 	for r in [Basis(Vector3.UP,PI/2),Basis(Vector3.UP,-PI/2),Basis(Vector3.UP,TAU)]:
-		var last=[]
+		var grid=PackedVector3Array()
 		for j in range(-135,136):
 			var row=[]
 			for z in 85:
@@ -904,19 +937,10 @@ func mountains():
 				if row[-1].y>0.:
 					var cell=Vector2i(roundi(tip.x/8.),roundi(tip.z/8.))
 					backdrop[cell]=maxf(backdrop.get(cell,0.),row[-1].y)
-			if last:
-				for z in 84:
-					var n=(row[z]-last[z]).cross(row[z+1]-row[z]).normalized()
-					var c=Color("456858").lerp(Color("877e77"),maxf(smoothstep(42.,139.,row[z].y),smoothstep(.42,.84,1.-absf(n.y))*.81))
-					c=c.lerp(Color("e5edf1"),smoothstep(157.,196.,row[z].y+14*n.y))
-					quad(last[z],row[z],row[z+1],last[z+1],c.darkened((1.-n.y)*.32),n)
-			last=row
-		var range_mesh=part(scene)
-		range_mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			grid.append_array(PackedVector3Array(row))
 		var m=ShaderMaterial.new()
 		m.shader=preload("res://north.gdshader")
-		range_mesh.material_override=m
-		range_mesh.add_to_group("summits")
+		preload("res://ridge_mesh.gd").build(scene,grid,85,271,m,true)
 
 func bulb_material(hex):
 	var id="bulb"+hex

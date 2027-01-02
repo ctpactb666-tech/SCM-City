@@ -198,6 +198,7 @@ func lighting(dt):
 	g.ridge.lighting(dusk_mix,dark_mix)
 	var mat=g.flight.world.snow
 	mat.set_shader_parameter("damp",damp)
+	mat.set_shader_parameter("showers",Vector2(weather.z,clock))
 	mat.set_shader_parameter("darkness",dark_mix)
 	var glow=1. if g.hud.brake else .37
 	mat.set_shader_parameter("road_car",Vector4(g.pos.x,g.pos.y,g.facing,glow if g.v in g.CARS else 0.))
@@ -206,6 +207,7 @@ func lighting(dt):
 	var sun=g.art.sun
 	var gray=weather.y
 	g.art.orchard.material.set_shader_parameter("gust",weather.x)
+	g.art.spruce.material.set_shader_parameter("gust",weather.x)
 	var shade=Color("8293a4").lerp(Color("202d49"),dark_mix).darkened(weather.z*.30)
 	var flare=flash if flashes else 0.
 	var top=Color("318dce").lerp(Color("392a76"),dusk_mix).lerp(Color("070d20"),dark_mix)

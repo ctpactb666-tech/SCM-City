@@ -136,6 +136,7 @@ func _ready():
 	for j in 2:art.facility(ground(SERVICES[j]),j)
 	art.archipelago(PLOTS.slice(0,6),HOMES)
 	ridge=preload("res://heights.gd").new(self)
+	art.spruce.finish(self)
 	cape=Cape.new(self)
 	art.night_lamps()
 	art.intersections()
@@ -1825,6 +1826,7 @@ func show_model(dt):
 	if gallery_tab!=2 and drag_pause<=0:spin+=dt*(.24 if gallery_tab==3 else .42)
 	model.rotation.y=spin
 	art.turntable.rotation.y=spin
+	art.fitting_room.visible=gallery_tab==2
 	var platform=[1.11,1.45,2.77,1.95,1.39,1.95,3.2,.91][selection] if gallery_tab==1 else 1.
 	art.showroom_shell.scale=Vector3.ONE*platform
 	art.turntable.scale=Vector3.ONE*platform
@@ -1835,7 +1837,7 @@ func show_model(dt):
 		h=.94 if selection==5 else 1.24
 		lift=2.03 if selection==5 else 2.64
 	if portrait.editing:
-		distance=1.08
+		distance=1.014
 		h=1.621 if portrait.draft[0] in portrait.MEN else 1.552
 		lift=h+.056
 	elif gallery_tab==3:
