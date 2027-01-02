@@ -83,6 +83,11 @@ func _init(game):
 	add("Трамплин • Запад",preload("res://airspace.gd").RAMPS[1],"car",4)
 	add("Высотный аэродром",g.ridge.north.PAD,"plane",4)
 	add("Космодром",g.flight.PAD,"plane",4)
+	add("Аэропорт Северный",Vector2(-201,-831),"plane",4)
+	add("Военная база Скала",Vector2(620,399),"pol",3)
+	add("Морская платформа",Vector2(620,555),"plane",4)
+	edge(Vector2(-192,-768),Vector2(-192,-831))
+	edge(Vector2(-192,-831),Vector2(-201,-831))
 	for k in 2:
 		var p=g.ground([FOOD,MED][k],.12)+Vector3.FORWARD*2.7
 		var tint=Color("e1723f") if not k else Color("009c7d")
@@ -136,8 +141,17 @@ func rebuild():
 	route_mode=g.v
 	path.clear()
 	by_water=g.is_boat(g.v) or g.shore.swimming
-	crossing=not by_water and g.flight.metric(g.pos)>1.02 and (g.flight.metric(goal)<=1.02 or (goal.y>30. and not g.Cape.local(goal)))
-	if by_water or g.flight.metric(g.pos)<=1.02 or (g.pos.distance_to(goal)<32. and g.v<0 and g.clear_path(g.pos,goal)):
+	var on_island=g.flight.metric(g.pos)<=1.02 or preload("res://sites.gd").deck(g.pos)
+	crossing=not by_water and not on_island and (g.flight.metric(goal)<=1.02 or (goal.y>30. and not g.Cape.local(goal)))
+	if not by_water and on_island and goal==Vector2(620,555):
+		path.append(g.pos)
+		if g.pos.x>=653. and g.pos.y>528.:
+			path.append(Vector2(g.pos.x,555))
+		elif g.pos.y<433.:
+			path.append(Vector2(g.pos.x,396))
+			path.append(Vector2(620,396))
+		path.append(goal)
+	elif by_water or on_island or (g.pos.distance_to(goal)<32. and g.v<0 and g.clear_path(g.pos,goal)):
 		path=PackedVector2Array([g.pos,goal])
 	else:
 		var from=project(g.pos)
@@ -647,6 +661,19 @@ func draw_land(h):
 		var d=Vector2.from_angle(i*TAU/44.)
 		island.append(Vector2(600,370)+d*Vector2(213,103))
 	polygon(h,island,Color("887651"))
+	var sites=preload("res://sites.gd")
+	h.draw_rect(Rect2(mid+sites.AIRFIELD.position*zoom,sites.AIRFIELD.size*zoom),Color("5a686c"))
+	for deck in sites.DECKS:
+		h.draw_rect(Rect2(mid+deck.position*zoom,deck.size*zoom),Color("ac7c54"))
+	h.draw_circle(mid+Vector2(620,555)*zoom,16.*zoom,Color("324e60"))
+	for x in [-332,-288]:
+		h.draw_rect(Rect2(mid+Vector2(x-12,-934)*zoom,Vector2(24,148)*zoom),Color("2d3e51"))
+		h.draw_line(mid+Vector2(x,-930)*zoom,mid+Vector2(x,-792)*zoom,Color("e7debb"),maxf(.75,zoom*.8))
+	h.draw_rect(Rect2(mid+Vector2(-257,-877)*zoom,Vector2(76,23)*zoom),Color("b1c6cb"))
+	h.draw_circle(mid+Vector2(-223,-831)*zoom,19.*zoom,Color("3e515d"))
+	h.draw_circle(mid+Vector2(-223,-831)*zoom,12.*zoom,Color("538966"))
+	for s in [-1,1]:
+		for i in 3:h.draw_rect(Rect2(mid+Vector2(614+s*(20+i*13),418)*zoom,Vector2(12,21)*zoom),Color("344249"))
 	h.draw_rect(Rect2(mid+Vector2(447,348)*zoom,Vector2(306,44)*zoom),Color("3c5262"))
 	if zoom<.252:return
 	for center in g.art.urban.scatter:

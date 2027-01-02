@@ -52,7 +52,9 @@ static func read_model(id):
 			if data.images.has(name):
 				if not textures.has(name):
 					var im=Image.new()
-					if im.load_jpg_from_buffer(block(f,base,data.images[name]))==OK:
+					var bytes=block(f,base,data.images[name])
+					var decoded=im.load_png_from_buffer(bytes) if bytes[0]==137 else im.load_jpg_from_buffer(bytes)
+					if decoded==OK:
 						im.generate_mipmaps()
 						textures[name]=ImageTexture.create_from_image(im)
 				m.albedo_texture=textures.get(name)

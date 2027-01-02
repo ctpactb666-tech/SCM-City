@@ -131,7 +131,7 @@ func camera(focus):
 	c.position.y=maxf(c.position.y,surface(Vector2(c.position.x,c.position.z))+1.36)
 
 func sea(p):
-	return p.y>46. and g.flight.metric(p)>1.12 and (not g.Cape.local(p) or p.y>g.Cape.beach(p.x)+13.) and p.distance_to(Vector2(119,45))>25.
+	return p.y>46. and not preload("res://sites.gd").deck(p) and g.flight.metric(p)>1.12 and (not g.Cape.local(p) or p.y>g.Cape.beach(p.x)+13.) and p.distance_to(Vector2(119,45))>25.
 func takeoff(f):
 	g.home()
 	f.surface_mask=g.cam.cull_mask

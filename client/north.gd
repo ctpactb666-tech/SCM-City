@@ -41,6 +41,15 @@ func _init(game):
 		for col in W:
 			var idx=row*W+col
 			field[idx]=lerpf(-.37,field[idx],smoothstep(2.,4.,row))
+	# Blend the cut into the slope before building LODs. Both mountain
+	# roads remain on their surveyed profiles outside the runway perimeter.
+	var field_area=preload("res://sites.gd").AIRFIELD
+	for row in 38:
+		for col in range(63,109):
+			var p=Vector2(-780.+col*6.,-766.-row*6.)
+			var delta=(p-field_area.get_center()).abs()-field_area.size*.5
+			var idx=row*W+col
+			field[idx]=lerpf(-.23,field[idx],smoothstep(6.,25.,maxf(delta.x,delta.y)))
 	surface.shader=preload("res://north.gdshader")
 	terrain()
 	forest(pines)
@@ -114,7 +123,7 @@ func valid(p,foot):
 	return Vector2(dx,dz).length()<(3.7 if foot else 2.85)
 func level(p):
 	if p.y>=-766. or p.x>916. or p.x< -775. or p.y< -2180.:return 0.
-	if absf(p.x+288.)<=26 and p.y>=-894:return 0.
+	if preload("res://sites.gd").AIRFIELD.has_point(p):return 0.
 	if apron(p):return APRON
 	if p.x>=570 and p.x<751 and p.y> -875 and p.y< -801:return 65.
 	for j in Z.size():
@@ -155,6 +164,7 @@ func forest(centers):
 	var rng=RandomNumberGenerator.new()
 	rng.seed=1604
 	for p in centers:
+		if preload("res://sites.gd").AIRFIELD.grow(26.).has_point(Vector2(p.x,p.z)):continue
 		if p.z< -804.:a.urban.index_at(a.urban.cells,Vector2(p.x,p.z),[Vector2(p.x,p.z),.22])
 		var w=rng.randf_range(.62,1.48)
 		var y=rng.randf_range(.73,1.28)

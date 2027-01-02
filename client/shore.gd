@@ -321,6 +321,7 @@ func frame(dt):
 			fish.get_meta("tail").rotation.y=.43*sin(g.clock*5.7+i)
 			fish.visible=bottom(g.pos+offset)>-fish.position.y
 func elevation(p):
+	if preload("res://sites.gd").deck(p):return 0.
 	if g.Cape.local(p):return .0
 	if p.y>200:return -.71*clampf((g.flight.metric(p)-.965)/.035,0.,1.)
 	if p.y>24.:return -.52-(p.y-24.)*.145

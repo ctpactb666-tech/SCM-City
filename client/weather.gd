@@ -208,6 +208,7 @@ func lighting(dt):
 	var gray=weather.y
 	g.art.orchard.material.set_shader_parameter("gust",weather.x)
 	g.art.spruce.material.set_shader_parameter("gust",weather.x)
+	g.art.grove.wind(g.flight.world.season,weather.x)
 	var shade=Color("8293a4").lerp(Color("202d49"),dark_mix).darkened(weather.z*.30)
 	var flare=flash if flashes else 0.
 	var top=Color("318dce").lerp(Color("392a76"),dusk_mix).lerp(Color("070d20"),dark_mix)

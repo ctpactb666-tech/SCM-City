@@ -217,8 +217,15 @@ func build(i,coastal=false):
 		a.tube(Vector3(-2+n*1.3,3.-.24*sin(n),0),.25,.27,BRASS,Basis.IDENTITY,16,.14)
 	var u=Vector3(sign*(2+j%3),0,-.6)
 	var length=6.9+j%4
-	a.box(Vector3(0,4.25,.5),Vector3(w*2+3.6,.42,17.4),stucco)
-	a.box(Vector3(0,4.48,.5),Vector3(w*2+3.62,.08,17.42),METAL)
+	if i==27:
+		# Four slabs around an open stairwell, no horizontal plane through the flight.
+		for rect in [Rect2(-13.8,-8.2,19.9,17.4),Rect2(8.52,-8.2,5.28,17.4),Rect2(6.1,-8.2,2.42,4.1),Rect2(6.1,4.,2.42,5.2)]:
+			var center=rect.get_center()
+			a.box(Vector3(center.x,4.25,center.y),Vector3(rect.size.x,.42,rect.size.y),stucco)
+			a.box(Vector3(center.x,4.48,center.y),Vector3(rect.size.x,.08,rect.size.y),METAL)
+	else:
+		a.box(Vector3(0,4.25,.5),Vector3(w*2+3.6,.42,17.4),stucco)
+		a.box(Vector3(0,4.48,.5),Vector3(w*2+3.62,.08,17.42),METAL)
 	a.box(u+Vector3.UP*6.37,Vector3(length*2,3.84,11),wood)
 	a.box(u+Vector3(0,6.42,5.52),Vector3(length*2-.25,3.36,.1),Color("27496033"))
 	for n in 9:a.box(u+Vector3((n-4)*length*.24,6.39,5.61),Vector3(.08,3.53,.1),METAL)
@@ -234,7 +241,7 @@ func build(i,coastal=false):
 	# Private lane and pool on opposite sides, so the entrance is always accessible.
 	# Vary the exposed wing and roof profile along the ridge.
 	var wing=-sign*(w-1.42)
-	if j%3!=1:
+	if j%3!=1 and i!=27:
 		a.box(Vector3(wing,5.25,-2.8),Vector3(3.14,10.5,4.81),METAL)
 		for r in 31:
 			a.box(Vector3(wing, .17+r*.331,-.36),Vector3(3.1,.303,.14),wood if j%3==2 else stucco)
@@ -302,6 +309,7 @@ func build(i,coastal=false):
 	for y in [4.1,8.31]:
 		a.box(Vector3(0,y,9.21) if y<5 else u+Vector3(0,y,7.24),Vector3(w*2+3 if y<5 else length*2+1,.044,.04),BRASS)
 	a.part(node).material_override=lamps
+	if i==27:preload("res://panorama.gd").build(a,node,glass,lamps)
 	a.signboard(p+Vector3(3.71,1.1,14.32),"%02d"%(i-21 if coastal else j+1),BRASS)
 
 func valley():

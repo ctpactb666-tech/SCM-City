@@ -305,11 +305,13 @@ func tile(a,x,z,k):
 	if not a.cache.has(cache_id):
 		var start=lots.size()
 		park_trees=[]
+		a.grove.block=code
 		a.block(k)
 		if park_trees:park_cache[code]=park_trees
 		catalog[code]=lots.slice(start)
 		lots.resize(start)
 	var node=a.part(a.scene,Vector3(origin.x,0,origin.y),cache_id)
+	a.grove.scatter(code,node.position)
 	fronts.flush(a,node.position,code)
 	node.visibility_range_end=300.
 	if k>=30:

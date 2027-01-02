@@ -116,6 +116,8 @@ var flight
 var shore
 var controls
 var depot
+const Sites=preload("res://sites.gd")
+var sites
 var streets
 var rig
 var carry=false
@@ -249,6 +251,9 @@ func _ready():
 	depot=preload("res://depot.gd").new(self)
 	streets=preload("res://streets.gd").new(self)
 	airspace=preload("res://airspace.gd").new(self)
+	sites=Sites.new(self)
+	art.grove.finish(self,art.spruce.clusters)
+	art.grove.detail(controls.value[3])
 	restore()
 	hud=preload("res://hud.gd").new()
 	hud.g=self
@@ -283,6 +288,7 @@ func make_sound(node,kind):
 	node.stream=wav
 
 func ground(pt,h=0.):
+	if Sites.deck(pt):return Vector3(pt.x,Sites.height(pt)+h,pt.y)
 	if Cape.local(pt) and pt.y<Cape.beach(pt.x)+1.:return Vector3(pt.x,h+Cape.floor_at(pt),pt.y)
 	return Vector3(pt.x,h+(ridge.level(pt) if ridge and pt.y< -766 else art.urban.ledge(pt) if art else 0.),pt.y)
 func forward(a):
@@ -568,9 +574,23 @@ func exit_point(center,az,width=2.,length=3.35):
 			if ok:return p
 	return null
 func legal(p):
+	if not online and preload("res://forecourt.gd").blocked(p,STATIONS,is_boat(v),v>=0):return false
 	if anchorage and is_boat(v) and anchorage.blocked(p,art.HULL[v][1]+.5):return false
 	if (is_boat(v) or shore.swimming) and preload("res://shipping.gd").obstructed(self,p):return false
 	if streets and not streets.clear(p,v>=0):return false
+	if sites and Sites.region(p):
+		if is_boat(v):
+			if not Sites.water_clear(p,art.HULL[v][1]+.65):return false
+		elif shore.swimming:
+			if not Sites.water_clear(p,.33):return false
+		else:
+			var r=.4 if v<0 else 1.24
+			if not sites.clear(p,r):return false
+			if Sites.AIRFIELD.has_point(p):return true
+			if Sites.deck(p):return Sites.on_walk(p,r)
+	if not online and absf(p.x-SERVICES[1].x)<12. and absf(p.y-SERVICES[1].y)<18.5:
+		if v<0:return preload("res://precinct.gd").access(p-SERVICES[1])
+		return p.y>SERVICES[1].y+13.75
 	if shore.swimming and p.y>=18. and (p.y<200 or flight.metric(p)>.95):return true
 	if house>=0:return doors.path(house,p)
 	if bays and not inside and not online and not is_boat(v) and bays.apron(p):return true
@@ -693,7 +713,7 @@ func drive(dt,stick):
 				break
 	if v>=0 and not online:
 		tanks[v]=maxf(0.,tanks[v]-prev.distance_to(pos)*100./REACH[v])
-	if v<0 and not inside and not online and not shore.swimming and (shore.wading(pos) or (pos.y>200 and flight.metric(pos)>.979)):
+	if v<0 and not inside and not online and not shore.swimming and (shore.wading(pos) or (pos.y>200 and not Sites.deck(pos) and flight.metric(pos)>.979)):
 		shore.enter()
 	if prev.distance_to(pos)<move.length()*.6 and v>=0:speed*=.32
 	if inside:return
@@ -767,6 +787,7 @@ func pose(body,angle,walk,aim=false,dt=.016):
 func animate(dt):
 	recoil=move_toward(recoil,0.,dt*9.)
 	flight.world.frame(clock)
+	art.grove.update(cam.position)
 	if hp<=0 and intake<0:admit(false,"Травма")
 	blue.pier_tick()
 	anchorage.update()
@@ -788,6 +809,9 @@ func animate(dt):
 			var load_ratio=clampf(absf(speed)/24.,0.,1.)
 			fleet[v].rotation.z=-.064*rudder*load_ratio
 			shore.suspension(fleet[v])
+			if Sites.deck(pos):
+				var z=forward(facing).y
+				fleet[v].rotation.x+=atan((Sites.height(pos+Vector2(0,z))-Sites.height(pos-Vector2(0,z)))*.5)
 			fleet[v].position.y+=art.road_height(pos)
 			fleet[v].rotation.x+=art.incline(pos,forward(facing))
 			if pos.y< -766 or art.urban.outside(pos) or Cape.local(pos):
@@ -883,6 +907,19 @@ func street_tick(dt):
 		traffic[i].rotation.x=art.incline(ahead,along)
 func update_camera(dt):
 	if cabin.active and cabin.frame(self,dt):return
+	if v<0 and pos.distance_squared_to(SERVICES[1])<256. and pos.y<SERVICES[1].y+13.:
+		var head=ground(pos,1.58+jump)
+		var look=ground(forward(yaw))*cos(pitch)-Vector3.UP*sin(pitch)
+		var span=3.35
+		for i in range(1,13):
+			var eye=head-look*(.27*i)+Vector3.UP*.044*i
+			if eye.y>4.35 or not preload("res://precinct.gd").access(Vector2(eye.x,eye.z)-SERVICES[1]):
+				span=maxf(.41,(i-1)*.27)
+				break
+		cam.fov=68.
+		cam.position=head-look*span+Vector3.UP*minf(.47,.16*span)
+		cam.look_at(head+look*2.)
+		return
 	if intake==0:
 		cam.fov=59.
 		cam.position=ground(pos,2.1)+Vector3(1.59,0,4.32)
@@ -939,6 +976,11 @@ func update_camera(dt):
 		var check=focus+offset*(float(i)/12)
 		if house>=0:
 			var local=Vector2(check.x,check.z)-room_center(house)
+			if house==27 and pos.x>PLOTS[house]+4.:
+				if not preload("res://panorama.gd").eye_ok(local,check.y-ground(room_center(house)).y):
+					offset*=maxf(.08,float(i-1)/12.)
+					break
+				continue
 			if house==0:
 				if not studio.path(local,true) or check.y>doors.TOP+3.62:
 					offset*=maxf(.08,float(i-1)/12.)
@@ -967,6 +1009,9 @@ func update_camera(dt):
 			break
 		var eye_xz=Vector2(check.x,check.z)
 		if Cape.local(eye_xz):continue
+		if sites and not sites.clear(eye_xz,.19):
+			offset*=maxf(.08,float(i-1)/12)
+			break
 		if art.urban.region(eye_xz):
 			if art.urban.clear(eye_xz,.17):continue
 			offset*=maxf(.08,float(i-1)/12)
@@ -2094,7 +2139,7 @@ const FULL=[100.,100.,100.,100.,100.,100.,100.,100.,100.,100.,100.,100.,100.,100
 const AVATARS=[0,4,5,6,1,2,3,7,1]
 const HEROES=["Иван","Мия","Карлос","Анна","Эмма","Андре","Лев","Джеймс","Зои"]
 const PLOTS=[64,-128,1024,1216,1408,1696,1088, 1168, 1248, 1328, 1408, 1488, 1568, 1648, 1728, 1808,254,68,-235,180,249,-148,-618,-710,-802,-894,-986,-1078]
-const HOMES=["Пентхаус «Зенит»","Квартира • Центральная","Тайный пляж","Модерн 7","Шале «Сосны»","Вилла «Мыс»","Галилео", "Панорама", "Атриум", "Ривьера", "Санторини", "Оникс", "Солярис", "Верона", "Горизонт", "Альта","Сосновый бор","Тихая долина","Гранит","Кедровый склон","Облака","Вершина","Белый риф","Коралловая бухта","Лагуна","Соль и ветер","Каменный пляж","Маяк"]
+const HOMES=["Пентхаус «Зенит»","Квартира • Центральная","Тайный пляж","Модерн 7","Шале «Сосны»","Вилла «Мыс»","Галилео", "Панорама", "Атриум", "Ривьера", "Санторини", "Оникс", "Солярис", "Верона", "Горизонт", "Альта","Сосновый бор","Тихая долина","Гранит","Кедровый склон","Облака","Вершина","Белый риф","Коралловая бухта","Лагуна","Соль и ветер","Каменный пляж","Маяк • вид на море"]
 const VALUES=[0,3200,5900,9800,7600,14500,50000000, 50000000, 50000000, 50000000, 50000000, 50000000, 50000000, 50000000, 50000000, 50000000,42000,89000,165000,310000,650000,1200000,50000000,50000000,50000000,50000000,50000000,50000000]
 const WIDTH=[9.,7.,8.,9.,8.,10.,10.0, 11.0, 12.0, 11.0, 10.0, 10.0, 11.0, 12.0, 11.0, 10.0,7.,8.,8.,9.,9.,10.,11.,10.,12.,11.,10.,12.]
 const TOUR=[Vector2(0,-96),Vector2(480,-96),Vector2(960,-96),Vector2(1248,-96),Vector2(1248,-576),Vector2(960,-576),Vector2(480,-576),Vector2(0,-576),Vector2.ZERO]
@@ -2135,6 +2180,7 @@ func motor(id):
 func room_ok(p,house=-1):
 	if house<0:house=self.house
 	if house==0:return studio.path(p-room_center(0))
+	if house==27 and p.x>PLOTS[house]+5.7:return preload("res://panorama.gd").hall(p-room_center(house))
 	var a=absf(p.x-PLOTS[house])
 	var z=p.y-room_center(house).y
 	if house>=6 and z>6.38:

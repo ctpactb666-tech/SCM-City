@@ -101,6 +101,7 @@ func path(i,p):
 
 func lounge(i,q):
 	if i!=g.house or not g.ridge.screens.has(i):return ""
+	if i==27 and height()>.4:return ""
 	if q.y< -2.35:
 		if absf(q.x)<2.57:return "Выключить ТВ" if g.ridge.screens[i].visible else "Включить ТВ"
 		if absf(q.x)>g.WIDTH[i]-5.28:return "Спать до утра"
@@ -213,6 +214,7 @@ func crossing():
 		g.save_game()
 
 func height():
+	if g.house==27:return preload("res://panorama.gd").rise(offset(27))
 	return elevation if g.house==0 or lift_inside else 0.
 
 func ui(h):

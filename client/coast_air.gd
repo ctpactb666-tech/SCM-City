@@ -119,8 +119,8 @@ func coast():
 	a.part(g)
 	for x in [-288,1536,600]:
 		var rot=Basis(Vector3.UP,-PI/2 if x==600 else 0.)
-		var p=Vector3(x,0,370 if x==600 else -824)
-		var length=306. if x==600 else 126.
+		var p=Vector3(x,0,370 if x==600 else (-860 if x== -288 else -824))
+		var length=306. if x==600 else (166. if x== -288 else 126.)
 		a.box(p-Vector3.UP*.34,Vector3(44,.69,length),Color("393f4a"),rot)
 		for i in range(-int(length*.46),int(length*.46),10):
 			a.box(p+rot*Vector3(0,.021,i),Vector3(.43,.025,5.),white,rot)

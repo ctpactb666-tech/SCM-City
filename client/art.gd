@@ -96,6 +96,7 @@ func palm(p,height):
 			orchard.sheet(last,tip,axis,axis,0,tint.darkened(.13*j),j/3.,u)
 			last=tip
 
+var grove=preload("res://groves.gd").new()
 var spruce=preload("res://evergreen.gd").new()
 var urban=preload("res://districts.gd").new()
 var districts={}
@@ -688,6 +689,11 @@ func freighter(kind):
 	return preload("res://shipping.gd").build(self,kind)
 
 func tree(p,planter=true):
+	if grove.record(p):
+		if planter:box(p+Vector3.UP*.11,Vector3(2.61,.14,2.46),Color("918673"))
+		box(p+Vector3.UP*.18,Vector3(2.38,.05,2.17),Color("5e553c"))
+		for j in 6:orchard.grass(p+Vector3(.68*sin(j*1.05),.185,.68*cos(j*1.05)),.46,Color("709044"))
+		return
 	var bark=Color("644435")
 	tube(p+Vector3.UP*1.83,.237,3.8,bark,Basis.IDENTITY,8,.104)
 	for i in 8:
@@ -815,24 +821,8 @@ func businesses(doors,titles,stations):
 				box(p+Vector3(s*1.13,1.9,-2.16),Vector3(2.16,3.6,.17),Color("36778c"))
 				box(p+Vector3(s*.23,1.65,-2.05),Vector3(.1,1.,.12),white)
 			signboard(p+Vector3(0,4.9,-1.2),titles[i],c)
-	for i in stations.size():
-		var water=i in [4,7]
-		var p=Vector3(stations[i].x,0,stations[i].y-6.7)
-		var red=Color("eb4823")
-		if water:box(p-Vector3.UP*.19,Vector3(12,.53,2.7),Color("c27e4b"))
-		box(p+Vector3(0,4.83,0),Vector3(14,.79,4.8),white)
-		box(p+Vector3(0,5.08,0),Vector3(14.1,.35,4.9),red)
-		for s in [-1,1]:
-			box(p+Vector3(s*5.2,2.3,-.48),Vector3(.44,4.56,.52),dark)
-			var a=p+Vector3(s*3.,.1,.75)
-			box(a+Vector3.UP*.84,Vector3(1.13,1.68,.64),red)
-			box(a+Vector3.UP*1.6,Vector3(1.24,1.12,.73),white)
-			box(a+Vector3(0,1.76,.38),Vector3(.89,.43,.06),dark)
-			link(a+Vector3(.58,1.82,0),a+Vector3(.96,.41,0),.052,dark)
-			link(a+Vector3(.96,.41,0),a+Vector3(.61,.91,0),.052,dark)
-		box(p+Vector3(0,4.8,2.53),Vector3(5,1.85,.26),dark)
-		signboard(p+Vector3(0,4.8,2.7),"АЗС",white)
 	part(scene)
+	preload("res://forecourt.gd").build(self,stations)
 func chapel(p):
 	var ivory=Color("f7ead0")
 	var gold=Color("d89e37")
@@ -1205,11 +1195,14 @@ func jetski():
 	return parent
 
 func facility(p,index):
+	if index==1:
+		preload("res://precinct.gd").build(self,p)
+		return
 	var white=Color("f3f5ef")
 	var ink=Color("26344a")
-	var stripe=Color("175899") if index else Color("11a59f")
-	var wall=Color("aec3cd") if index else Color("ebf6f1")
-	var nameplate="ПОЛИЦИЯ   02" if index else "БОЛЬНИЦА № 1"
+	var stripe=Color("11a59f")
+	var wall=Color("ebf6f1")
+	var nameplate="БОЛЬНИЦА № 1"
 	box(p+Vector3.UP*.1,Vector3(24,.14,24),Color("8799a6"))
 	box(p+Vector3(0,2.4,-9),Vector3(22,4.8,.26),wall)
 	box(p+Vector3(0,2.34,-8.81),Vector3(22,1.58,.18),stripe)
@@ -1227,24 +1220,18 @@ func facility(p,index):
 		box(p+Vector3(s*6.,4.7,0),Vector3(1.,.11,14.),white)
 		for j in 4:
 			var b=p+Vector3(5.3*s,.18,-5.7+j*3.1)
-			if index:
-				box(b+Vector3.UP*.5,Vector3(1.47,1.,2.77),ink)
-				box(b+Vector3.UP*1.03,Vector3(1.65,.095,2.89),Color("a98667"))
-				box(b+Vector3.UP*1.46,Vector3(.24,.76,.93),ink)
-			else:
-				preload("res://clinic.gd").bed(self,b,s)
-	if not index:preload("res://clinic.gd").ward(self,p)
+			preload("res://clinic.gd").bed(self,b,s)
+	preload("res://clinic.gd").ward(self,p)
 	box(p+Vector3(0,.71,-5.34),Vector3(5.26,1.21,.95),stripe)
 	box(p+Vector3(0,1.35,-5.34),Vector3(5.42,.09,1.13),white)
 	for s in [-1,1]:
 		var desk=p+Vector3(1.7*s,1.42,-5.31)
 		box(desk+Vector3.UP*.23,Vector3(.11,.5,.09),ink)
 		box(desk+Vector3.UP*.48,Vector3(.8,.49,.11),ink)
-	if not index:
-		box(p+Vector3(0,3.98,-8.64),Vector3(1.24,.39,.2),Color("e4434b"))
-		box(p+Vector3(0,3.98,-8.64),Vector3(.39,1.24,.2),Color("e4434b"))
+	box(p+Vector3(0,3.98,-8.64),Vector3(1.24,.39,.2),Color("e4434b"))
+	box(p+Vector3(0,3.98,-8.64),Vector3(.39,1.24,.2),Color("e4434b"))
 	part(scene).visibility_range_end=300.
-	var clerk=person(4 if not index else 5,[2 if not index else 1,3,2,3],true)
+	var clerk=person(4,[2,3,2,3],true)
 	scene.add_child(clerk)
 	clerk.position=p+Vector3(0,.19,-6.43)
 	clerk.rotation.y=PI

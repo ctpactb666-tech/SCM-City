@@ -150,7 +150,11 @@ func walk(dt):
 		c.look_at(f.jet.to_global(focus+v*1.07-Vector3.UP*g.pitch))
 	else:
 		var tile=at.rotated(Vector3.UP,f.bearing)
-		tile.x=clampf(tile.x,-20.8,20.8)
+		# The observation passage has one open end. Sliding along its wall
+		# must not snap the astronaut back onto the runway.
+		if tile.x>20.8 and absf(tile.z)>3.72 and f.local.rotated(Vector3.UP,f.bearing).x>20.8:
+			tile.z=clampf(tile.z,-3.72,3.72)
+		tile.x=clampf(tile.x,-20.8,31.48 if absf(tile.z)<=3.721 else 20.8)
 		tile.z=clampf(tile.z,-19.35,20.86)
 		at=tile.rotated(Vector3.UP,-f.bearing)
 		var rel=f.jet.to_local(f.ORBIT+at)
@@ -159,6 +163,12 @@ func walk(dt):
 		g.pose(actor,turn,d.length()*3.,false,dt)
 		var focus=actor.position+Vector3.UP*1.35
 		var eye=focus-g.ground(g.forward(g.yaw))*3.8+Vector3.UP*clampf(g.pitch*4.,.04,3.)
+		if tile.x>20.8:
+			var local_eye=f.ship.port.to_local(eye)
+			local_eye.x=minf(local_eye.x,32.27)
+			local_eye.y=minf(local_eye.y,3.69)
+			local_eye.z=clampf(local_eye.z,-4.,4.)
+			eye=f.ship.port.to_global(local_eye)
 		var probe=f.jet.to_local(eye)
 		if absf(probe.x)<10.25 and probe.z<9.5 and probe.z> -12.:
 			eye=focus.lerp(eye,.49)+Vector3.UP*.47

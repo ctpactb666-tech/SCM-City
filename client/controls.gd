@@ -29,6 +29,7 @@ func apply():
 	g.get_viewport().msaa_3d=Viewport.MSAA_2X if q==2 else Viewport.MSAA_DISABLED
 	g.art.orchard.quality(q)
 	g.art.spruce.quality(q)
+	g.art.grove.detail(q)
 	g.art.urban.fronts.quality(q)
 	g.flight.world.snow.set_shader_parameter("reduced",q==0)
 	g.art.sun.shadow_enabled=q!=0

@@ -11,6 +11,7 @@ var a
 var model=Node3D.new()
 var gear=Node3D.new()
 var port=Node3D.new()
+var antenna
 var lane_lights=[]
 var ramp
 var glow=[]
@@ -248,9 +249,12 @@ func _init(g):
 		for j in 7:a.box(Vector3(s*(10+j*1.58),2.6,-20.4),Vector3(1.19,.78,.22),GLASS)
 	for x in [-21.85,21.85]:
 		for z in range(-25,22,3):
+			if x>0 and absf(z)<4.35:continue
 			a.link(Vector3(x,0,z),Vector3(x,1.26,z),.066,WHITE)
 			a.link(Vector3(x,-.81,z),Vector3(x*.88,-3.6,z+1.5),.21,EDGE)
-		for y in [.49,1.2]:a.link(Vector3(x,y,-25),Vector3(x,y,22),.064,HOT)
+		for y in [.49,1.2]:
+			a.link(Vector3(x,y,-25),Vector3(x,y,-4.32 if x>0. else 22.),.064,HOT)
+			if x>0:a.link(Vector3(x,y,4.32),Vector3(x,y,22),.064,HOT)
 		for z in [-15,0,15]:
 			var joint=Vector3(x,-3.8,z)
 			a.link(joint,joint+Vector3(sign(x)*26,0,0),.46,TILE)
@@ -267,10 +271,12 @@ func _init(g):
 		a.tube(Vector3(0,3,-23.5-j),2.88,2.94,TILE,AX,24)
 	a.part(port)
 	build_dock()
+	antenna=preload("res://satellite.gd").build(a,port)
 	for s in [-1,1]:
 		for j in range(-21,22,3):
 			a.tube(Vector3(s*19,.12,j),.17,.23,TILE)
-		a.link(Vector3(s*21.88,1.36,-23),Vector3(s*21.88,1.36,20),.034,TILE)
+		a.link(Vector3(s*21.88,1.36,-23),Vector3(s*21.88,1.36,-4.32 if s>0 else 20.),.034,TILE)
+		if s>0:a.link(Vector3(s*21.88,1.36,4.32),Vector3(s*21.88,1.36,20),.034,TILE)
 	a.part(port).material_override=a.bulb_material("62edff")
 	suit=a.person(0,[2,0,0,3],true)
 	g.add_child(suit)
@@ -285,6 +291,7 @@ func _init(g):
 	suit.hide()
 	preload("res://finish.gd").meridian(a,model)
 func frame(t,burn,opening):
+	if port.visible:antenna.rotation.y=.56*sin(t*.1)
 	var dt=clampf(t-previous_time,0.,.1)
 	previous_time=t
 	if port.visible:
